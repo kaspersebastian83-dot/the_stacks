@@ -3,6 +3,7 @@ import {BrowserMultiFormatOneDReader} from "@zxing/browser";
 import {extractMarcIsbn,isbnVariants,isValidISBN,normalizeISBN,normalizeScannedCode,toISBN13} from "./core/isbn.mjs";
 import {createAiMarkdown,createLibraryCsv,downloadTextFile,localDateStamp} from "./core/library-export.mjs";
 import {applyShelfAuditScan,auditSummary,createShelfAuditState,finishShelfAudit,markShelfAuditPresent,undoShelfAuditScan} from "./core/shelf-audit.mjs";
+import {CATALOG_REVISION_KEY,IDB_REVISION_KEY,CatalogConflictError,CatalogLoadError,chooseStoredCatalog,newestSnapshot,readStoredJSON,saveDatabaseParts,saveLocalParts} from "./core/catalog-storage.mjs";
 
 const BOOKS_KEY='bookCatalog:library:v1';
 const NATIVE_CATALOG_KEY='bookCatalog:nativeCatalog:v1';
@@ -17,13 +18,14 @@ const STORAGE_MODE_KEY='bookCatalog:storageMode:v1';
 const IDB_NAME='the-stacks-catalog-db';
 const IDB_VERSION=1;
 const IDB_STORE='kv';
-const APP_VERSION='3.10.8';
+const APP_VERSION='3.10.9';
 const DEFAULT_SETTINGS={theme:'light',defaultStatus:'unread',defaultCollection:'',defaultLocation:blankLocation(),confirmDestructive:true,autoJsonSnapshot:true,backupReminderDays:14,compactMobile:false,showShortcutHints:true,preferGoogleBooksFallback:true};
 const STATUS=[
   ['unread','Unread'],['want','Want to read'],['reading','Currently reading'],['read','Read'],['dnf','Did not finish'],['reference','Reference only']
 ];
 const STATUS_LABEL=Object.fromEntries(STATUS);
 const CHANGELOG=[
+  {version:'3.10.9',date:'2026-12-24',items:['Protected the library when it is open in several tabs: tabs now stay in sync, and an outdated tab can no longer overwrite newer changes.','A library that cannot be read is no longer replaced by an older or empty one; the app now stops and offers recovery steps.','Safety snapshots now fall back to the browser database when local storage is full, and the app says so if none could be saved.','A background error after startup no longer replaces the whole app.']},
   {version:'3.10.8',date:'2026-09-24',items:['Added Shelf Audit Mode to compare scans with a frozen physical shelf inventory, identify missing and misplaced books, and offer explicit exact-Copy corrections.']},
   {version:'3.10.7',date:'2026-09-24',items:['Added one-click bulk retry for unidentified ISBNs, with sequential provider lookups, duplicate ISBN suppression, progress feedback, and a final recovery summary.']},
   {version:'3.10.6',date:'2026-09-24',items:['Improved unresolved ISBN recovery with direct Open Library edition lookup and a conservative direct Google Books fallback, while preserving exact-match safety.']},
@@ -353,26 +355,62 @@ function withIDBStore(mode,work){return openStacksDB().then(db=>new Promise((res
 function idbGetKV(key){return withIDBStore('readonly',store=>new Promise((resolve,reject)=>{const req=store.get(key);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error||new Error('Could not read IndexedDB value'));}));}
 function idbSetKV(key,value){return withIDBStore('readwrite',store=>store.put(value,key));}
 function idbDeleteKV(key){return withIDBStore('readwrite',store=>store.delete(key));}
-async function idbLoadCatalogPayload(){const [catalog,books,collections,savedViews,settings,snapshot,appVersion]=await Promise.all(['catalog','books','collections','savedViews','settings','snapshot','appVersion'].map(k=>idbGetKV(k).catch(()=>undefined)));return {catalog:isNativeCatalog(catalog)?catalog:null,books:Array.isArray(books)?books:[],collections:Array.isArray(collections)?collections:[],savedViews:Array.isArray(savedViews)?savedViews:[],settings:settings||{},snapshot,appVersion:appVersion||'unknown'};}
-async function idbSaveCatalogPayload(payload){await Promise.all([idbSetKV('catalog',payload.catalog||nativeCatalogFromBookViews(payload.books||[])),idbSetKV('books',payload.books||[]),idbSetKV('collections',payload.collections||[]),idbSetKV('savedViews',payload.savedViews||[]),idbSetKV('settings',payload.settings||{}),idbSetKV('appVersion',APP_VERSION),idbSetKV('updatedAt',new Date().toISOString())]);}
-async function idbSaveCurrentCatalog(books,collections,savedViews,settings){await idbSaveCatalogPayload(catalogPayload(books,collections,savedViews,settings));}
+async function idbGetMany(keys){const requests=await withIDBStore('readonly',store=>keys.map(key=>store.get(key)));return requests.map(request=>request.result);}
+async function idbSaveParts(entries,expected){const db=await openStacksDB();try{return await saveDatabaseParts(db,IDB_STORE,entries,expected)}finally{db.close()}}
+async function idbLoadCatalogPayload(){const [catalog,books,collections,savedViews,settings,snapshot,appVersion,revision]=await idbGetMany(['catalog','books','collections','savedViews','settings','snapshot','appVersion',IDB_REVISION_KEY]);return {catalog:isNativeCatalog(catalog)?catalog:null,books:Array.isArray(books)?books:[],collections:Array.isArray(collections)?collections:[],savedViews:Array.isArray(savedViews)?savedViews:[],settings:settings||{},snapshot,appVersion:appVersion||'unknown',revision:revision||''};}
+function idbCatalogEntries(payload){return [['catalog',payload.catalog||nativeCatalogFromBookViews(payload.books||[])],['books',payload.books||[]],['collections',payload.collections||[]],['savedViews',payload.savedViews||[]],['settings',payload.settings||{}],['appVersion',APP_VERSION],['updatedAt',new Date().toISOString()]];}
+async function idbSaveCatalogPayload(payload,expected){return idbSaveParts(idbCatalogEntries(payload),expected);}
+async function idbSaveCurrentCatalog(books,collections,savedViews,settings,expected){return idbSaveCatalogPayload(catalogPayload(books,collections,savedViews,settings),expected);}
 async function idbStorageInfo(){try{const estimate=await navigator.storage?.estimate?.();return {usage:estimate?.usage||0,quota:estimate?.quota||0}}catch{return {usage:0,quota:0}}}
-async function loadCatalogFromLocalStorage(){const rawCatalog=safeJSONParse(localStorage.getItem(NATIVE_CATALOG_KEY),null);const rawBooks=safeJSONParse(localStorage.getItem(BOOKS_KEY),[]);const rawCollections=safeJSONParse(localStorage.getItem(COLLECTIONS_KEY),[]);const rawViews=safeJSONParse(localStorage.getItem(VIEWS_KEY),[]);const rawSettings=safeJSONParse(localStorage.getItem(SETTINGS_KEY),null);return {catalog:isNativeCatalog(rawCatalog)?rawCatalog:null,books:Array.isArray(rawBooks)?rawBooks:[],collections:Array.isArray(rawCollections)?rawCollections:[],savedViews:Array.isArray(rawViews)?rawViews:[],settings:rawSettings||{}};}
-async function loadCatalogFromPreferredStorage(){const preferred=getPreferredStorageMode();if(preferred==='indexeddb'){try{const data=await idbLoadCatalogPayload();if(data.catalog?.copies?.length||(data.books||[]).length||(data.collections||[]).length||(data.savedViews||[]).length||Object.keys(data.settings||{}).length)return {mode:'indexeddb',data};}catch(err){console.warn('IndexedDB load failed; falling back to localStorage',err);}}return {mode:'localStorage',data:await loadCatalogFromLocalStorage()};}
-function writeLocalCatalogPayload(payload){const ok0=safeLocalSet(NATIVE_CATALOG_KEY,JSON.stringify(payload.catalog||nativeCatalogFromBookViews(payload.books||[])));const ok1=safeLocalSet(BOOKS_KEY,JSON.stringify(payload.books||[]));const ok2=safeLocalSet(COLLECTIONS_KEY,JSON.stringify(payload.collections||[]));const ok3=safeLocalSet(VIEWS_KEY,JSON.stringify(payload.savedViews||[]));const ok4=safeLocalSet(SETTINGS_KEY,JSON.stringify(payload.settings||{}));safeLocalSet(SCHEMA_KEY,APP_VERSION);return ok0&&ok1&&ok2&&ok3&&ok4;}
+async function loadCatalogFromLocalStorage(){
+  let native,books,parts,revision;
+  try{
+    native=readStoredJSON(localStorage,NATIVE_CATALOG_KEY);books=readStoredJSON(localStorage,BOOKS_KEY);
+    parts=[COLLECTIONS_KEY,VIEWS_KEY,SETTINGS_KEY].map(key=>readStoredJSON(localStorage,key));revision=localStorage.getItem(CATALOG_REVISION_KEY)||'';
+  }catch{throw new CatalogLoadError('unavailable','This browser did not allow access to its local storage.');}
+  const chosen=chooseStoredCatalog(native,books,isNativeCatalog);
+  const [collections,savedViews,settings]=parts.map(part=>part.value);
+  return {catalog:chosen.catalog,books:chosen.books,collections:Array.isArray(collections)?collections:[],savedViews:Array.isArray(savedViews)?savedViews:[],settings:settings||{},revision,recovered:chosen.recovered||parts.some(part=>part.state==='damaged')};
+}
+const IDB_LOAD_ATTEMPTS=3,IDB_LOAD_RETRY_MS=300,IDB_LOAD_TIMEOUT_MS=10000;
+async function idbLoadCatalogWithRetry(){
+  let lastError;
+  for(let attempt=0;attempt<IDB_LOAD_ATTEMPTS;attempt++){
+    if(attempt)await new Promise(resolve=>setTimeout(resolve,IDB_LOAD_RETRY_MS));
+    let timer;
+    try{return await Promise.race([idbLoadCatalogPayload(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('The browser database did not respond')),IDB_LOAD_TIMEOUT_MS)})]);}
+    catch(err){lastError=err;}
+    finally{clearTimeout(timer);}
+  }
+  console.warn('IndexedDB load failed',lastError);
+  // Never fall back to the localStorage copy here: it is older, and saving would make it the active library.
+  throw new CatalogLoadError('unavailable','The browser database that holds your library did not respond.');
+}
+async function loadCatalogFromPreferredStorage(){
+  if(getPreferredStorageMode()!=='indexeddb')return {mode:'localStorage',data:await loadCatalogFromLocalStorage()};
+  const data=await idbLoadCatalogWithRetry();
+  if(data.catalog?.copies?.length||(data.books||[]).length||(data.collections||[]).length||(data.savedViews||[]).length||Object.keys(data.settings||{}).length)return {mode:'indexeddb',data};
+  return {mode:'localStorage',data:await loadCatalogFromLocalStorage(),databaseEmpty:true};
+}
+function localCatalogEntries(payload){return [[NATIVE_CATALOG_KEY,payload.catalog||nativeCatalogFromBookViews(payload.books||[])],[BOOKS_KEY,payload.books||[]],[COLLECTIONS_KEY,payload.collections||[]],[VIEWS_KEY,payload.savedViews||[]],[SETTINGS_KEY,payload.settings||{}]];}
+function writeLocalCatalogPayload(payload,expected){const result=saveLocalParts(localStorage,localCatalogEntries(payload),expected);safeLocalSet(SCHEMA_KEY,APP_VERSION);return result.ok;}
 async function storeVerifiedSafetySnapshot(payload,mode,io={}){
   const setIDB=io.setIDB||idbSetKV;const getIDB=io.getIDB||idbGetKV;const setLocal=io.setLocal||safeLocalSet;const getLocal=io.getLocal||(()=>safeJSONParse(localStorage.getItem(SNAPSHOT_KEY),null));
-  if(mode==='indexeddb'){
+  const storeInDatabase=async()=>{
     await setIDB('snapshot',payload);
     const stored=await getIDB('snapshot');
     if(!stored||stored.snapshotAt!==payload.snapshotAt)throw new Error('IndexedDB snapshot verification failed');
-  }else{
-    if(!setLocal(SNAPSHOT_KEY,JSON.stringify(payload)))throw new Error('Local snapshot could not be saved');
+  };
+  if(mode==='indexeddb')await storeInDatabase();
+  else if(setLocal(SNAPSHOT_KEY,JSON.stringify(payload))){
     const stored=getLocal();
     if(!stored||stored.snapshotAt!==payload.snapshotAt)throw new Error('Local snapshot verification failed');
+  }else{
+    try{await storeInDatabase()}catch{throw new Error('Local snapshot could not be saved')}
   }
   return payload;
 }
+async function readSafetySnapshot(){const stored=await idbGetKV('snapshot').catch(()=>null);let local=null;try{local=safeJSONParse(localStorage.getItem(SNAPSHOT_KEY),null)}catch{}return newestSnapshot(stored,local);}
 async function prepareLibraryResetPayload(current,mode,io={}){
   const currentCatalog=normalizeNativeCatalog(current?.catalog);const checked=validatePortableBackup(current);
   if(!checked.valid)throw new Error(checked.issues?.[0]||'Catalog validation failed');
@@ -2656,8 +2694,23 @@ function MinimalToolsPanel({setActiveView,setFilters,onExportJSON}){
 
 function ChangelogModal({onClose}){const modalRef=useRef(null);useModalFocus(true,onClose,modalRef);return <div className="modal-back" onClick={onClose} role="presentation"><div ref={modalRef} className="modal" role="dialog" aria-modal="true" aria-label="Changelog" tabIndex="-1" style={{maxWidth:580}} onClick={e=>e.stopPropagation()}><div className="modal-head"><div><div className="overline">The Stacks</div><h2 style={{margin:'2px 0 0',fontFamily:'Fraunces,serif'}}>Version {APP_VERSION}</h2></div><button className="ghost" onClick={onClose}><Icon name="x" size={14}/></button></div><div className="modal-body">{CHANGELOG.map(c=><div key={c.version} style={{borderBottom:'1px solid var(--line)',padding:'0 0 14px',marginBottom:14}}><div style={{display:'flex',justifyContent:'space-between'}}><b>v{c.version}</b><span className="small mono">{c.date}</span></div><ul>{c.items.map(i=><li key={i} className="small" style={{margin:'5px 0'}}>{i}</li>)}</ul></div>)}</div></div></div>}
 
+function CatalogLoadProblem({problem,onRetry,onDownload,onUseSnapshot,onStartEmpty}){
+  const damaged=problem.reason==='damaged';
+  return <main className="main" id="main-content" tabIndex="-1" style={{marginLeft:0}}><section className="panel panel-pad" role="alert" style={{maxWidth:640,margin:'48px auto'}}>
+    <h1 style={{marginTop:0}}>Your library could not be opened</h1>
+    <p>{problem.message}</p>
+    <p>{damaged?'Nothing has been overwritten. Download the stored data before you choose a recovery step.':'Nothing has been changed. Close other tabs of The Stacks, then try again. Restarting the browser can also help.'}</p>
+    <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:14}}>
+      <button className="btn" onClick={onRetry}>Try again</button>
+      {damaged&&<button className="ghost" onClick={onDownload}>Download stored data</button>}
+      {damaged&&problem.snapshot&&<button className="ghost" onClick={onUseSnapshot}>Restore safety snapshot from {formatLocalTimestamp(problem.snapshot.snapshotAt)}</button>}
+      {damaged&&<button className="ghost" onClick={onStartEmpty}>Start with an empty library</button>}
+    </div>
+  </section></main>;
+}
 function App(){
   const [booksState,setBookViews]=useState([]);const books=booksState;const [collections,setCollections]=useState([]);const [loaded,setLoaded]=useState(false);const [storageMode,setStorageMode]=useState(()=>getPreferredStorageMode());const [storageInfo,setStorageInfo]=useState({usage:0,quota:0});const [activeView,setActiveViewState]=useState('dashboard');const [activeCollection,setActiveCollection]=useState('');const [search,setSearch]=useState('');const [editing,setEditing]=useState(null);const [identifying,setIdentifying]=useState(null);const [dragging,setDragging]=useState(null);const [toasts,setToasts]=useState([]);const [filters,setFilters]=useState(defaultFilters);const [savedViews,setSavedViews]=useState([]);const [settings,setSettings]=useState(DEFAULT_SETTINGS);const [showChangelog,setShowChangelog]=useState(false);const [showCommand,setShowCommand]=useState(false);const [showAddBooks,setShowAddBooks]=useState(false);const [scanFocus,setScanFocus]=useState('');const [organizeFocus,setOrganizeFocus]=useState('');const [pendingImport,setPendingImport]=useState(null);const [pendingMetadata,setPendingMetadata]=useState(null);const [quickEditing,setQuickEditing]=useState(null);const [moveRequest,setMoveRequest]=useState(null);const [scanDestination,setScanDestination]=useState(blankLocation());const [sortDeskQueue,setSortDeskQueue]=useState([]);const [easyCompletionIds,setEasyCompletionIds]=useState([]);const [retryingIsbns,setRetryingIsbns]=useState(()=>new Set());const [bulkRetryProgress,setBulkRetryProgress]=useState(null);const [bulkRetrySummary,setBulkRetrySummary]=useState(null);const [auditInitialTarget,setAuditInitialTarget]=useState(blankLocation());const [migrationBackupStamp,setMigrationBackupStamp]=useState(()=>migrationBackupInfo()?.createdAt||'');const nativeCatalogRef=useRef(blankNativeCatalog());const booksRef=useRef([]);const auditHasScansRef=useRef(false);const retryingIsbnsRef=useRef(new Set());const retryingIsbnCountsRef=useRef(new Map());const singleRetryingIsbnsRef=useRef(new Set());const bulkRetryRunningRef=useRef(false);const storageWarningRef=useRef(false);const backupReminderShownRef=useRef(false);
+  const [loadProblem,setLoadProblem]=useState(null);const loadedRef=useRef(false);const revisionRef=useRef('');const initialPartsRef=useRef({});const syncedPartsRef=useRef({});const syncingRef=useRef(false);const syncAgainRef=useRef(false);const droppedSaveRef=useRef(false);const saveQueueRef=useRef(Promise.resolve());const channelRef=useRef(null);
   function setActiveView(next){const target=typeof next==='function'?next(activeView):next;if(target===activeView)return;if(activeView==='audit'&&auditHasScansRef.current&&!window.confirm('Leave this shelf audit? The scan results for this session will be discarded.'))return;auditHasScansRef.current=false;setActiveViewState(target);}
   function commitNativeCatalog(model){const native=normalizeNativeCatalog(model);const views=nativeCatalogToBookViews(native);nativeCatalogRef.current=native;booksRef.current=views;setBookViews(views);return views;}
   function setBooks(update){setBookViews(prev=>{const candidate=typeof update==='function'?update(prev):update;const native=nativeCatalogFromBookViews(candidate,nativeCatalogRef.current);const views=nativeCatalogToBookViews(native);nativeCatalogRef.current=native;booksRef.current=views;return views;});}
@@ -2665,7 +2718,79 @@ function App(){
   function releaseRetryingIsbn(isbn){const count=retryingIsbnCountsRef.current.get(isbn)||0;if(count<=1){retryingIsbnCountsRef.current.delete(isbn);retryingIsbnsRef.current.delete(isbn);}else retryingIsbnCountsRef.current.set(isbn,count-1);setRetryingIsbns(new Set(retryingIsbnsRef.current));}
   function insertScannedBook(book){const clean=normalizeBook(book);const candidate=[clean,...booksRef.current.filter(b=>b.id!==clean.id)];const native=nativeCatalogFromBookViews(candidate,nativeCatalogRef.current);const views=nativeCatalogToBookViews(native);nativeCatalogRef.current=native;booksRef.current=views;setBookViews(views);return views.find(b=>b.id===clean.copyId||b.id===clean.id)||clean;}
   function currentCatalogPayload(){return catalogPayload(booksRef.current||books,collections,savedViews,settings,nativeCatalogRef.current);}
-  useEffect(()=>{let cancelled=false;(async()=>{try{const loadedCatalog=await loadCatalogFromPreferredStorage();const migrated=migrateCatalogData(loadedCatalog.data);if(cancelled)return;setStorageMode(loadedCatalog.mode);setPreferredStorageMode(loadedCatalog.mode);commitNativeCatalog(migrated.nativeCatalog||nativeCatalogFromBookViews(migrated.books));setCollections(migrated.collections);setSavedViews(migrated.savedViews);setSettings(migrated.settings);safeLocalSet(SCHEMA_KEY,APP_VERSION);if(loadedCatalog.mode==='indexeddb')toast('Larger Library Mode active: catalog loaded from IndexedDB');}catch(err){toast(`Could not load saved catalog: ${err?.message||'unknown error'}`,'error')}if(!cancelled)setLoaded(true)})();return()=>{cancelled=true}},[]);
+  function adoptCatalog(loadedCatalog){
+    const migrated=migrateCatalogData(loadedCatalog.data);
+    revisionRef.current=loadedCatalog.data.revision||'';
+    setStorageMode(loadedCatalog.mode);setPreferredStorageMode(loadedCatalog.mode);
+    const views=commitNativeCatalog(migrated.nativeCatalog||nativeCatalogFromBookViews(migrated.books));
+    setCollections(migrated.collections);setSavedViews(migrated.savedViews);setSettings(migrated.settings);
+    return {mode:loadedCatalog.mode,books:views,collections:migrated.collections,savedViews:migrated.savedViews,settings:migrated.settings};
+  }
+  function finishLoading(parts){initialPartsRef.current=parts;syncedPartsRef.current={};loadedRef.current=true;setLoadProblem(null);setLoaded(true);safeLocalSet(SCHEMA_KEY,APP_VERSION);}
+  async function blockOnLoadError(err){
+    const reason=err?.reason||'damaged';const snapshot=reason==='damaged'?await readSafetySnapshot():null;
+    loadedRef.current=false;setLoaded(false);setLoadProblem({reason,message:err?.message||'The saved library could not be read.',snapshot});
+  }
+  async function loadSavedCatalog(isCancelled=()=>false){
+    try{
+      const loadedCatalog=await loadCatalogFromPreferredStorage();if(isCancelled())return;
+      finishLoading(adoptCatalog(loadedCatalog));
+      if(loadedCatalog.data.recovered)toast('Part of the saved data was unreadable and was rebuilt from the remaining copy. Check your library and download a backup.','error',undefined,15000);
+      if(loadedCatalog.databaseEmpty)toast('The browser database was empty, so the copy in local storage was opened. It may be older.','error',undefined,15000);
+      if(loadedCatalog.mode==='indexeddb')toast('Larger Library Mode active: catalog loaded from IndexedDB');
+    }catch(err){if(!isCancelled())await blockOnLoadError(err);}
+  }
+  // Replaces this tab's library with the stored one after another tab changed it.
+  async function syncFromStorage(){
+    if(syncingRef.current){syncAgainRef.current=true;return;}
+    syncingRef.current=true;
+    try{
+      await saveQueueRef.current;
+      let loadedCatalog;
+      do{syncAgainRef.current=false;loadedCatalog=await loadCatalogFromPreferredStorage();}while(syncAgainRef.current);
+      syncedPartsRef.current=adoptCatalog(loadedCatalog);
+      if(droppedSaveRef.current)toast('Another tab changed the library first. The latest version is now shown; please repeat your last change.','error',undefined,7000);
+    }catch(err){await blockOnLoadError(err);}
+    finally{syncingRef.current=false;droppedSaveRef.current=false;}
+  }
+  function announceSave(){try{channelRef.current?.postMessage({revision:revisionRef.current})}catch{}}
+  async function libraryIsCurrent(){
+    if(syncingRef.current)return false;
+    await saveQueueRef.current;
+    if(getPreferredStorageMode()!==storageMode)return false;
+    const stored=storageMode==='indexeddb'?await idbGetKV(IDB_REVISION_KEY):localStorage.getItem(CATALOG_REVISION_KEY);
+    return (stored||'')===revisionRef.current;
+  }
+  async function requireCurrentLibrary(){if(await libraryIsCurrent())return;syncFromStorage();throw new CatalogConflictError();}
+  function saveCatalogEntries(entries){
+    // Saves run one after another so each one sees the revision written by the previous one.
+    const run=saveQueueRef.current.then(async()=>{revisionRef.current=await idbSaveParts(entries,revisionRef.current);announceSave();});
+    saveQueueRef.current=run.catch(()=>{});return run;
+  }
+  function saveLocalEntries(entries){const result=saveLocalParts(localStorage,entries,revisionRef.current);revisionRef.current=result.revision;safeLocalSet(SCHEMA_KEY,APP_VERSION);announceSave();return result.ok;}
+  function handleSaveError(err,part,value,label){
+    if(err instanceof CatalogConflictError){if(initialPartsRef.current[part]!==value)droppedSaveRef.current=true;syncFromStorage();return;}
+    toast(`Could not save ${label} ${storageMode==='indexeddb'?'in IndexedDB':'locally'}; download a JSON backup`,'error',{label:'Backup',onClick:exportJSON});
+  }
+  async function downloadStoredData(){const stored={};if(getPreferredStorageMode()==='indexeddb')stored.database=await idbGetMany(['catalog','books','collections','savedViews','settings']).catch(()=>null);for(const key of [NATIVE_CATALOG_KEY,BOOKS_KEY,COLLECTIONS_KEY,VIEWS_KEY,SETTINGS_KEY])stored[key]=localStorage.getItem(key);downloadJSON({app:'The Stacks',kind:'unreadable-storage-copy',createdAt:new Date().toISOString(),stored},'unreadable-data');}
+  function openRecoveredCatalog(data){
+    let revision='';try{revision=localStorage.getItem(CATALOG_REVISION_KEY)||''}catch{}
+    try{finishLoading(adoptCatalog({mode:'localStorage',data:{...data,revision}}));}catch(err){blockOnLoadError(err);}
+  }
+  function useSnapshotAfterLoadProblem(){if(confirm('Restore the safety snapshot?\n\nIt replaces the unreadable library. Changes made after the snapshot are not included.'))openRecoveredCatalog(loadProblem.snapshot);}
+  function startEmptyAfterLoadProblem(){if(confirm('Start with an empty library?\n\nThe unreadable data will be overwritten. Download it first if you want to keep it.'))openRecoveredCatalog({catalog:blankNativeCatalog(),books:[]});}
+  useEffect(()=>{window.__stacksStarted=true;let cancelled=false;loadSavedCatalog(()=>cancelled);return()=>{cancelled=true}},[]);
+  useEffect(()=>{
+    if(!loaded||typeof BroadcastChannel==='undefined')return;
+    const channel=new BroadcastChannel('the-stacks-catalog');channelRef.current=channel;
+    channel.onmessage=event=>{if(event.data?.revision!==revisionRef.current)syncFromStorage();};
+    return()=>{channelRef.current=null;channel.close();};
+  },[loaded]);
+  useEffect(()=>{
+    if(!loaded)return;
+    const check=()=>{if(document.visibilityState==='visible'&&!syncingRef.current)libraryIsCurrent().then(current=>{if(!current)syncFromStorage()}).catch(()=>{});};
+    document.addEventListener('visibilitychange',check);return()=>document.removeEventListener('visibilitychange',check);
+  },[loaded,storageMode]);
   useEffect(()=>{booksRef.current=books;if(loaded)persistPart('books',books,'books')},[books,loaded,storageMode]);
   useEffect(()=>{if(loaded)persistPart('collections',collections,'shelves')},[collections,loaded,storageMode]);
   useEffect(()=>{if(loaded)persistPart('savedViews',savedViews,'views')},[savedViews,loaded,storageMode]);
@@ -2676,47 +2801,56 @@ function App(){
   const debouncedSearch=useDebouncedValue(search,180);
   useEffect(()=>{if(activeView==='library'&&search!==filters.query)setFilters(f=>({...f,query:search}));},[debouncedSearch]);
   useEffect(()=>{const onErr=e=>toast(`App error: ${e.message||'unexpected runtime error'}`,'error');const onRej=e=>toast(`Async error: ${e.reason?.message||e.reason||'unexpected error'}`,'error');window.addEventListener('error',onErr);window.addEventListener('unhandledrejection',onRej);return()=>{window.removeEventListener('error',onErr);window.removeEventListener('unhandledrejection',onRej);}},[]);
-  useEffect(()=>{const h=e=>{if(activeView==='easy')return;const key=String(e.key||'').toLowerCase();const typing=isTypingTarget(e.target);if(key==='escape'){if(showCommand){setShowCommand(false);return}if(showChangelog){setShowChangelog(false);return}if(pendingImport){setPendingImport(null);return}if(pendingMetadata){setPendingMetadata(null);return}if(identifying){setIdentifying(null);return}if(editing){setEditing(null);return}}if((e.metaKey||e.ctrlKey)&&key==='k'){e.preventDefault();setShowCommand(true);return}if(e.shiftKey&&e.key==='?'&&!typing){e.preventDefault();setActiveView('help');return}if(!typing&&key==='n'){e.preventDefault();addManual();return}if(!typing&&key==='s'){e.preventDefault();setActiveView('scan');return}if(!typing&&key==='l'){e.preventDefault();setActiveView('library');return}};window.addEventListener('keydown',h);return()=>window.removeEventListener('keydown',h);},[activeCollection,settings,books,collections,savedViews,showCommand,showChangelog,pendingImport,pendingMetadata,identifying,editing]);
+  useEffect(()=>{const h=e=>{if(activeView==='easy'||!loadedRef.current)return;const key=String(e.key||'').toLowerCase();const typing=isTypingTarget(e.target);if(key==='escape'){if(showCommand){setShowCommand(false);return}if(showChangelog){setShowChangelog(false);return}if(pendingImport){setPendingImport(null);return}if(pendingMetadata){setPendingMetadata(null);return}if(identifying){setIdentifying(null);return}if(editing){setEditing(null);return}}if((e.metaKey||e.ctrlKey)&&key==='k'){e.preventDefault();setShowCommand(true);return}if(e.shiftKey&&e.key==='?'&&!typing){e.preventDefault();setActiveView('help');return}if(!typing&&key==='n'){e.preventDefault();addManual();return}if(!typing&&key==='s'){e.preventDefault();setActiveView('scan');return}if(!typing&&key==='l'){e.preventDefault();setActiveView('library');return}};window.addEventListener('keydown',h);return()=>window.removeEventListener('keydown',h);},[activeCollection,settings,books,collections,savedViews,showCommand,showChangelog,pendingImport,pendingMetadata,identifying,editing]);
   function toast(msg,type='ok',action,duration=5000){const id=genId();setToasts(p=>[...p,{id,msg,type,action}]);setTimeout(()=>setToasts(p=>p.filter(t=>t.id!==id)),duration)}
   function persistPart(part,value,label){
-    if(part==='books'){
+    const synced=syncedPartsRef.current;
+    if(synced.mode===storageMode&&synced[part]===value)return;
+    if(syncingRef.current){droppedSaveRef.current=true;return;}
+    synced[part]=undefined;
+    try{
+      if(getPreferredStorageMode()!==storageMode)throw new CatalogConflictError();
       const native=nativeCatalogRef.current||nativeCatalogFromBookViews(value);
       if(storageMode==='indexeddb'){
-        Promise.all([idbSetKV('catalog',native),idbSetKV('books',value),idbSetKV('appVersion',APP_VERSION),idbSetKV('updatedAt',new Date().toISOString())]).catch(()=>toast(`Could not save ${label} in IndexedDB; download a JSON backup`,'error',{label:'Backup',onClick:exportJSON}));
+        const entries=part==='books'?[['catalog',native],['books',value]]:[[part,value]];
+        saveCatalogEntries([...entries,['appVersion',APP_VERSION],['updatedAt',new Date().toISOString()]]).catch(err=>handleSaveError(err,part,value,label));
         return;
       }
-      const ok0=safeLocalSet(NATIVE_CATALOG_KEY,JSON.stringify(native));
-      const ok1=safeLocalSet(BOOKS_KEY,JSON.stringify(value));
-      safeLocalSet(SCHEMA_KEY,APP_VERSION);
-      if(!ok0||!ok1)toast(`Could not save ${label} locally; download a JSON backup`,'error',{label:'Backup',onClick:exportJSON});
-      return;
-    }
-    if(storageMode==='indexeddb'){
-      idbSetKV(part,value).then(()=>idbSetKV('appVersion',APP_VERSION)).catch(()=>toast(`Could not save ${label} in IndexedDB; download a JSON backup`,'error',{label:'Backup',onClick:exportJSON}));
-      return;
-    }
-    const key={collections:COLLECTIONS_KEY,savedViews:VIEWS_KEY,settings:SETTINGS_KEY}[part];
-    if(key&&!safeLocalSet(key,JSON.stringify(value)))toast(`Could not save ${label} locally; download a JSON backup`,'error',{label:'Backup',onClick:exportJSON});
+      const key={collections:COLLECTIONS_KEY,savedViews:VIEWS_KEY,settings:SETTINGS_KEY}[part];
+      if(!saveLocalEntries(part==='books'?[[NATIVE_CATALOG_KEY,native],[BOOKS_KEY,value]]:[[key,value]]))throw new Error('Browser storage is full');
+    }catch(err){handleSaveError(err,part,value,label);}
   }
   async function enableIndexedDBMode(){
     if(!idbAvailable()){toast('IndexedDB is not available in this browser','error');return;}
     if(settings.confirmDestructive&&!confirm('Enable Larger Library Mode? Your current localStorage catalog will be copied into IndexedDB. The old localStorage data is left in place as a fallback until you clear it manually.'))return;
-    try{await idbSaveCurrentCatalog(books,collections,savedViews,settings);setPreferredStorageMode('indexeddb');setStorageMode('indexeddb');const info=await idbStorageInfo();setStorageInfo(info);toast('Larger Library Mode enabled. Export a JSON backup now for safety.','ok',{label:'Backup',onClick:exportJSON});}
+    try{await requireCurrentLibrary();revisionRef.current=await idbSaveCurrentCatalog(books,collections,savedViews,settings);setPreferredStorageMode('indexeddb');setStorageMode('indexeddb');announceSave();const info=await idbStorageInfo();setStorageInfo(info);toast('Larger Library Mode enabled. Export a JSON backup now for safety.','ok',{label:'Backup',onClick:exportJSON});}
     catch(err){toast(`Could not enable Larger Library Mode: ${err?.message||'IndexedDB error'}`,'error');}
   }
-  function useLocalStorageMode(){
+  async function useLocalStorageMode(){
     if(settings.confirmDestructive&&!confirm('Copy the current catalog back to localStorage and use portable localStorage mode? This may fail if the catalog is too large.'))return;
     const payload=catalogPayload(books,collections,savedViews,settings,nativeCatalogRef.current);
+    try{await requireCurrentLibrary()}catch(err){toast('Storage mode was not changed: '+err.message,'error');return;}
     if(!writeLocalCatalogPayload(payload)){toast('Could not copy the active catalog to localStorage. Download JSON backup instead.','error',{label:'Backup',onClick:exportJSON});return;}
-    setPreferredStorageMode('localStorage');setStorageMode('localStorage');toast('Portable localStorage mode enabled. IndexedDB data was left untouched.');
+    revisionRef.current=localStorage.getItem(CATALOG_REVISION_KEY)||'';setPreferredStorageMode('localStorage');setStorageMode('localStorage');announceSave();toast('Portable localStorage mode enabled. IndexedDB data was left untouched.');
   }
   async function repairIndexedDB(){
     if(storageMode!=='indexeddb'){toast('IndexedDB repair is only needed in Larger Library Mode');return;}
-    try{await idbSaveCurrentCatalog(books.map(normalizeBook).filter(Boolean),uniq(collections).filter(x=>!isAutoFacet(x)),savedViews,settings);const info=await idbStorageInfo();setStorageInfo(info);toast('IndexedDB catalog rewritten from current in-memory data.');}
+    try{await requireCurrentLibrary();revisionRef.current=await idbSaveCurrentCatalog(books.map(normalizeBook).filter(Boolean),uniq(collections).filter(x=>!isAutoFacet(x)),savedViews,settings,revisionRef.current);announceSave();const info=await idbStorageInfo();setStorageInfo(info);toast('IndexedDB catalog rewritten from current in-memory data.');}
     catch(err){toast(`Could not repair IndexedDB storage: ${err?.message||'unknown error'}`,'error');}
   }
-  function makeSnapshot(label='snapshot',force=false){if(!force&&!settings.autoJsonSnapshot)return;const payload={...catalogPayload(booksRef.current,collections,savedViews,settings,nativeCatalogRef.current),snapshotLabel:label,snapshotAt:new Date().toISOString()};if(storageMode==='indexeddb')idbSetKV('snapshot',payload).catch(()=>safeLocalSet(SNAPSHOT_KEY,JSON.stringify(payload)));else safeLocalSet(SNAPSHOT_KEY,JSON.stringify(payload));}
-  async function persistCatalogPayloadStrict(payload){if(storageMode==='indexeddb')await idbSaveCatalogPayload(payload);else if(!writeLocalCatalogPayload(payload))throw new Error('Browser storage rejected the catalog update');}
+  function makeSnapshot(label='snapshot',force=false){if(!force&&!settings.autoJsonSnapshot)return;const payload={...catalogPayload(booksRef.current,collections,savedViews,settings,nativeCatalogRef.current),snapshotLabel:label,snapshotAt:new Date().toISOString()};
+    const saveLocal=()=>safeLocalSet(SNAPSHOT_KEY,JSON.stringify(payload));
+    if(storageMode!=='indexeddb'&&saveLocal())return;
+    idbSetKV('snapshot',payload).catch(()=>{if(storageMode==='indexeddb'&&saveLocal())return;toast('No safety snapshot could be saved before this change. You can still save the previous version as a file.','error',{label:'Save previous version',onClick:()=>downloadJSON(payload,'backup')},20000);});
+  }
+  async function persistCatalogPayloadStrict(payload){
+    if(syncingRef.current)throw new CatalogConflictError();
+    try{
+      if(getPreferredStorageMode()!==storageMode)throw new CatalogConflictError();
+      if(storageMode==='indexeddb')await saveCatalogEntries(idbCatalogEntries(payload));
+      else if(!saveLocalEntries(localCatalogEntries(payload)))throw new Error('Browser storage rejected the catalog update');
+    }catch(err){if(err instanceof CatalogConflictError)syncFromStorage();throw err;}
+  }
   function clearCatalogSessionState(){
     setActiveCollection('');setSearch('');setFilters(defaultFilters);setEditing(null);setIdentifying(null);setDragging(null);setScanFocus('');setOrganizeFocus('');setPendingImport(null);setPendingMetadata(null);setQuickEditing(null);setSortDeskQueue([]);setEasyCompletionIds([]);setShowCommand(false);setShowChangelog(false);setShowAddBooks(false);setActiveView('dashboard');
   }
@@ -2757,7 +2891,7 @@ ${recovery}`);
   function restoreMigrationBackup(){const backup=safeJSONParse(localStorage.getItem(MIGRATION_BACKUP_KEY),null);if(!backup?.payload){toast('No local native-model backup found','error');return;}if(!confirmRisk(`Rollback to the local native-model backup from ${new Date(backup.createdAt).toLocaleString()}?`,'Current catalog data in this app copy will be replaced by the local pre-v3 migration backup.','Downloaded JSON backups and browser files outside this app storage will not be changed.','A local safety snapshot of the current state will be created before rollback.'))return;makeSnapshot('before-rollback-to-migration-backup');const migrated=migrateCatalogData(backup.payload);setBooks(migrated.books.filter(Boolean));setCollections(migrated.collections);setSavedViews(migrated.savedViews);setSettings(migrated.settings);toast(`Rolled back to model backup with ${migrated.books.length} records`)}
 
   function importJSON(file,intent='restore'){const r=new FileReader();r.onload=()=>{try{const data=JSON.parse(r.result);const checked=validatePortableBackup(data);if(!checked.valid)throw new Error(checked.issues?.[0]||'invalid backup');const preview=buildImportPreview(books,checked.migrated,intent==='restore'?'Restore backup':'JSON import');preview.restoreOnly=intent==='restore';preview.backup=checked;setPendingImport(preview)}catch(err){toast(`Could not preview this JSON file: ${err?.message||'invalid backup'}`,'error')}};r.onerror=()=>toast('Could not read JSON file','error');r.readAsText(file)}
-  async function restoreSnapshot(){try{let data=null;if(storageMode==='indexeddb'){data=await idbGetKV('snapshot').catch(()=>null);}if(!data){const raw=localStorage.getItem(SNAPSHOT_KEY);data=raw?JSON.parse(raw):null;}if(!data){toast('No local safety snapshot found','error');return}if(!confirmRisk('Restore the last local safety snapshot?','Current local catalog data will be replaced with the latest safety snapshot in this browser.','Downloaded JSON backup files outside this browser will not be changed.','Export a JSON backup first if you want an extra recovery point.'))return;const migrated=migrateCatalogData(data);setBooks(migrated.books.filter(Boolean));setCollections(migrated.collections);setSavedViews(migrated.savedViews);if(data.settings)setSettings(migrated.settings);toast(`Restored safety snapshot with ${migrated.books.length} books`);}catch{toast('Could not restore safety snapshot','error')}}
+  async function restoreSnapshot(){try{const data=await readSafetySnapshot();if(!data){toast('No local safety snapshot found','error');return}if(!confirmRisk('Restore the last local safety snapshot?','Current local catalog data will be replaced with the latest safety snapshot in this browser.','Downloaded JSON backup files outside this browser will not be changed.','Export a JSON backup first if you want an extra recovery point.'))return;const migrated=migrateCatalogData(data);setBooks(migrated.books.filter(Boolean));setCollections(migrated.collections);setSavedViews(migrated.savedViews);if(data.settings)setSettings(migrated.settings);toast(`Restored safety snapshot with ${migrated.books.length} books`);}catch{toast('Could not restore safety snapshot','error')}}
   const allCollections=useMemo(()=>{const from=books.flatMap(collectionNames);return uniq([...collections,...from]).filter(x=>!isAutoFacet(x)).sort((a,b)=>a.localeCompare(b));},[books,collections]);
   function addCollection(name){name=String(name||'').trim();if(!name){toast('Enter a collection name first','error');return;}if(isAutoFacet(name)){toast('Author, publisher, and genre facets are filters, not collections','error');return;}if(allCollections.includes(name)){toast(`Collection "${name}" already exists`);return;}setCollections(p=>uniq([...p,name]));toast(`Added collection "${name}"`)}
   function openAddBooks(){setShowAddBooks(true)}
@@ -2952,6 +3086,8 @@ ${recovery}`);
   const collectionFiltered=useMemo(()=>books.filter(b=>b&&typeof b==='object').filter(b=>activeCollection===''?true:activeCollection==='__unshelved__'?isUnshelved(b)&&!needsIdentification(b):activeCollection==='__needs_identification__'?needsIdentification(b):inCollection(b,activeCollection)),[books,activeCollection]);
   const filteredBooks=useMemo(()=>filterBooks(books.filter(Boolean),filters),[books,filters]);
   const easyMode=activeView==='easy';
+  if(loadProblem)return <CatalogLoadProblem problem={loadProblem} onRetry={()=>loadSavedCatalog()} onDownload={downloadStoredData} onUseSnapshot={useSnapshotAfterLoadProblem} onStartEmpty={startEmptyAfterLoadProblem}/>;
+  if(!loaded)return <main className="main" id="main-content" tabIndex="-1" style={{marginLeft:0}}><p className="panel-pad" role="status">Loading your library…</p></main>;
   return <div className={easyMode?'easy-app':'app'}>{!easyMode&&<Sidebar books={books} collections={allCollections} activeView={activeView} setActiveView={setActiveView} activeCollection={activeCollection} setActiveCollection={setActiveCollection} isDragging={!!dragging} onDropBook={onDropBook} search={search} setSearch={setSearch} onScan={onScan} loaded={loaded} onAddManual={addManual} onImport={importCSV} onExport={doExport} onExportJSON={exportJSON} onImportJSON={importJSON} onOpenCommand={()=>setShowCommand(true)} onOpenChangelog={()=>setShowChangelog(true)} onAddCollection={addCollection} onRenameCollection={renameCollection} onDeleteCollection={deleteCollection} onOpenAddBooks={openAddBooks}/>}<main className={easyMode?'easy-main':'main'} id="main-content" tabIndex="-1">{!easyMode&&activeView!=='dashboard'&&activeView!=='find'&&<OnboardingPanel books={books} collections={allCollections} setActiveView={setActiveView} onAddManual={addManual} onExportJSON={exportJSON} onLoadDemo={loadDemoLibrary}/>}<RiskSafetyRail activeView={activeView} books={books} settings={settings} onExportJSON={exportJSON}/>{activeView==='audit'&&<ShelfAuditView catalog={nativeCatalogRef.current} books={books} initialTarget={auditInitialTarget} onMoveCopy={moveAuditCopy} onEditCopy={setEditing} onActivityChange={active=>{auditHasScansRef.current=active}} onBack={()=>setActiveView('locations')}/>}{activeView==='dashboard'&&<DashboardView books={books} collections={allCollections} savedViews={savedViews} setActiveView={setActiveView} setActiveCollection={setActiveCollection} setFilters={setFilters} onExportJSON={exportJSON} onImportJSON={importJSON} settings={settings} onAddManual={addManual} onLoadDemo={loadDemoLibrary} onOpenAddBooks={openAddBooks} onOpenFind={()=>setActiveView('find')} onOpenMove={()=>openScanToLocation()} onOpenSort={openSortDesk} onOpenOrganize={openOrganize} onEdit={setEditing}/>} {activeView==='move'&&<MoveBooksView books={books} initialDestination={scanDestination} onLookup={lookupFindBook} onMoveCopies={moveExactCopies} onUndoMove={undoExactCopyMove} onBack={()=>setActiveView('library')}/>} {activeView==='find'&&<FindPutAway catalog={nativeCatalogRef.current} onLookup={lookupFindBook} onResolveMetadata={resolveFindMetadata} onAddToLibrary={addFoundBook} onEditCopy={editFoundCopy}/>} {activeView==='easy'&&<EasyScan collections={allCollections} settings={settings} onScan={processEasyScan} onUndoLast={undoEasyScanLast} onDone={ids=>{if(ids?.length){setEasyCompletionIds(ids);setActiveView('easy-complete')}else setActiveView('dashboard')}} onUseScanDesk={()=>setActiveView('scan')}/>} {activeView==='easy-complete'&&<EasyScanComplete copyIds={easyCompletionIds} onSort={openSortDesk} onDone={()=>{setEasyCompletionIds([]);setActiveView('dashboard')}}/>} {activeView==='scan'&&<ScanDesk books={books} collections={allCollections} onScan={onScan} onAddManual={addManual} onEdit={setEditing} onDeleteIds={deleteBooks} onSortSession={openSortDesk} settings={settings} setSettings={setSettings} focusBatch={scanFocus==='batch'} onBatchFocused={()=>setScanFocus('')}/>} {activeView==='intake'&&<IntakeQueueView books={books} collections={allCollections} onEdit={setEditing} onIdentify={setIdentifying} onRetryMetadata={retryUnidentifiedMetadata} onRetryAllISBNs={retryAllUnidentifiedMetadata} retryingIsbns={retryingIsbns} bulkRetryProgress={bulkRetryProgress} bulkRetrySummary={bulkRetrySummary} onBulkIntakeUpdate={bulkIntakeUpdate} onOpenSort={openSortDesk} setActiveView={setActiveView} setFilters={setFilters} onOpenAddBooks={openAddBooks} focusScope={organizeFocus} onFocusHandled={()=>setOrganizeFocus('')}/>} {activeView==='sort'&&<SortDesk books={books} collections={allCollections} initialIds={sortDeskQueue} onAssign={assignSortDeskShelf} onRestore={restoreSortDeskShelf} onAddCollection={addCollection} onDone={()=>{setSortDeskQueue([]);setActiveView('dashboard')}}/>} {activeView==='library'&&<LibraryView catalog={nativeCatalogRef.current} books={books} onMoveRequest={openMoveCopies} onOpenScan={openScanToLocation} collections={allCollections} filters={filters} setFilters={setFilters} savedViews={savedViews} setSavedViews={setSavedViews} onEdit={setEditing} onQuickEdit={setQuickEditing} onExport={doExport} onBulkUpdate={bulkUpdate} onBulkDelete={deleteBooks} onBulkRetryMetadata={enrichMany}/>} {activeView==='cleanup'&&<CleanupAssistantView books={books} setActiveView={setActiveView} setFilters={setFilters} onExportJSON={exportJSON}/>} {activeView==='review'&&<NeedsReviewView books={books} onEdit={setEditing} onMarkReviewed={markReviewed} onRetryMetadata={enrichMany} onPreviewMetadata={previewMetadata} onGoDuplicates={()=>setActiveView('duplicates')}/>} {activeView==='duplicates'&&<DuplicateReviewView books={books} onEdit={setEditing} onMergeGroup={mergeGroup} onMergeCustom={mergeCustomRecord} onDeleteIds={deleteBooks}/>} {activeView==='quality'&&<QualityView books={books} onEdit={setEditing} onRetryMetadata={enrichMany} onFillCovers={fillMissingCovers} onMarkReviewed={markReviewed} onOpenDuplicates={()=>setActiveView('duplicates')}/>} {activeView==='lending'&&<LendingView books={books} onEdit={setEditing} onReturn={returnLoan}/>} {activeView==='stats'&&<StatsDashboard books={books}/>} {activeView==='locations'&&<LocationsView books={books} setActiveView={setActiveView} setFilters={setFilters} onRenameLocation={renameLocation} onMergeLocation={mergeLocation} onClearLocation={clearLocation} onUpdateCopyLocations={updateCopyLocations} onEdit={setEditing} onAuditShelf={openShelfAudit}/>} {activeView==='reports'&&<ReportsView books={books} filteredBooks={filteredBooks} setActiveView={setActiveView} setFilters={setFilters} onExportJSON={exportJSON}/>} {activeView==='bookcase'&&<BookcaseView books={books} collections={allCollections} activeCollection={activeCollection} search={debouncedSearch} onEdit={setEditing} onDropBook={onDropBook} onRetryMetadata={retryUnidentifiedMetadata} retryingIsbns={retryingIsbns} dragging={dragging} setDragging={setDragging} onAddCollection={addCollection} setActiveCollection={setActiveCollection} onRemoveFromCollection={removeFromCollection} onRenameCollection={renameCollection} onDeleteCollection={deleteCollection} onOpenSettings={()=>setActiveView('settings')}/>} {activeView==='works'&&<WorksView books={books} onEdit={setEditing} onApplyV3={applyV3Migration} onExportV3={exportV3Model} onPrintV3={printV3Model} setActiveView={setActiveView} setFilters={setFilters}/>} {activeView==='tags'&&<TagManager books={books} onRename={renameTag} onMerge={mergeTag} onDelete={deleteTag}/>} {activeView==='help'&&<HelpView setActiveView={setActiveView} setFilters={setFilters} onOpenCommand={()=>setShowCommand(true)}/>} {activeView==='migration'&&<MigrationSafetyPanel books={books} collections={allCollections} savedViews={savedViews} settings={settings} onCreateBackup={createMigrationBackup} onRestoreBackup={restoreMigrationBackup} onExportPlan={exportMigrationPlan} backupInfo={migrationBackupInfo()}/>} {activeView==='settings'&&<SettingsView books={books} collections={allCollections} savedViews={savedViews} settings={settings} setSettings={setSettings} onExportJSON={exportJSON} onImportJSON={importJSON} onRestoreSnapshot={restoreSnapshot} onRepair={repairCatalog} onRebuildCollections={rebuildCollections} onClearSavedViews={clearSavedViews} onDownloadCSV={downloadLibraryCsv} onDownloadAiMarkdown={downloadAiMarkdown} onPurgeEmptyCollections={purgeEmptyCollections} onLoadDemo={loadDemoLibrary} onClearDemo={clearDemoLibrary} demoCount={books.filter(b=>b.demo).length} onOpenView={setActiveView} storagePanel={<StorageModePanel storageMode={storageMode} storageInfo={storageInfo} onEnableIndexedDB={enableIndexedDBMode} onUseLocalStorage={useLocalStorageMode} onRepairIndexedDB={repairIndexedDB} books={books} collections={allCollections} savedViews={savedViews} settings={settings}/>}/>} </main>{showAddBooks&&<AddBooksChooser onClose={()=>setShowAddBooks(false)} onEasy={openEasyScan} onBatch={openBatchScan} onManual={openManualAdd} onFind={()=>{setShowAddBooks(false);setActiveView('find')}}/>} {identifying&&<IdentificationAssistant book={identifying} onClose={()=>setIdentifying(null)} onSearch={query=>searchIdentification(query,identifying)} onRetryISBN={isbn=>retryIdentificationISBN(isbn,identifying)} onApply={applyIdentification} onEditManually={editIdentificationManually}/>} {moveRequest&&<MoveCopiesDialog books={books} copyIds={moveRequest} onConfirm={moveExactCopies} onClose={()=>setMoveRequest(null)}/>} {editing&&<EditModal book={editing} onMoveCopy={book=>openMoveCopies([book.copyId||book.id])} collections={allCollections} editionCopyCount={books.filter(item=>item.editionId&&item.editionId===editing.editionId).length||1} onSave={saveBook} onDelete={deleteBook} onClose={()=>setEditing(null)} onPreviewMetadata={previewMetadata}/>} {showChangelog&&<ChangelogModal onClose={()=>setShowChangelog(false)}/>} {pendingImport&&<ImportPreviewModal preview={pendingImport} onCancel={()=>setPendingImport(null)} onApply={applyPendingImport}/>} {pendingMetadata&&<MetadataPreviewModal preview={pendingMetadata} onCancel={()=>setPendingMetadata(null)} onApply={applyMetadataPreview}/>} {quickEditing&&<QuickEditDrawer book={quickEditing} collections={allCollections} onClose={()=>setQuickEditing(null)} onSave={saveBook} onPreviewMetadata={previewMetadata}/>}<CommandPalette open={showCommand} onClose={()=>setShowCommand(false)} books={books} collections={allCollections} setActiveView={setActiveView} setFilters={setFilters} setSearch={setSearch} onAddManual={addManual} onExportJSON={exportJSON} onEdit={setEditing}/>{!easyMode&&<Toasts toasts={toasts}/>}</div>;
 }
 class StartupErrorBoundary extends React.Component{
