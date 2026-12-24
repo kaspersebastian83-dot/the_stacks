@@ -86,6 +86,22 @@ body.theme-dark .rd-root{--rd-bg:#22263a;--rd-ink:#efe9dc;--rd-muted:#b6bad6;--r
 .rd-now-actions{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px}
 .rd-now-actions .rd-primary.rd-compact{min-height:40px;padding:6px 12px;font-size:12px;letter-spacing:.05em}
 .rd-now-actions .rd-link.rd-center{align-self:center;flex:none;min-height:40px;padding:0 2px}
+/* Two books in progress stand side by side on one shelf board, inside one frame. The board sits right under the covers (16px + 126px). */
+.rd-pair{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:16px 8px 10px;border:1.3px solid var(--rd-line);border-radius:12px;background:var(--rd-surface);box-shadow:inset 0 0 0 3px var(--rd-bg),inset 0 0 0 4.3px var(--rd-line)}
+.rd-pair::before{content:"";position:absolute;left:18px;right:18px;top:142px;height:7px;background:var(--rd-primary);border:1.3px solid var(--rd-line);border-radius:2px}
+.rd-now-stand{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr;justify-items:center;gap:20px;padding:0 9px 2px;border:0;border-radius:0;background:transparent;box-shadow:none}
+.rd-now-stand+.rd-now-stand{background:linear-gradient(var(--rd-hair),var(--rd-hair)) left 150px/1.3px calc(100% - 156px) no-repeat}
+.rd-now-stand .rd-cover{width:84px;height:126px}
+.rd-now-stand .rd-cover-drawn{padding:10px 6px 8px 14px}
+.rd-now-stand .rd-cover-title{font-size:11px}
+.rd-now-stand .rd-now-side{align-self:stretch;width:100%;min-height:0;gap:10px}
+.rd-now-stand .rd-now-text{align-items:center;text-align:center}
+.rd-now-stand .rd-now-text h2{font-size:15px;line-height:1.18}
+.rd-now-stand .rd-now-text .rd-quiet{max-width:100%;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rd-now-stand .rd-now-actions{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:2px}
+.rd-now-stand .rd-now-actions .rd-primary.rd-compact{width:100%;padding:6px 4px;font-size:11px;letter-spacing:.04em}
+.rd-now-stand .rd-now-actions .rd-link.rd-center{min-height:36px}
+@media (max-width:350px){.rd-now-stand{padding:0 6px 2px}.rd-now-stand .rd-now-actions .rd-primary.rd-compact{font-size:10px;letter-spacing:.02em}}
 .rd-add{min-height:46px;border:1.3px dashed var(--rd-line);border-radius:12px;background:transparent;color:var(--rd-ink) !important;font-weight:700 !important;font-size:13px;letter-spacing:.08em;text-transform:uppercase;display:flex;align-items:center;justify-content:center;gap:8px}
 .rd-yearline{position:relative;z-index:1;margin-top:-9px;padding:6px 16px 7px;border-radius:9px;color:var(--rd-ink);font-size:14px;line-height:1.25;text-align:center;display:flex;flex-direction:column;align-items:center;gap:1px}
 .rd-yearline::after{content:"";position:absolute;inset:-7px -4px}

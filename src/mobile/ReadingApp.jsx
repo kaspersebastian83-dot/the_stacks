@@ -327,6 +327,20 @@ function ReadingPictureSheet({books,year,onClose}){
   </ReadingSheet>;
 }
 
+// Books in progress, two to a shelf. An odd last book gets a row of its own.
+function readingRows(books){const rows=[];for(let index=0;index<books.length;index+=2)rows.push(books.slice(index,index+2));return rows;}
+// One book in progress. Standing on the shared shelf (stand) the column is narrow, so the start date is written in numbers.
+function ReadingNowCard({book,today,stand=false,onFinish,onEdit}){
+  const started=readingDate(book.startedAt);const day=readingDays(started,today);
+  const since=started?(stand?`Seit ${Number(started.slice(8,10))}.${Number(started.slice(5,7))}.`:`Seit ${formatReadingDay(started)}`)+(day?`, Tag ${formatReadingNumber(day)}`:''):'';
+  return <article className={'rd-now'+(stand?' rd-now-stand':'')}>
+    <ReadingCover book={book}/>
+    <div className="rd-now-side">
+      <div className="rd-now-text"><h2>{readingTitle(book)}</h2><span className="rd-quiet">{readingAuthor(book)}</span>{since&&<span className="rd-quiet">{since}</span>}</div>
+      <div className="rd-now-actions"><button type="button" className="rd-primary rd-compact" onClick={()=>onFinish(book)}>Fertig gelesen</button><button type="button" className="rd-link rd-center" onClick={()=>onEdit(book)} aria-label={`${readingTitle(book)} ändern`}>Ändern</button></div>
+    </div>
+  </article>;
+}
 function ReadingNow({books,settings,periods,sync,onFinish,onEdit,onStart,onOpenStart,onOpenQueue,onOpenQueued,onOpenShop,onGoRead,onGoGoal,onOpenCatalog,onOpenSync}){
   const {today,year,isDecember,goalYear}=periods;
   const reading=currentlyReading(books);
@@ -361,16 +375,10 @@ function ReadingNow({books,settings,periods,sync,onFinish,onEdit,onStart,onOpenS
         </div>
       </article>
     </div>}
-    {reading.map(book=>{
-      const started=readingDate(book.startedAt);const day=readingDays(started,today);
-      return <article key={book.id} className="rd-now">
-        <ReadingCover book={book}/>
-        <div className="rd-now-side">
-          <div className="rd-now-text"><h2>{readingTitle(book)}</h2><span className="rd-quiet">{readingAuthor(book)}</span>{started&&<span className="rd-quiet">Seit {formatReadingDay(started)}{day?`, Tag ${formatReadingNumber(day)}`:''}</span>}</div>
-          <div className="rd-now-actions"><button type="button" className="rd-primary rd-compact" onClick={()=>onFinish(book)}>Fertig gelesen</button><button type="button" className="rd-link rd-center" onClick={()=>onEdit(book)} aria-label={`${readingTitle(book)} ändern`}>Ändern</button></div>
-        </div>
-      </article>;
-    })}
+    {/* Two books at a time stand side by side on one shelf board. A single book, or the odd one out, keeps the wide card. */}
+    {readingRows(reading).map(row=>row.length===2
+      ?<div key={row[0].id} className="rd-pair">{row.map(book=><ReadingNowCard key={book.id} book={book} today={today} stand onFinish={onFinish} onEdit={onEdit}/>)}</div>
+      :<ReadingNowCard key={row[0].id} book={row[0]} today={today} onFinish={onFinish} onEdit={onEdit}/>)}
     {!free&&<button type="button" className="rd-add" onClick={onOpenStart}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 3v12M3 9h12"/></svg>Buch anfangen</button>}
     <section className="rd-next" aria-label={free?'Danach':'Als Nächstes'}>
       <div className="rd-headrow rd-next-head"><h2 className="rd-h2 rd-next-title">{free?'Danach':'Als Nächstes'}</h2>{rest.length>0&&<span className="rd-quiet">{booksLabel(rest.length)}</span>}</div>

@@ -345,5 +345,14 @@ const root=path.join(__dirname,'..');
   // Catalogue keyboard shortcuts (n = new book, Ctrl+K ...) must not act behind the phone view.
   assert.match(app,/const h=e=>\{if\(activeView==='easy'\|\|deviceView==='reading'\|\|!loadedRef\.current\)return;/,'Catalogue shortcuts are off in the reading view');
 
+  // Two books in progress stand side by side on one shelf; a single book and the odd one out keep the wide card.
+  {
+    const rows=new Function(phone.match(/function readingRows\(books\)\{[^\n]*\}/)[0]+';return readingRows;')();
+    assert.deepStrictEqual([0,1,2,3,4,5].map(count=>rows(Array.from({length:count},(_,index)=>index)).map(row=>row.length)),[[],[1],[2],[2,1],[2,2],[2,2,1]],'Books in progress are laid out two to a shelf');
+    assert.ok(phone.includes('readingRows(reading).map(row=>row.length===2')&&phone.includes('className="rd-pair"')&&phone.includes("'rd-now'+(stand?' rd-now-stand':'')"),'The Jetzt page puts two books on one shelf');
+    const css=fs.readFileSync(path.join(root,'src/mobile/reading.css'),'utf8');
+    assert.ok(/\.rd-pair::before\{[^}]*top:142px/.test(css)&&/\.rd-pair\{[^}]*padding:16px /.test(css)&&/\.rd-now-stand \.rd-cover\{width:84px;height:126px\}/.test(css),'The shelf board sits right under the two covers');
+  }
+
   console.log('Reading tracker regression checks passed: dates, shelves per year, year review, goals, spines, start list, the "Als Nächstes" list, and patches.');
 })().catch(error=>{console.error(error);process.exit(1);});
