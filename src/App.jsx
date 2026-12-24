@@ -23,13 +23,14 @@ const STORAGE_MODE_KEY='bookCatalog:storageMode:v1';
 const IDB_NAME='the-stacks-catalog-db';
 const IDB_VERSION=1;
 const IDB_STORE='kv';
-const APP_VERSION='3.12.0';
+const APP_VERSION='3.12.1';
 const DEFAULT_SETTINGS={theme:'light',defaultStatus:'unread',defaultCollection:'',defaultLocation:blankLocation(),confirmDestructive:true,autoJsonSnapshot:true,backupReminderDays:14,compactMobile:false,showShortcutHints:true,preferGoogleBooksFallback:true};
 const STATUS=[
   ['unread','Unread'],['want','Want to read'],['reading','Currently reading'],['read','Read'],['dnf','Did not finish'],['reference','Reference only']
 ];
 const STATUS_LABEL=Object.fromEntries(STATUS);
 const CHANGELOG=[
+  {version:'3.12.1',date:'2026-12-24',items:['Added an app icon: book spines on a shelf. It shows on the phone home screen after “Add to Home Screen” and in the browser tab.']},
   {version:'3.12.0',date:'2026-12-24',items:['Added automatic sync through Dropbox, so the catalogue and the phone view show the same library on every device. The library is kept as one backup file in the app folder of your own Dropbox; changes from both sides are merged, and a sync that would remove many books asks first.','Moved the Reading button in the sidebar so it no longer covers the heading.']},
   {version:'3.11.0',date:'2026-12-24',items:['Added a phone view for reading: what you are reading now, everything you have read as shelves per year, a year review, and a reading goal counted in books. It opens by default on a phone; “Reading” in the catalogue and “Ganzen Katalog öffnen” in the phone view switch between the two.','A book saved as Read without a finish date no longer gets today’s date. It stays undated until you enter the real date, so older books do not land in the current year.']},
   {version:'3.10.9',date:'2026-12-24',items:['Protected the library when it is open in several tabs: tabs now stay in sync, and an outdated tab can no longer overwrite newer changes.','A library that cannot be read is no longer replaced by an older or empty one; the app now stops and offers recovery steps.','Safety snapshots now fall back to the browser database when local storage is full, and the app says so if none could be saved.','A background error after startup no longer replaces the whole app.']},
