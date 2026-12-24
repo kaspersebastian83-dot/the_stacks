@@ -237,6 +237,22 @@ const root=path.join(__dirname,'..');
   const picture=fs.readFileSync(path.join(root,'src/mobile/yearPicture.js'),'utf8');
   assert.ok(/post:\{width:1080,height:1350,/.test(picture)&&/story:\{width:1080,height:1920,head:270,foot:330,/.test(picture),'The picture comes as a 4:5 post and as a 9:16 story that leaves the head and foot free');
   assert.ok(/\.rd-picture\{width:min\(100%,calc\(min\(54vh,500px\)\*var\(--rd-ratio,\.8\)\)\)/.test(fs.readFileSync(path.join(root,'src/mobile/reading.css'),'utf8'))&&fs.readFileSync(path.join(root,'src/mobile/ReadingApp.jsx'),'utf8').includes("'--rd-ratio':size.width/size.height"),'The preview keeps the ratio of the picture on narrow phones');
+  // The storybook look: one palette for the page and the picture, a colour for every spine index, drawings fed from the books.
+  {
+    const css=fs.readFileSync(path.join(root,'src/mobile/reading.css'),'utf8'),app=fs.readFileSync(path.join(root,'src/mobile/ReadingApp.jsx'),'utf8'),drawings=fs.readFileSync(path.join(root,'src/mobile/drawings.jsx'),'utf8');
+    const palette=/READING_SPINE_COLOURS=(\[\[.*?\]\]);/.exec(app);
+    assert.ok(palette,'The spine palette is one list in ReadingApp.jsx');
+    const pairs=JSON.parse(palette[1].replace(/'/g,'"'));
+    assert.equal(pairs.length,reading.SPINE_COLOUR_COUNT,'Every spine colour index has a colour');
+    const light=hex=>{const [r,g,b]=[1,3,5].map(at=>parseInt(hex.slice(at,at+2),16)/255).map(v=>v<=.03928?v/12.92:((v+.055)/1.055)**2.4);return .2126*r+.7152*g+.0722*b;};
+    pairs.forEach(([background,ink])=>{const [high,low]=[light(background),light(ink)].sort((x,y)=>y-x);assert.ok((high+.05)/(low+.05)>=4.5,`A title on ${background} stays readable`);});
+    ['ReadingHero','ReadingCrown','ReadingPlant','ReadingLandscape','ReadingVignette','ReadingSpineStar'].forEach(name=>assert.ok(drawings.includes(`export function ${name}(`)&&app.includes(`<${name}`),`${name} is drawn in the phone view`));
+    assert.ok(!/Math\.random/.test(drawings)&&!/Math\.random/.test(picture),'The drawings look the same on every visit');
+    assert.ok(css.includes('@media (prefers-color-scheme:dark)')&&css.includes('body.theme-dark .rd-root'),'The night colours follow the device and the catalogue setting');
+    assert.ok(picture.includes("PAPER='#f1ece2'")&&/--rd-bg:#f1ece2/.test(css),'The picture to share is drawn on the same paper as the page');
+    assert.ok(!/foil|labelInk/.test(picture)&&!/foil|labelInk/.test(app),'The picture asks for nothing the spine colours no longer give');
+    assert.ok(/Archivo:wdth,wght@125,900/.test(fs.readFileSync(path.join(root,'index.html'),'utf8'))&&picture.includes("'900 expanded 120px Archivo'"),'The heavy lettering is loaded for the page and for the picture');
+  }
   const factsOf=review=>reading.yearPictureFacts(review).map(fact=>`${fact.value} ${fact.label}`);
   assert.deepEqual(factsOf({year:2026,count:24,previousCount:18,pages:9100,fiveStars:[{},{}],topAuthor:{name:'Thomas Mann',books:[{},{}]}}),['9.100 Seiten','2 mit fünf Sternen','6 mehr als 2025']);
   assert.deepEqual(factsOf({year:2026,count:5,previousCount:9,pages:0,fiveStars:[],topAuthor:{name:'Thomas Mann',books:[{},{},{}]}}),['3 von Thomas Mann'],'Fewer books than last year is not put on the picture');

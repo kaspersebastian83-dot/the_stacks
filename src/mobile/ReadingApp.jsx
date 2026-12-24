@@ -2,21 +2,23 @@ import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {isValidISBN,normalizeISBN} from "../core/isbn.mjs";
 import {READING_GOAL_MAX,READING_GOAL_MIN,booksLabel,clampReadingGoal,currentlyReading,emptySlotSize,finishReadingPatch,formatReadingDay,formatReadingNumber,goalPace,goalProgress,localISODate,putAsidePatch,queueCandidates,queueFirstPatch,queuePatch,readInYear,readingBookPages,readingDate,readingDays,readingGoalFor,readingPeriods,readingShelves,shelfLayout,shopCheck,shopHeadline,shopSearch,shopStatus,spineColourIndex,spineSize,startBookPatch,startCandidates,suggestedReadingGoal,unqueuePatch,upNext,yearPictureFacts,yearPictureMonths,yearReview} from "../core/reading.mjs";
 import {YEAR_PICTURE_FORMATS,drawYearPicture,loadPictureFonts} from "./yearPicture.js";
+import {ReadingCrown,ReadingHero,ReadingLandscape,ReadingPlant,ReadingSpineStar,ReadingVignette} from "./drawings.jsx";
 import "./reading.css";
 
 // Phone view of The Stacks: what I am reading now, what I have read, the year review and the reading goal.
 // It works on the same books as the full catalogue and only ever changes reading fields of a copy.
 
-const READING_SPINE_COLOURS=[['var(--rd-navy)','#fff'],['#2a69a8','#fff'],['#17696a','#fff'],['#55703a','#fff'],['#d99a2b','#2b1a00'],['#9c3f2c','#fff'],['#6a3b61','#fff'],['#ead9b0','#33260a'],['#bcd8ee','#0f2a43'],['#c7583a','#fff']];
+// Pastel covers with ink lettering; the first one is the slate of the frames with pale lettering.
+const READING_SPINE_COLOURS=[['#60668a','#fcf6ee'],['#fcf6ee','#33385a'],['#e9c0b6','#33385a'],['#a3c8c0','#33385a'],['#a8c5ea','#33385a'],['#bfdccb','#33385a'],['#e7a08e','#33385a'],['#c9cae2','#33385a'],['#8aa8d3','#2a2f4e'],['#ebc65a','#33385a']];
 const READING_PLACEHOLDER_TITLES=new Set(['','unidentified book','untitled book']);
 
 function readingTitle(book){const title=String(book?.title||'').trim();return READING_PLACEHOLDER_TITLES.has(title.toLowerCase())?'Buch ohne Titel':title;}
 function readingAuthor(book){return String(book?.authors||'').trim()||(book?.needsIdentification&&book?.isbn?`ISBN ${book.isbn}`:'Autor noch offen');}
 function readingColours(book){const [background,color]=READING_SPINE_COLOURS[spineColourIndex(book)];return {background,color};}
-// Gold foil on dark cloth, ink on light cloth; a title label is printed in the opposite tone.
 // The same colours as plain values, for the picture of the year (a canvas knows no CSS variables).
-function readingPictureColours(book){const {background,color}=readingColours(book),dark=color==='#fff',cover=background.startsWith('var(')?'#17395c':background;return {background:cover,color,foil:dark?'#e9cf93':color,labelInk:dark?'#2b1a00':cover};}
-function readingBinding(book){const {background,color}=readingColours(book),dark=color==='#fff';return {'--rd-cover':background,'--rd-foil':dark?'#e9cf93':color,'--rd-label-ink':dark?'#2b1a00':background,color};}
+function readingPictureColours(book){return readingColours(book);}
+function readingBinding(book){const {background,color}=readingColours(book);return {'--rd-cover':background,color};}
+function readingFiveStars(book){return Number(book?.rating)===5;}
 function readingLabel(book){return `${readingTitle(book)} von ${readingAuthor(book)}`;}
 
 function useReadingToday(){
@@ -31,8 +33,8 @@ function useReadingToday(){
 }
 
 function ReadingSpine({book,size,binding,lean,gap,onOpen,domId}){
-  return <button type="button" id={domId} className={'rd-spine'+(lean?' rd-spine-lean':'')} style={{width:size.width+gap}} onClick={()=>onOpen(book)} aria-label={readingLabel(book)}>
-    <span className={'rd-spine-body rd-bind-'+binding} style={{width:size.width,height:size.height,...readingBinding(book)}}><span className="rd-spine-title">{readingTitle(book)}</span></span>
+  return <button type="button" id={domId} className={'rd-spine'+(lean?' rd-spine-lean':'')+(readingFiveStars(book)?' rd-spine-five':'')} style={{width:size.width+gap}} onClick={()=>onOpen(book)} aria-label={readingLabel(book)}>
+    <span className={'rd-spine-body rd-bind-'+binding} style={{width:size.width,height:size.height,...readingBinding(book)}}>{readingFiveStars(book)&&<ReadingSpineStar/>}<span className="rd-spine-title">{readingTitle(book)}</span></span>
   </button>;
 }
 function ReadingShelf({books,onOpen,spineId}){
@@ -336,10 +338,12 @@ function ReadingNow({books,settings,periods,sync,onFinish,onEdit,onStart,onOpenS
   const emptySlots=goal?Math.max(0,goal-mine.length):0;
   const pace=goal?goalProgress({goal,done:mine.length,year,today}).plan:'';
   return <div className="rd-page">
-    <div className="rd-top"><h1 className="rd-h1">Ich lese gerade</h1>{onOpenShop&&<button type="button" className="rd-round rd-shop" onClick={onOpenShop} aria-label="Im Buchladen prüfen, ob du ein Buch schon hast"><svg aria-hidden="true" width="24" height="20" viewBox="0 0 24 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M3 3v14M7 3v14M10.5 3v14M14 3v6M17.5 3v4M21 3v3"/><circle cx="17.5" cy="14" r="3.6"/><path d="m20.2 16.8 2.3 2.3"/></svg></button>}</div>
-    {!reading.length&&!free&&<p className="rd-empty">Kein Buch angefangen. Such dir eins aus deinem Katalog aus.</p>}
+    <div className="rd-top"><span className="rd-brand">The Stacks</span>{onOpenShop&&<button type="button" className="rd-round rd-shop" onClick={onOpenShop} aria-label="Im Buchladen prüfen, ob du ein Buch schon hast"><svg aria-hidden="true" width="24" height="20" viewBox="0 0 24 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M3 3v14M7 3v14M10.5 3v14M14 3v6M17.5 3v4M21 3v3"/><circle cx="17.5" cy="14" r="3.6"/><path d="m20.2 16.8 2.3 2.3"/></svg></button>}</div>
+    <ReadingHero colours={mine.map(book=>readingColours(book).background)} open={reading.length>0}/>
+    <h1 className="rd-h1 rd-hero-title">Ich lese gerade</h1>
+    {!reading.length&&!free&&<p className="rd-empty rd-centered">Kein Buch angefangen. Such dir eins aus deinem Katalog aus.</p>}
     {free&&<div className="rd-stack rd-stack-free">
-      <p className="rd-empty">Gerade kein Buch angefangen.</p>
+      <p className="rd-empty rd-centered">Gerade kein Buch angefangen.</p>
       <article className="rd-now">
         {/* The promoted book is still a book of the list: its cover opens the same sheet as a row, so it can be taken off. */}
         <button type="button" className="rd-cover-button" onClick={()=>onOpenQueued(head)} aria-label={`${readingLabel(head)}, vorgemerkt. Von der Liste nehmen`}><ReadingCover book={head}/></button>
@@ -383,6 +387,7 @@ function ReadingNow({books,settings,periods,sync,onFinish,onEdit,onStart,onOpenS
     {isDecember&&<button type="button" className="rd-link rd-goalhint" onClick={onGoGoal}>{nextGoal?`Ziel für ${goalYear}: ${booksLabel(nextGoal)}`:`Ziel für ${goalYear} festlegen`}</button>}
     <button type="button" className="rd-link rd-catalog" onClick={onOpenCatalog}>Ganzen Katalog öffnen</button>
     {sync?.available&&<button type="button" className={'rd-link rd-sync'+(sync.phase==='error'?' rd-sync-problem':'')} onClick={onOpenSync}>{readingSyncLine(sync,today)}</button>}
+    <ReadingVignette/>
   </div>;
 }
 
@@ -391,10 +396,12 @@ function ReadingRead({books,onOpen}){
   const spineId=book=>'rd-spine-'+book.id;
   return <div className="rd-page rd-page-read">
     <div className="rd-headrow"><h1 className="rd-h1">Gelesen</h1>{shelves.total>0&&<span className="rd-quiet rd-count">{booksLabel(shelves.total)}</span>}</div>
-    {!shelves.total&&<p className="rd-empty">Noch kein Buch im Regal. Sobald du eins fertig gelesen hast, steht es hier.</p>}
-    {shelves.years.map(entry=><section key={entry.year} className="rd-year" aria-label={`${entry.year}, ${booksLabel(entry.books.length)}`}>
+    {!shelves.total&&<><p className="rd-empty">Noch kein Buch im Regal. Sobald du eins fertig gelesen hast, steht es hier.</p><div className="rd-case" aria-hidden="true"><ReadingCrown/><div className="rd-shelf rd-shelf-empty"/><ReadingPlant side="left"/><ReadingPlant side="right"/></div></>}
+    {shelves.years.some(entry=>entry.books.some(readingFiveStars))&&<p className="rd-quiet rd-small rd-starnote">Ein Stern am Buchrücken heißt fünf Sterne.</p>}
+    {shelves.years.map((entry,index)=><section key={entry.year} className="rd-year" aria-label={`${entry.year}, ${booksLabel(entry.books.length)}`}>
       <div className="rd-headrow"><h2 className="rd-h2">{entry.year}</h2><span className="rd-quiet rd-count">{booksLabel(entry.books.length)}</span></div>
-      <ReadingShelf books={entry.books} onOpen={onOpen} spineId={spineId}/>
+      {/* The newest year stands in the full bookcase, with its pediment and what grows around it. */}
+      {index===0?<div className="rd-case"><ReadingCrown/><ReadingShelf books={entry.books} onOpen={onOpen} spineId={spineId}/><ReadingPlant side="left"/><ReadingPlant side="right"/></div>:<ReadingShelf books={entry.books} onOpen={onOpen} spineId={spineId}/>}
     </section>)}
     {shelves.undated.length>0&&<section className="rd-year" aria-label={`Ohne Datum, ${booksLabel(shelves.undated.length)}`}>
       <div className="rd-headrow"><h2 className="rd-h2">Ohne Datum</h2><span className="rd-quiet rd-count">{booksLabel(shelves.undated.length)}</span></div>
@@ -406,21 +413,19 @@ function ReadingRead({books,onOpen}){
 
 function ReadingReview({books,year,onOpen,onShare}){
   const review=useMemo(()=>yearReview(books,year),[books,year]);
-  if(!review.count)return <div className="rd-stack"><h1 className="rd-h1 rd-big">Noch kein Buch</h1><p className="rd-empty">{year} steht noch nichts im Regal. Der Rückblick füllt sich mit jedem Buch, das du fertig liest.</p></div>;
+  if(!review.count)return <div className="rd-stack"><h1 className="rd-h1 rd-big">Noch kein Buch</h1><p className="rd-empty">{year} steht noch nichts im Regal. Der Rückblick füllt sich mit jedem Buch, das du fertig liest.</p><div className="rd-chart"><ReadingLandscape label={`${year}: noch kein Buch fertig gelesen`} months={yearPictureMonths(books,year).map(month=>({label:month.label,colours:[]}))}/></div></div>;
   const facts=[];
   if(review.thickest)facts.push({key:'Dickstes Buch',book:review.thickest,value:readingTitle(review.thickest),detail:`${formatReadingNumber(readingBookPages(review.thickest))} Seiten`});
   if(review.fastest)facts.push({key:'Am schnellsten gelesen',book:review.fastest.book,value:readingTitle(review.fastest.book),detail:review.fastest.days===1?'An einem Tag':`In ${formatReadingNumber(review.fastest.days)} Tagen`});
   if(review.longest)facts.push({key:'Am längsten daran gelesen',book:review.longest.book,value:readingTitle(review.longest.book),detail:`${formatReadingNumber(review.longest.days)} Tage`});
   if(review.topAuthor)facts.push({key:'Am meisten gelesen von',book:review.topAuthor.books[0],value:review.topAuthor.name,detail:review.topAuthor.books.map(readingTitle).join(', ')});
+  const landscape=yearPictureMonths(books,year).map(month=>({label:month.label,colours:month.books.map(book=>readingColours(book).background)}));
   const chartLabel='Bücher je Monat: '+review.months.map(month=>`${month.name} ${month.count}`).join(', ');
   return <div className="rd-stack rd-stack-wide">
     <div className="rd-stack rd-stack-tight"><h1 className="rd-h1 rd-big">{booksLabel(review.count)}{review.pages>0&&<><br/>{formatReadingNumber(review.pages)} Seiten</>}</h1>{review.comparison&&<p className="rd-empty">{review.comparison}</p>}<button type="button" className="rd-secondary rd-start rd-share" onClick={onShare}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10 13V3M6.5 6.2 10 2.7l3.5 3.5M4.5 10v6.3h11V10"/></svg>Als Bild teilen</button></div>
     <section className="rd-stack rd-stack-close">
       <h2 className="rd-h3">Fertig gelesen, Monat für Monat</h2>
-      <div role="img" aria-label={chartLabel} className="rd-chart">
-        <div className="rd-chart-bars">{review.months.map((month,index)=><div key={index} className="rd-chart-col"><span className="rd-chart-n">{month.count||''}</span>{Array.from({length:month.count},(_,block)=><span key={block} className="rd-chart-block"/>)}</div>)}</div>
-        <div className="rd-chart-labels">{review.months.map((month,index)=><span key={index}>{month.label}</span>)}</div>
-      </div>
+      <div className="rd-chart"><ReadingLandscape label={chartLabel} months={landscape}/></div>
     </section>
     {facts.length>0&&<section className="rd-facts">{facts.map(fact=><div key={fact.key} className="rd-fact"><span className="rd-fact-spine" aria-hidden="true" style={{background:readingColours(fact.book).background}}/><div className="rd-fact-text"><span className="rd-quiet rd-small">{fact.key}</span><span className="rd-fact-value">{fact.value}</span><span className="rd-quiet">{fact.detail}</span></div></div>)}</section>}
     {review.fiveStars.length>0&&<section className="rd-year"><h2 className="rd-h3">Mit fünf Sternen bewertet</h2><ReadingShelf books={review.fiveStars} onOpen={onOpen}/></section>}
