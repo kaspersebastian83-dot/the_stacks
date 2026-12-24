@@ -236,6 +236,7 @@ const root=path.join(__dirname,'..');
   assert.deepEqual(reading.yearPictureLayout([],room),{scale:3,rows:[],left:0});
   const picture=fs.readFileSync(path.join(root,'src/mobile/yearPicture.js'),'utf8');
   assert.ok(/post:\{width:1080,height:1350,/.test(picture)&&/story:\{width:1080,height:1920,head:270,foot:330,/.test(picture),'The picture comes as a 4:5 post and as a 9:16 story that leaves the head and foot free');
+  assert.ok(/\.rd-picture\{width:min\(100%,calc\(min\(54vh,500px\)\*var\(--rd-ratio,\.8\)\)\)/.test(fs.readFileSync(path.join(root,'src/mobile/reading.css'),'utf8'))&&fs.readFileSync(path.join(root,'src/mobile/ReadingApp.jsx'),'utf8').includes("'--rd-ratio':size.width/size.height"),'The preview keeps the ratio of the picture on narrow phones');
   const factsOf=review=>reading.yearPictureFacts(review).map(fact=>`${fact.value} ${fact.label}`);
   assert.deepEqual(factsOf({year:2026,count:24,previousCount:18,pages:9100,fiveStars:[{},{}],topAuthor:{name:'Thomas Mann',books:[{},{}]}}),['9.100 Seiten','2 mit fünf Sternen','6 mehr als 2025']);
   assert.deepEqual(factsOf({year:2026,count:5,previousCount:9,pages:0,fiveStars:[],topAuthor:{name:'Thomas Mann',books:[{},{},{}]}}),['3 von Thomas Mann'],'Fewer books than last year is not put on the picture');

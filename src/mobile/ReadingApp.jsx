@@ -311,7 +311,7 @@ function ReadingPictureSheet({books,year,onClose}){
     <div className="rd-seg" role="group" aria-label="Format des Bildes">
       {READING_PICTURE_SHAPES.map(entry=><button key={entry.id} type="button" aria-pressed={shape===entry.id} onClick={()=>setShape(entry.id)}>{entry.label}</button>)}
     </div>
-    <div className={'rd-picture rd-picture-'+shape} style={{aspectRatio:`${size.width} / ${size.height}`}}>
+    <div className={'rd-picture rd-picture-'+shape} style={{aspectRatio:`${size.width} / ${size.height}`,'--rd-ratio':size.width/size.height}}>
       {picture?<img src={picture.url} alt={`Bild deines Lesejahrs ${year}: ${summary}, dazu alle gelesenen Bücher im Regal und die Bücher je Monat.`}/>:<p className="rd-quiet" role="status">{failed?'Das Bild ließ sich nicht zeichnen. Schließe das Blatt und versuche es noch einmal.':'Das Bild wird gezeichnet …'}</p>}
     </div>
     <p className="rd-quiet rd-centered rd-picture-hint">{current.hint}</p>
