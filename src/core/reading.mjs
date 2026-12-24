@@ -1,6 +1,7 @@
 // Reading tracker logic for the phone view: what is being read, what was read in which year,
 // the year review and the reading goal. Pure functions only, so the regression tests can run them.
 
+import {isValidISBN,normalizeISBN,toISBN13} from './isbn.mjs';
 export const READING_GOAL_MIN=1;
 export const READING_GOAL_MAX=200;
 export const READING_MONTHS=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
@@ -84,6 +85,27 @@ export function shelfLayout(books){
     upright=lean?0:upright+1;before=size;
     return {book,size,binding:spineBinding(book),lean,gap};
   });
+}
+// The year as a picture: the largest scale at which every book of the year fits a case of the given size.
+// One row is SHELF_ROW high, as in the stylesheet. Only a very full year runs out of room; `left` counts what did not fit.
+export const SHELF_ROW=172;
+export function yearPictureLayout(books,{width,height,maxScale=3,minScale=0.4}={}){
+  const spines=shelfLayout(books);
+  const pack=inner=>{
+    const rows=[[]];let x=0;
+    spines.forEach(spine=>{
+      const room=spine.size.width+spine.gap+1;
+      if(x+room>inner&&rows[rows.length-1].length){rows.push([]);x=0;}
+      rows[rows.length-1].push({...spine,x:x+spine.gap});x+=room;
+    });
+    return spines.length?rows:[];
+  };
+  for(let step=Math.round(maxScale*20);step>=Math.round(minScale*20);step--){
+    const scale=step/20,rows=pack(width/scale);
+    if(rows.length*SHELF_ROW*scale<=height)return {scale,rows,left:0};
+  }
+  const all=pack(width/minScale),rows=all.slice(0,Math.max(1,Math.floor(height/(SHELF_ROW*minScale))));
+  return {scale:minScale,rows,left:all.slice(rows.length).reduce((sum,row)=>sum+row.length,0)};
 }
 export function emptySlotSize(index){return {width:13+(index*5)%6,height:62+(index*7)%15};}
 
@@ -220,3 +242,45 @@ export function putAsidePatch(){return {status:'dnf'};}
 // The values a patch replaces, so a change can be taken back.
 export function revertPatch(book,patch){const previous={};Object.keys(patch||{}).forEach(key=>{previous[key]=book?.[key]??'';});return previous;}
 export function clampRating(value){const rating=Math.round(Number(value)||0);return Math.max(0,Math.min(5,rating));}
+
+// Bookshop check: is the book in my hand already in the catalogue?
+// `same` are copies with this very ISBN. `other` are copies of the same title under another ISBN, the usual trap with
+// paperback and hardcover. Without a title (no lookup, no network) only `same` can be told.
+function isbn13Of(value){const isbn=normalizeISBN(value);return isbn&&isValidISBN(isbn)?toISBN13(isbn):'';}
+// The title without its subtitle ("Der Zauberberg: Roman"); placeholder titles of unidentified books never match each other.
+const NO_TITLE=new Set(['','ohne titel','unidentified book','untitled book','buch ohne titel']);
+function workKey(title){const key=searchText(String(title||'').split(/[:(]|\. | [-–—] /)[0]).replace(/[^a-z0-9]+/g,' ').trim();return NO_TITLE.has(key)?'':key;}
+function nameWords(authors){return searchText(authors).split(/[^a-z0-9]+/).filter(word=>word.length>2);}
+// Two author lines agree when every name word of the shorter one is in the longer one: "Mann, Thomas" and "Thomas Mann" agree,
+// "Thomas Mann" and "Thomas Bernhard" do not. A missing author never speaks against a match.
+function authorsAgree(a,b){const first=nameWords(a),second=nameWords(b);if(!first.length||!second.length)return true;const [few,many]=first.length<=second.length?[first,second]:[second,first];return few.every(word=>many.includes(word));}
+const SHOP_ORDER={reading:0,unread:1,reference:1,dnf:2,read:3,want:4};
+export function shopCheck(books,{isbn='',title='',authors=''}={}){
+  const all=(books||[]).filter(Boolean),code=isbn13Of(isbn);
+  const byStatus=(a,b)=>(SHOP_ORDER[a.status]??1)-(SHOP_ORDER[b.status]??1);
+  const same=code?all.filter(book=>isbn13Of(book.isbn)===code).sort(byStatus):[];
+  // A copy with this ISBN names the work even when no title was looked up, so its other editions are found without the network.
+  const named=workKey(title)?{title,authors}:same.find(book=>workKey(book.title))||{title:'',authors:''};
+  const key=workKey(named.title);
+  const other=key?all.filter(book=>!same.includes(book)&&workKey(book.title)===key&&authorsAgree(book.authors,named.authors)).sort(byStatus):[];
+  // A book that is only on the "Als Nächstes" list is wanted, not yet standing on a shelf. A copy at home counts first, in whatever edition.
+  const home=book=>book.status!=='want';
+  const verdict=same.some(home)?'owned':other.some(home)?'edition':same.length||other.length?'listed':'new';
+  return {isbn:code,verdict,same,other};
+}
+export function shopHeadline(verdict){return verdict==='owned'?'Hast du schon':verdict==='edition'?'Hast du in einer anderen Ausgabe':verdict==='listed'?'Steht auf deiner Liste':'Noch nicht bei dir';}
+// One line on where a book of mine stands: read when and how liked, being read, on the list, or just in the catalogue.
+export function shopStatus(book,books){
+  const status=book?.status;
+  if(status==='read'){const year=readingYear(book.finishedAt),stars=Math.round(Number(book.rating)||0);return `Gelesen${year?' '+year:''}${stars>0?`, ${stars} ${stars===1?'Stern':'Sterne'}`:''}`;}
+  if(status==='reading')return 'Liest du gerade';
+  if(status==='want'){const place=upNext(books).indexOf(book)+1;return place?`Auf deiner Liste, Platz ${place}`:'Auf deiner Liste';}
+  if(status==='dnf')return 'Im Katalog, weggelegt';
+  return 'Im Katalog, ungelesen';
+}
+// Typing a title or an author in the shop searches every book, whatever its state.
+export function shopSearch(books,query,limit=8){
+  if(!String(query||'').trim())return {total:0,books:[]};
+  const found=candidates(books,query,limit,{reading:0,unread:1,reference:1,dnf:2,read:3,want:4},[]);
+  return {total:found.total,books:found.books};
+}

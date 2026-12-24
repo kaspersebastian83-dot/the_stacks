@@ -162,6 +162,81 @@ const root=path.join(__dirname,'..');
   assert.ok(sheet.includes(`.rd-spine-lean .rd-spine-body{transform:rotate(-${reading.SPINE_LEAN_DEGREES}deg);transform-origin:0 100%}`),'The stylesheet leans a book by the angle its room was measured for');
   reading.SPINE_BINDINGS.slice(1).forEach(binding=>assert.ok(sheet.includes('.rd-bind-'+binding),'Every binding is drawn: '+binding));
 
+  // Bookshop check: the same ISBN, another edition of the same title, only on the list, or new.
+  const shelfAtHome=[
+    {id:'s1',title:'Der Zauberberg: Roman',authors:'Thomas Mann',isbn:'978-3-596-29433-6',status:'read',finishedAt:'2024-03-01',rating:5},
+    {id:'s2',title:'Kassandra',authors:'Christa Wolf',isbn:'',status:'want',queuedAt:'2026-01-01T00:00:00.000Z'},
+    {id:'s3',title:'Ulysses',authors:'James Joyce',isbn:'3518390015',status:'unread'},
+    {id:'s4',title:'Ulysses',authors:'James Joyce',isbn:'9783518390016',status:'reading',startedAt:'2026-12-01'},
+    {id:'s5',title:'Unidentified book',authors:'',isbn:'',status:'unread'},
+    {id:'s6',title:'Doktor Faustus',authors:'Mann, Thomas',isbn:'',status:'dnf'},
+    null,
+  ];
+  const shop=query=>reading.shopCheck(shelfAtHome,query);
+  assert.equal(shop({isbn:'9783596294336'}).verdict,'owned','The very same ISBN is found without a title');
+  assert.equal(shop({isbn:'3-596-29433-9'}).verdict,'owned','An ISBN-10 finds its ISBN-13');
+  assert.deepEqual(shop({isbn:'9783518390016'}).same.map(b=>b.id),['s4','s3'],'Both copies are named, the one being read first');
+  const edition=shop({isbn:'9783103481280',title:'Der Zauberberg',authors:'Mann, Thomas'});
+  assert.equal(edition.verdict,'edition','Another edition of a book at home is recognised by its title');
+  assert.deepEqual(edition.other.map(b=>b.id),['s1']);assert.deepEqual(edition.same,[]);
+  assert.equal(shop({isbn:'9783103481280',title:'Der Zauberberg',authors:'Heinrich Böll'}).verdict,'new','The same title by someone else is another book');
+  assert.equal(shop({isbn:'9783103481280',title:'Der Zauberberg'}).verdict,'edition','Without an author the title decides');
+  assert.equal(shop({isbn:'9783103481280',title:'Doktor Faustus: Das Leben des deutschen Tonsetzers',authors:'Thomas Mann'}).verdict,'edition','A subtitle does not hide the book');
+  assert.equal(shop({isbn:'9783423118705',title:'Kassandra. Erzählung',authors:'Christa Wolf'}).verdict,'listed','A book that is only on the list is wanted, not owned');
+  assert.equal(shop({isbn:'9783103481280'}).verdict,'new','An unknown ISBN without a title is new');
+  assert.equal(shop({isbn:'9783103481280',title:'Unidentified book'}).verdict,'new','Unidentified books never match each other');
+  assert.equal(shop({isbn:'12345'}).isbn,'','A broken ISBN is not checked');
+  assert.equal(shop({isbn:'9783103481280',title:'Der Zauberberg',authors:'Thomas Bernhard'}).verdict,'new','A shared first name is not the same author');
+  assert.equal(shop({isbn:'9783103481280',title:'Doktor Faustus',authors:'Thomas Mann'}).verdict,'edition','A name written "Mann, Thomas" is the same author');
+  assert.equal(shop({isbn:'9783103481280',title:'Der Zauberberg',authors:'Mann'}).verdict,'edition','A surname alone is enough');
+  const twoEditions=[
+    {id:'t1',title:'Malina',authors:'Ingeborg Bachmann',isbn:'9783518371411',status:'want',queuedAt:'2026-02-01T00:00:00.000Z'},
+    {id:'t2',title:'Malina: Roman',authors:'Bachmann, Ingeborg',isbn:'',status:'read',finishedAt:'2020-05-05'},
+    {id:'t3',title:'Malina',authors:'Ingeborg Bachmann',isbn:'',status:'want',queuedAt:'2026-03-01T00:00:00.000Z'},
+  ];
+  const listedButOwned=reading.shopCheck(twoEditions,{isbn:'9783518371411'});
+  assert.equal(listedButOwned.verdict,'edition','A listed ISBN whose other edition is at home is not "only on the list"');
+  assert.deepEqual(listedButOwned.other.map(b=>b.id),['t2','t3'],'The other editions are found from the catalogue record, without a looked-up title');
+  assert.equal(reading.shopCheck(twoEditions.filter(b=>b.id!=='t2'),{isbn:'9783518371411'}).verdict,'listed');
+  assert.equal(reading.shopCheck(twoEditions,{isbn:'9783103481280',title:'Malina',authors:'Ingeborg Bachmann'}).verdict,'edition','An owned copy counts before a listed one');
+  assert.equal(reading.shopCheck(null,{isbn:'9783596294336'}).verdict,'new');
+  assert.deepEqual(['owned','edition','listed','new'].map(reading.shopHeadline),['Hast du schon','Hast du in einer anderen Ausgabe','Steht auf deiner Liste','Noch nicht bei dir']);
+  assert.equal(reading.shopStatus(shelfAtHome[0],shelfAtHome),'Gelesen 2024, 5 Sterne');
+  assert.equal(reading.shopStatus({status:'read',rating:1},[]),'Gelesen, 1 Stern');
+  assert.equal(reading.shopStatus(shelfAtHome[1],shelfAtHome),'Auf deiner Liste, Platz 1');
+  assert.equal(reading.shopStatus(shelfAtHome[3],shelfAtHome),'Liest du gerade');
+  assert.equal(reading.shopStatus(shelfAtHome[5],shelfAtHome),'Im Katalog, weggelegt');
+  assert.equal(reading.shopStatus(shelfAtHome[2],shelfAtHome),'Im Katalog, ungelesen');
+  assert.deepEqual(reading.shopSearch(shelfAtHome,'mann').books.map(b=>b.id),['s6','s1'],'A typed author finds every book, whatever its state');
+  assert.deepEqual(reading.shopSearch(shelfAtHome,'  '),{total:0,books:[]});
+  const limited=reading.shopSearch(shelfAtHome,'u',1);
+  assert.equal(limited.books.length,1);assert.equal(limited.total,5,'The count tells how many more there are');
+
+  // The year as a picture: every book of the year fits the case, at the largest scale that does.
+  const room={width:912,height:860};
+  const fewBooks=reading.yearPictureLayout(row.slice(0,3),room);
+  assert.equal(fewBooks.scale,3,'A few books are drawn large');
+  assert.equal(fewBooks.rows.length,1);assert.equal(fewBooks.left,0);
+  const year24=reading.yearPictureLayout(row.slice(0,24),room);
+  assert.deepEqual(year24.rows.flat().map(entry=>entry.book.id),row.slice(0,24).map(b=>b.id),'The picture keeps the order of the shelf');
+  const fullYear=Array.from({length:140},(_,index)=>({...row[index%row.length],id:'many'+index}));
+  [fewBooks,year24,reading.yearPictureLayout(fullYear,room)].forEach(layout=>{
+    assert.equal(layout.left,0);
+    assert.ok(layout.rows.length*reading.SHELF_ROW*layout.scale<=room.height,'The rows fit the height');
+    layout.rows.forEach(line=>line.forEach((entry,index)=>{
+      assert.ok(entry.x>=entry.gap&&(entry.x+entry.size.width)*layout.scale<=room.width+0.001,'No book leaves the case');
+      if(index>0){const before=line[index-1];assert.ok(entry.x-entry.gap>=before.x+before.size.width,'Books do not overlap');}
+    }));
+  });
+  assert.ok(reading.yearPictureLayout(fullYear,room).scale<year24.scale,'A full year is drawn smaller');
+  const flood=reading.yearPictureLayout(Array.from({length:1500},(_,index)=>({...row[index%row.length],id:'flood'+index})),room);
+  assert.equal(flood.scale,0.4);
+  assert.equal(flood.rows.flat().length+flood.left,1500,'What does not fit is counted, not dropped silently');
+  assert.ok(flood.left>0&&flood.rows.length*reading.SHELF_ROW*flood.scale<=room.height);
+  assert.deepEqual(reading.yearPictureLayout([],room),{scale:3,rows:[],left:0});
+  const picture=fs.readFileSync(path.join(root,'src/mobile/yearPicture.js'),'utf8');
+  assert.ok(picture.includes('yearPictureLayout(books,room)')&&picture.includes('SPINE_LEAN_DEGREES'),'The picture is drawn from the same layout as the shelves');
+
   // Books that can be started.
   const all=reading.startCandidates(library);
   assert.deepEqual(all.books.map(b=>b.id),['i','j','k'],'Wish list first, then put aside, then unread; read, reading and reference books are not offered');
@@ -232,6 +307,10 @@ const root=path.join(__dirname,'..');
   assert.match(app,/queuedAt:copy\.queuedAt\|\|'',/,'The book view carries the place');
   assert.match(app,/if\(b\.status==='want'&&booksRef\.current\.find\(x=>x\.id===b\.id\)\?\.status!=='want'\)b=\{\.\.\.b,queuedAt:queuePatch\(\)\.queuedAt\};/,'Marking a book "Want to read" in the catalogue puts it at the end of the list');
   const phone=fs.readFileSync(path.join(root,'src/mobile/ReadingApp.jsx'),'utf8');
+  assert.ok(phone.includes("onOpenShop={onLookupIsbn?()=>setSheet({kind:'shop'}):undefined}")&&app.includes('onLookupIsbn={resolveFindMetadata}'),'The Jetzt tab opens the bookshop check, which looks a book up without adding it');
+  assert.ok(/if\(first\.same\.length\)\{setChecked\([^}]*looked:false\}\);return;\}/.test(phone),'A book with a known ISBN is answered without the network');
+  assert.ok(/onShare=\{year=>setSheet\(\{kind:'picture',year\}\)\}/.test(phone)&&phone.includes('Als Bild teilen'),'The year review offers the picture');
+  assert.ok(phone.includes("navigator.canShare({files:[file]})")&&phone.includes('download={`lesejahr-${year}.png`}'),'The picture can be shared where the phone allows it and saved everywhere');
   assert.match(phone,/const pace=goal\?goalProgress\(\{goal,done:mine\.length,year,today\}\)\.plan:'';/,'The Jetzt tab shows the pace of this year\'s goal');
   assert.match(phone,/if\(next\)setSheet\(\{kind:'offer',id:next\.id,done:readingTitle\(book\)\}\);/,'Finishing a book offers the first book of the list');
   assert.match(phone,/className="rd-cover-button" onClick=\{\(\)=>onOpenQueued\(head\)\}/,'The first book of the list can still be taken off when it is shown as a card');
