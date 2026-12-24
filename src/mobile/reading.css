@@ -58,6 +58,7 @@ body.theme-dark .rd-root{--rd-bg:#101923;--rd-ink:#eef7ff;--rd-muted:#9bbde0;--r
 .rd-add{min-height:52px;border:1.5px dashed var(--rd-edge);border-radius:8px;background:var(--rd-surface);color:var(--rd-link) !important;font-weight:600 !important;display:flex;align-items:center;justify-content:center;gap:8px}
 .rd-yearline{border:0;padding:0;background:transparent;text-align:left;display:flex;flex-direction:column;gap:10px}
 .rd-yearline strong{font-weight:700}
+.rd-pace{margin-top:-8px}
 .rd-mini{display:flex;align-items:flex-end;column-gap:2px;min-height:74px;background:repeating-linear-gradient(to bottom,transparent 0 60px,var(--rd-plank) 60px 65px,transparent 65px 74px)}
 .rd-mini-slot{flex:0 1 auto;min-width:0;height:74px;display:flex;align-items:flex-end;padding-bottom:14px}
 .rd-mini-slot>span{display:block;width:100%;border-radius:1.5px 1.5px 0 0}

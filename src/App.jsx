@@ -23,13 +23,14 @@ const STORAGE_MODE_KEY='bookCatalog:storageMode:v1';
 const IDB_NAME='the-stacks-catalog-db';
 const IDB_VERSION=1;
 const IDB_STORE='kv';
-const APP_VERSION='3.13.0';
+const APP_VERSION='3.13.1';
 const DEFAULT_SETTINGS={theme:'light',defaultStatus:'unread',defaultCollection:'',defaultLocation:blankLocation(),confirmDestructive:true,autoJsonSnapshot:true,backupReminderDays:14,compactMobile:false,showShortcutHints:true,preferGoogleBooksFallback:true};
 const STATUS=[
   ['unread','Unread'],['want','Want to read'],['reading','Currently reading'],['read','Read'],['dnf','Did not finish'],['reference','Reference only']
 ];
 const STATUS_LABEL=Object.fromEntries(STATUS);
 const CHANGELOG=[
+  {version:'3.13.1',date:'2026-12-24',items:['Phone view: with a reading goal for the current year, the Jetzt tab now says how you are doing, for example “2 Bücher vor dem Plan.”']},
   {version:'3.13.0',date:'2026-12-24',items:['Phone view: a new “Als Nächstes” list of books to read next. Start any of them with one tap, put books on it by title or barcode, and move one to the front. After a book goes onto the shelf, the first book of the list is offered right away.','The list is the books marked “Want to read”, so it shows the same books here and in the phone view and travels through the Dropbox sync.']},
   {version:'3.12.1',date:'2026-12-24',items:['Added an app icon: book spines on a shelf. It shows on the phone home screen after “Add to Home Screen” and in the browser tab.']},
   {version:'3.12.0',date:'2026-12-24',items:['Added automatic sync through Dropbox, so the catalogue and the phone view show the same library on every device. The library is kept as one backup file in the app folder of your own Dropbox; changes from both sides are merged, and a sync that would remove many books asks first.','Moved the Reading button in the sidebar so it no longer covers the heading.']},
