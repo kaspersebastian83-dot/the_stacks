@@ -252,7 +252,7 @@ const root=path.join(__dirname,'..');
     assert.ok(css.includes('@media (prefers-color-scheme:dark)')&&css.includes('body.theme-dark .rd-root'),'The night colours follow the device and the catalogue setting');
     assert.ok(picture.includes("PAPER='#f1ece2'")&&/--rd-bg:#f1ece2/.test(css),'The picture to share is drawn on the same paper as the page');
     assert.ok(!/foil|labelInk/.test(picture)&&!/foil|labelInk/.test(app),'The picture asks for nothing the spine colours no longer give');
-    assert.ok(/Archivo:wdth,wght@125,900/.test(fs.readFileSync(path.join(root,'index.html'),'utf8'))&&picture.includes("'900 expanded 120px Archivo'"),'The heavy lettering is loaded for the page and for the picture');
+    assert.ok(/Archivo:wdth,wght@[^&"]*125,900/.test(fs.readFileSync(path.join(root,'index.html'),'utf8'))&&picture.includes("'900 expanded 120px Archivo'"),'The heavy lettering is loaded for the page and for the picture');
   }
   const factsOf=review=>reading.yearPictureFacts(review).map(fact=>`${fact.value} ${fact.label}`);
   assert.deepEqual(factsOf({year:2026,count:24,previousCount:18,pages:9100,fiveStars:[{},{}],topAuthor:{name:'Thomas Mann',books:[{},{}]}}),['9.100 Seiten','2 mit fünf Sternen','6 mehr als 2025']);

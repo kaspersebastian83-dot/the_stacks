@@ -15,6 +15,8 @@ const READING_PLACEHOLDER_TITLES=new Set(['','unidentified book','untitled book'
 function readingTitle(book){const title=String(book?.title||'').trim();return READING_PLACEHOLDER_TITLES.has(title.toLowerCase())?'Buch ohne Titel':title;}
 function readingAuthor(book){return String(book?.authors||'').trim()||(book?.needsIdentification&&book?.isbn?`ISBN ${book.isbn}`:'Autor noch offen');}
 function readingColours(book){const [background,color]=READING_SPINE_COLOURS[spineColourIndex(book)];return {background,color};}
+// The book towers of the drawing, one book per book finished in the year. The catalogue's Home page draws the same towers.
+export function readingHeroColours(books,year){return readInYear(books,year).map(book=>readingColours(book).background);}
 // The same colours as plain values, for the picture of the year (a canvas knows no CSS variables).
 function readingPictureColours(book){return readingColours(book);}
 function readingBinding(book){const {background,color}=readingColours(book);return {'--rd-cover':background,color};}
