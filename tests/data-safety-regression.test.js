@@ -39,6 +39,22 @@ function memoryDatabase(){
   const full=memoryStorage(40);
   assert.equal(saveLocalParts(full,[['books','x'.repeat(100)]],'').ok,false,'A full browser storage is reported');
 
+  let chain=Promise.resolve();const used=[];
+  const locks={request(name,work){used.push(name);const run=chain.then(work);chain=run.catch(()=>{});return run;}};
+  const shared=memoryStorage();
+  const race=await Promise.allSettled(['one','two'].map(tab=>core.withCatalogLock(()=>saveLocalParts(shared,[['books',[tab]]],''),locks)));
+  assert.deepEqual(race.map(result=>result.status),['fulfilled','rejected'],'Only one of two simultaneous saves wins; the other is told');
+  assert.equal(used.length,2);
+  assert.match(app,/withCatalogLock\(async\(\)=>\{[\s\S]{0,400}saveLocalParts\(/,'The app checks and writes under the cross-tab lock');
+
+  let local={mode:'localStorage',revision:'old'};
+  setTimeout(()=>{local={mode:'localStorage',revision:'new'};},30);
+  assert.equal(await core.waitForActiveStore({mode:'localStorage',revision:'new'},()=>local,{stepMs:5}),true,'Waits for delayed localStorage updates from another tab');
+  assert.equal(await core.waitForActiveStore({mode:'indexeddb'},()=>local,{timeoutMs:20,stepMs:5}),false,'A store that never catches up does not block loading');
+
+  const before=[{id:'a',title:'A'},{id:'b',title:'B'},{id:'c',title:'C'}],after=[{id:'a',title:'A'},{id:'b',title:'B2'}];
+  assert.deepEqual(core.changedBookIds(before,after,['a','b','c','new']),['b','c'],'Changed and removed books make an open draft outdated; an unsaved new entry does not');
+
   const db=memoryDatabase();
   const revision=await saveDatabaseParts(db,'kv',[['books',['first']]],'');
   await assert.rejects(saveDatabaseParts(db,'kv',[['books',['stale']]],''),CatalogConflictError);
