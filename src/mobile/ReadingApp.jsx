@@ -1,6 +1,7 @@
 import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {isValidISBN,normalizeISBN} from "../core/isbn.mjs";
 import {READING_GOAL_MAX,READING_GOAL_MIN,booksLabel,clampReadingGoal,currentlyReading,emptySlotSize,finishReadingPatch,formatReadingDay,formatReadingNumber,goalPace,goalProgress,localISODate,putAsidePatch,queueCandidates,queueFirstPatch,queuePatch,readInYear,readingBookPages,readingDate,readingDays,readingGoalFor,readingPeriods,readingShelves,shelfLayout,spineColourIndex,spineSize,startBookPatch,startCandidates,suggestedReadingGoal,unqueuePatch,upNext,yearReview} from "../core/reading.mjs";
+import {YEAR_PICTURE,drawYearPicture,loadPictureFonts} from "./yearPicture.js";
 import "./reading.css";
 
 // Phone view of The Stacks: what I am reading now, what I have read, the year review and the reading goal.
@@ -13,6 +14,8 @@ function readingTitle(book){const title=String(book?.title||'').trim();return RE
 function readingAuthor(book){return String(book?.authors||'').trim()||(book?.needsIdentification&&book?.isbn?`ISBN ${book.isbn}`:'Autor noch offen');}
 function readingColours(book){const [background,color]=READING_SPINE_COLOURS[spineColourIndex(book)];return {background,color};}
 // Gold foil on dark cloth, ink on light cloth; a title label is printed in the opposite tone.
+// The same colours as plain values, for the picture of the year (a canvas knows no CSS variables).
+function readingPictureColours(book){const {background,color}=readingColours(book),dark=color==='#fff',cover=background.startsWith('var(')?'#17395c':background;return {background:cover,color,foil:dark?'#e9cf93':color,labelInk:dark?'#2b1a00':cover};}
 function readingBinding(book){const {background,color}=readingColours(book),dark=color==='#fff';return {'--rd-cover':background,'--rd-foil':dark?'#e9cf93':color,'--rd-label-ink':dark?'#2b1a00':background,color};}
 function readingLabel(book){return `${readingTitle(book)} von ${readingAuthor(book)}`;}
 
@@ -190,6 +193,48 @@ function ReadingSyncSheet({sync,message,today,onClose}){
 }
 
 const READING_NEXT_SHOWN=5;
+// The year as a picture. It is drawn once when the sheet opens, so that "Teilen" can hand it over within the tap.
+function ReadingPictureSheet({books,year,onClose}){
+  const review=useMemo(()=>yearReview(books,year),[books,year]);
+  const read=useMemo(()=>readInYear(books,year),[books,year]);
+  const [picture,setPicture]=useState(null);
+  const [failed,setFailed]=useState(false);
+  const [unsent,setUnsent]=useState(false);
+  useEffect(()=>{
+    let gone=false,url='';
+    (async()=>{
+      try{
+        await loadPictureFonts();
+        const canvas=document.createElement('canvas');
+        drawYearPicture(canvas,{year,books:read,count:review.count,pages:review.pages,colours:readingPictureColours,title:readingTitle});
+        const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+        if(gone)return;
+        if(!blob)throw new Error('no picture');
+        const file=typeof File==='function'?new File([blob],`lesejahr-${year}.png`,{type:'image/png'}):null;
+        url=URL.createObjectURL(blob);
+        setPicture({url,file,shareable:!!file&&typeof navigator.share==='function'&&typeof navigator.canShare==='function'&&navigator.canShare({files:[file]})});
+      }catch(error){if(!gone)setFailed(true);}
+    })();
+    return()=>{gone=true;if(url)URL.revokeObjectURL(url);};
+  },[read,review,year]);
+  async function share(){
+    setUnsent(false);
+    try{await navigator.share({files:[picture.file],title:`Mein Lesejahr ${year}`});}
+    catch(error){if(error?.name!=='AbortError')setUnsent(true);}
+  }
+  const summary=`${booksLabel(review.count)}${review.pages>0?`, ${formatReadingNumber(review.pages)} Seiten`:''}`;
+  return <ReadingSheet title={`Dein Lesejahr ${year}`} onClose={onClose}>
+    <div className="rd-picture" style={{aspectRatio:`${YEAR_PICTURE.width} / ${YEAR_PICTURE.height}`}}>
+      {picture?<img src={picture.url} alt={`Bild deines Lesejahrs ${year}: ${summary}, dazu alle gelesenen Bücher im Regal.`}/>:<p className="rd-quiet" role="status">{failed?'Das Bild ließ sich nicht zeichnen. Schließe das Blatt und versuche es noch einmal.':'Das Bild wird gezeichnet …'}</p>}
+    </div>
+    {unsent&&<p className="rd-quiet" role="status">Teilen hat nicht geklappt. Sichere das Bild und verschicke es selbst.</p>}
+    {picture&&<div className="rd-now-actions">
+      {picture.shareable&&<button type="button" className="rd-primary" onClick={share}>Teilen</button>}
+      <a className={picture.shareable?'rd-link rd-center':'rd-primary rd-download'} href={picture.url} download={`lesejahr-${year}.png`}>Bild sichern</a>
+    </div>}
+  </ReadingSheet>;
+}
+
 function ReadingNow({books,settings,periods,sync,onFinish,onEdit,onStart,onOpenStart,onOpenQueue,onOpenQueued,onGoRead,onGoGoal,onOpenCatalog,onOpenSync}){
   const {today,year,isDecember,goalYear}=periods;
   const reading=currentlyReading(books);
@@ -271,7 +316,7 @@ function ReadingRead({books,onOpen}){
   </div>;
 }
 
-function ReadingReview({books,year,onOpen}){
+function ReadingReview({books,year,onOpen,onShare}){
   const review=useMemo(()=>yearReview(books,year),[books,year]);
   if(!review.count)return <div className="rd-stack"><h1 className="rd-h1 rd-big">Noch kein Buch</h1><p className="rd-empty">{year} steht noch nichts im Regal. Der Rückblick füllt sich mit jedem Buch, das du fertig liest.</p></div>;
   const facts=[];
@@ -281,7 +326,7 @@ function ReadingReview({books,year,onOpen}){
   if(review.topAuthor)facts.push({key:'Am meisten gelesen von',book:review.topAuthor.books[0],value:review.topAuthor.name,detail:review.topAuthor.books.map(readingTitle).join(', ')});
   const chartLabel='Bücher je Monat: '+review.months.map(month=>`${month.name} ${month.count}`).join(', ');
   return <div className="rd-stack rd-stack-wide">
-    <div className="rd-stack rd-stack-tight"><h1 className="rd-h1 rd-big">{booksLabel(review.count)}{review.pages>0&&<><br/>{formatReadingNumber(review.pages)} Seiten</>}</h1>{review.comparison&&<p className="rd-empty">{review.comparison}</p>}</div>
+    <div className="rd-stack rd-stack-tight"><h1 className="rd-h1 rd-big">{booksLabel(review.count)}{review.pages>0&&<><br/>{formatReadingNumber(review.pages)} Seiten</>}</h1>{review.comparison&&<p className="rd-empty">{review.comparison}</p>}<button type="button" className="rd-secondary rd-start rd-share" onClick={onShare}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10 13V3M6.5 6.2 10 2.7l3.5 3.5M4.5 10v6.3h11V10"/></svg>Als Bild teilen</button></div>
     <section className="rd-stack rd-stack-close">
       <h2 className="rd-h3">Fertig gelesen, Monat für Monat</h2>
       <div role="img" aria-label={chartLabel} className="rd-chart">
@@ -324,13 +369,13 @@ function ReadingGoal({books,settings,periods,onSetGoal}){
   </div>;
 }
 
-function ReadingYear({books,settings,periods,segment,onSegment,onOpen,onSetGoal}){
+function ReadingYear({books,settings,periods,segment,onSegment,onOpen,onShare,onSetGoal}){
   return <div className="rd-page rd-page-year">
     <div className="rd-seg" role="group" aria-label="Ansicht">
       <button type="button" aria-pressed={segment==='rueckblick'} onClick={()=>onSegment('rueckblick')}>Rückblick {periods.reviewYear}</button>
       <button type="button" aria-pressed={segment==='ziel'} onClick={()=>onSegment('ziel')}>Ziel {periods.goalYear}</button>
     </div>
-    {segment==='rueckblick'?<ReadingReview books={books} year={periods.reviewYear} onOpen={onOpen}/>:<ReadingGoal key={periods.goalYear} books={books} settings={settings} periods={periods} onSetGoal={onSetGoal}/>}
+    {segment==='rueckblick'?<ReadingReview books={books} year={periods.reviewYear} onOpen={onOpen} onShare={()=>onShare(periods.reviewYear)}/>:<ReadingGoal key={periods.goalYear} books={books} settings={settings} periods={periods} onSetGoal={onSetGoal}/>}
   </div>;
 }
 
@@ -425,11 +470,12 @@ function ReadingApp({books,settings,sync,syncMessage,onChangeBook,onSetGoal,onSt
     <main className="rd-main" ref={mainRef} id="main-content" tabIndex={-1}>
       {tab==='jetzt'&&<ReadingNow books={clean} settings={settings} periods={periods} onFinish={book=>setSheet({kind:'finish',id:book.id})} onEdit={book=>setSheet({kind:'edit',id:book.id})} onStart={start} onOpenStart={()=>setSheet({kind:'start'})} onOpenQueue={()=>setSheet({kind:'queue'})} onOpenQueued={book=>setSheet({kind:'queued',id:book.id})} onGoRead={()=>go('gelesen')} onGoGoal={()=>{setSegment('ziel');go('jahr');}} onOpenCatalog={onOpenCatalog} sync={sync} onOpenSync={()=>setSheet({kind:'sync'})}/>}
       {tab==='gelesen'&&<ReadingRead books={clean} onOpen={book=>setSheet({kind:'book',id:book.id})}/>}
-      {tab==='jahr'&&<ReadingYear books={clean} settings={settings} periods={periods} segment={activeSegment} onSegment={setSegment} onOpen={book=>setSheet({kind:'book',id:book.id})} onSetGoal={(year,goal)=>{onSetGoal(year,goal);notify(`Ziel für ${year}: ${booksLabel(goal)}`);}}/>}
+      {tab==='jahr'&&<ReadingYear books={clean} settings={settings} periods={periods} segment={activeSegment} onSegment={setSegment} onOpen={book=>setSheet({kind:'book',id:book.id})} onShare={year=>setSheet({kind:'picture',year})} onSetGoal={(year,goal)=>{onSetGoal(year,goal);notify(`Ziel für ${year}: ${booksLabel(goal)}`);}}/>}
     </main>
     <nav className="rd-nav" aria-label="Bereiche">{READING_TABS.map(([id,label,icon])=><button key={id} type="button" aria-current={tab===id?'page':undefined} onClick={()=>go(id)}><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" strokeLinecap="round">{icon}</svg>{label}</button>)}</nav>
     {children}
     {sheet?.kind==='sync'&&sync?.available&&<ReadingSyncSheet sync={sync} message={syncMessage} today={today} onClose={()=>setSheet(null)}/>}
+    {sheet?.kind==='picture'&&<ReadingPictureSheet books={clean} year={sheet.year} onClose={()=>setSheet(null)}/>}
     {sheet?.kind==='start'&&<ReadingStartSheet books={clean} Scanner={Scanner} onStart={start} onStartNew={startNew} onStartIsbn={startIsbn} onClose={()=>setSheet(null)}/>}
     {sheet?.kind==='queue'&&<ReadingStartSheet queue={true} books={clean} Scanner={Scanner} onStart={queue} onStartNew={queueNew} onStartIsbn={queueIsbn} onClose={()=>setSheet(null)}/>}
     {sheetBook&&sheet.kind==='queued'&&sheetBook.status==='want'&&<ReadingQueuedSheet key={sheetBook.id} book={sheetBook} place={queued.findIndex(book=>book.id===sheetBook.id)+1} total={queued.length} onStart={start} onFirst={book=>{change(book,queueFirstPatch(clean,book),'Steht jetzt oben auf der Liste');setSheet(null);}} onRemove={book=>{change(book,unqueuePatch(),'Von der Liste genommen');setSheet(null);}} onClose={()=>setSheet(null)}/>}

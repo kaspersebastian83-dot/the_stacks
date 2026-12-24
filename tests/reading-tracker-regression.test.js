@@ -162,6 +162,31 @@ const root=path.join(__dirname,'..');
   assert.ok(sheet.includes(`.rd-spine-lean .rd-spine-body{transform:rotate(-${reading.SPINE_LEAN_DEGREES}deg);transform-origin:0 100%}`),'The stylesheet leans a book by the angle its room was measured for');
   reading.SPINE_BINDINGS.slice(1).forEach(binding=>assert.ok(sheet.includes('.rd-bind-'+binding),'Every binding is drawn: '+binding));
 
+  // The year as a picture: every book of the year fits the case, at the largest scale that does.
+  const room={width:912,height:860};
+  const fewBooks=reading.yearPictureLayout(row.slice(0,3),room);
+  assert.equal(fewBooks.scale,3,'A few books are drawn large');
+  assert.equal(fewBooks.rows.length,1);assert.equal(fewBooks.left,0);
+  const year24=reading.yearPictureLayout(row.slice(0,24),room);
+  assert.deepEqual(year24.rows.flat().map(entry=>entry.book.id),row.slice(0,24).map(b=>b.id),'The picture keeps the order of the shelf');
+  const fullYear=Array.from({length:140},(_,index)=>({...row[index%row.length],id:'many'+index}));
+  [fewBooks,year24,reading.yearPictureLayout(fullYear,room)].forEach(layout=>{
+    assert.equal(layout.left,0);
+    assert.ok(layout.rows.length*reading.SHELF_ROW*layout.scale<=room.height,'The rows fit the height');
+    layout.rows.forEach(line=>line.forEach((entry,index)=>{
+      assert.ok(entry.x>=entry.gap&&(entry.x+entry.size.width)*layout.scale<=room.width+0.001,'No book leaves the case');
+      if(index>0){const before=line[index-1];assert.ok(entry.x-entry.gap>=before.x+before.size.width,'Books do not overlap');}
+    }));
+  });
+  assert.ok(reading.yearPictureLayout(fullYear,room).scale<year24.scale,'A full year is drawn smaller');
+  const flood=reading.yearPictureLayout(Array.from({length:1500},(_,index)=>({...row[index%row.length],id:'flood'+index})),room);
+  assert.equal(flood.scale,0.4);
+  assert.equal(flood.rows.flat().length+flood.left,1500,'What does not fit is counted, not dropped silently');
+  assert.ok(flood.left>0&&flood.rows.length*reading.SHELF_ROW*flood.scale<=room.height);
+  assert.deepEqual(reading.yearPictureLayout([],room),{scale:3,rows:[],left:0});
+  const picture=fs.readFileSync(path.join(root,'src/mobile/yearPicture.js'),'utf8');
+  assert.ok(picture.includes('yearPictureLayout(books,room)')&&picture.includes('SPINE_LEAN_DEGREES'),'The picture is drawn from the same layout as the shelves');
+
   // Books that can be started.
   const all=reading.startCandidates(library);
   assert.deepEqual(all.books.map(b=>b.id),['i','j','k'],'Wish list first, then put aside, then unread; read, reading and reference books are not offered');
@@ -232,6 +257,8 @@ const root=path.join(__dirname,'..');
   assert.match(app,/queuedAt:copy\.queuedAt\|\|'',/,'The book view carries the place');
   assert.match(app,/if\(b\.status==='want'&&booksRef\.current\.find\(x=>x\.id===b\.id\)\?\.status!=='want'\)b=\{\.\.\.b,queuedAt:queuePatch\(\)\.queuedAt\};/,'Marking a book "Want to read" in the catalogue puts it at the end of the list');
   const phone=fs.readFileSync(path.join(root,'src/mobile/ReadingApp.jsx'),'utf8');
+  assert.ok(/onShare=\{year=>setSheet\(\{kind:'picture',year\}\)\}/.test(phone)&&phone.includes('Als Bild teilen'),'The year review offers the picture');
+  assert.ok(phone.includes("navigator.canShare({files:[file]})")&&phone.includes('download={`lesejahr-${year}.png`}'),'The picture can be shared where the phone allows it and saved everywhere');
   assert.match(phone,/const pace=goal\?goalProgress\(\{goal,done:mine\.length,year,today\}\)\.plan:'';/,'The Jetzt tab shows the pace of this year\'s goal');
   assert.match(phone,/if\(next\)setSheet\(\{kind:'offer',id:next\.id,done:readingTitle\(book\)\}\);/,'Finishing a book offers the first book of the list');
   assert.match(phone,/className="rd-cover-button" onClick=\{\(\)=>onOpenQueued\(head\)\}/,'The first book of the list can still be taken off when it is shown as a card');

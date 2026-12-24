@@ -85,6 +85,27 @@ export function shelfLayout(books){
     return {book,size,binding:spineBinding(book),lean,gap};
   });
 }
+// The year as a picture: the largest scale at which every book of the year fits a case of the given size.
+// One row is SHELF_ROW high, as in the stylesheet. Only a very full year runs out of room; `left` counts what did not fit.
+export const SHELF_ROW=172;
+export function yearPictureLayout(books,{width,height,maxScale=3,minScale=0.4}={}){
+  const spines=shelfLayout(books);
+  const pack=inner=>{
+    const rows=[[]];let x=0;
+    spines.forEach(spine=>{
+      const room=spine.size.width+spine.gap+1;
+      if(x+room>inner&&rows[rows.length-1].length){rows.push([]);x=0;}
+      rows[rows.length-1].push({...spine,x:x+spine.gap});x+=room;
+    });
+    return spines.length?rows:[];
+  };
+  for(let step=Math.round(maxScale*20);step>=Math.round(minScale*20);step--){
+    const scale=step/20,rows=pack(width/scale);
+    if(rows.length*SHELF_ROW*scale<=height)return {scale,rows,left:0};
+  }
+  const all=pack(width/minScale),rows=all.slice(0,Math.max(1,Math.floor(height/(SHELF_ROW*minScale))));
+  return {scale:minScale,rows,left:all.slice(rows.length).reduce((sum,row)=>sum+row.length,0)};
+}
 export function emptySlotSize(index){return {width:13+(index*5)%6,height:62+(index*7)%15};}
 
 function byDate(field){return (a,b)=>{const x=readingDate(a[field]),y=readingDate(b[field]);return x===y?titleOf(a).localeCompare(titleOf(b),'de'):x<y?-1:1;};}
