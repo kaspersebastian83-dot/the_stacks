@@ -251,16 +251,21 @@ function isbn13Of(value){const isbn=normalizeISBN(value);return isbn&&isValidISB
 const NO_TITLE=new Set(['','ohne titel','unidentified book','untitled book','buch ohne titel']);
 function workKey(title){const key=searchText(String(title||'').split(/[:(]|\. | [-–—] /)[0]).replace(/[^a-z0-9]+/g,' ').trim();return NO_TITLE.has(key)?'':key;}
 function nameWords(authors){return searchText(authors).split(/[^a-z0-9]+/).filter(word=>word.length>2);}
-function authorsAgree(a,b){const first=nameWords(a),second=nameWords(b);return !first.length||!second.length||first.some(word=>second.includes(word));}
+// Two author lines agree when every name word of the shorter one is in the longer one: "Mann, Thomas" and "Thomas Mann" agree,
+// "Thomas Mann" and "Thomas Bernhard" do not. A missing author never speaks against a match.
+function authorsAgree(a,b){const first=nameWords(a),second=nameWords(b);if(!first.length||!second.length)return true;const [few,many]=first.length<=second.length?[first,second]:[second,first];return few.every(word=>many.includes(word));}
 const SHOP_ORDER={reading:0,unread:1,reference:1,dnf:2,read:3,want:4};
 export function shopCheck(books,{isbn='',title='',authors=''}={}){
-  const all=(books||[]).filter(Boolean),code=isbn13Of(isbn),key=workKey(title);
+  const all=(books||[]).filter(Boolean),code=isbn13Of(isbn);
   const byStatus=(a,b)=>(SHOP_ORDER[a.status]??1)-(SHOP_ORDER[b.status]??1);
   const same=code?all.filter(book=>isbn13Of(book.isbn)===code).sort(byStatus):[];
-  const other=key?all.filter(book=>!same.includes(book)&&workKey(book.title)===key&&authorsAgree(book.authors,authors)).sort(byStatus):[];
-  const found=same.length?same:other;
-  // A book that is only on the "Als Nächstes" list is wanted, not yet standing on a shelf.
-  const verdict=!found.length?'new':found.every(book=>book.status==='want')?'listed':same.length?'owned':'edition';
+  // A copy with this ISBN names the work even when no title was looked up, so its other editions are found without the network.
+  const named=workKey(title)?{title,authors}:same.find(book=>workKey(book.title))||{title:'',authors:''};
+  const key=workKey(named.title);
+  const other=key?all.filter(book=>!same.includes(book)&&workKey(book.title)===key&&authorsAgree(book.authors,named.authors)).sort(byStatus):[];
+  // A book that is only on the "Als Nächstes" list is wanted, not yet standing on a shelf. A copy at home counts first, in whatever edition.
+  const home=book=>book.status!=='want';
+  const verdict=same.some(home)?'owned':other.some(home)?'edition':same.length||other.length?'listed':'new';
   return {isbn:code,verdict,same,other};
 }
 export function shopHeadline(verdict){return verdict==='owned'?'Hast du schon':verdict==='edition'?'Hast du in einer anderen Ausgabe':verdict==='listed'?'Steht auf deiner Liste':'Noch nicht bei dir';}

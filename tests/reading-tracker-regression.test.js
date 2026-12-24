@@ -186,6 +186,19 @@ const root=path.join(__dirname,'..');
   assert.equal(shop({isbn:'9783103481280'}).verdict,'new','An unknown ISBN without a title is new');
   assert.equal(shop({isbn:'9783103481280',title:'Unidentified book'}).verdict,'new','Unidentified books never match each other');
   assert.equal(shop({isbn:'12345'}).isbn,'','A broken ISBN is not checked');
+  assert.equal(shop({isbn:'9783103481280',title:'Der Zauberberg',authors:'Thomas Bernhard'}).verdict,'new','A shared first name is not the same author');
+  assert.equal(shop({isbn:'9783103481280',title:'Doktor Faustus',authors:'Thomas Mann'}).verdict,'edition','A name written "Mann, Thomas" is the same author');
+  assert.equal(shop({isbn:'9783103481280',title:'Der Zauberberg',authors:'Mann'}).verdict,'edition','A surname alone is enough');
+  const twoEditions=[
+    {id:'t1',title:'Malina',authors:'Ingeborg Bachmann',isbn:'9783518371411',status:'want',queuedAt:'2026-02-01T00:00:00.000Z'},
+    {id:'t2',title:'Malina: Roman',authors:'Bachmann, Ingeborg',isbn:'',status:'read',finishedAt:'2020-05-05'},
+    {id:'t3',title:'Malina',authors:'Ingeborg Bachmann',isbn:'',status:'want',queuedAt:'2026-03-01T00:00:00.000Z'},
+  ];
+  const listedButOwned=reading.shopCheck(twoEditions,{isbn:'9783518371411'});
+  assert.equal(listedButOwned.verdict,'edition','A listed ISBN whose other edition is at home is not "only on the list"');
+  assert.deepEqual(listedButOwned.other.map(b=>b.id),['t2','t3'],'The other editions are found from the catalogue record, without a looked-up title');
+  assert.equal(reading.shopCheck(twoEditions.filter(b=>b.id!=='t2'),{isbn:'9783518371411'}).verdict,'listed');
+  assert.equal(reading.shopCheck(twoEditions,{isbn:'9783103481280',title:'Malina',authors:'Ingeborg Bachmann'}).verdict,'edition','An owned copy counts before a listed one');
   assert.equal(reading.shopCheck(null,{isbn:'9783596294336'}).verdict,'new');
   assert.deepEqual(['owned','edition','listed','new'].map(reading.shopHeadline),['Hast du schon','Hast du in einer anderen Ausgabe','Steht auf deiner Liste','Noch nicht bei dir']);
   assert.equal(reading.shopStatus(shelfAtHome[0],shelfAtHome),'Gelesen 2024, 5 Sterne');

@@ -242,7 +242,7 @@ function ReadingShopSheet({books,Scanner,onLookupIsbn,onQueueIsbn,onQueueNew,onC
     else setNote('Das Buch ließ sich nicht vormerken. Tippe den Titel ein und setze es so auf die Liste.');
   }
   function again(){setChecked(null);setQuery('');setNote('');setScanning(Boolean(Scanner));}
-  const mine=result?(result.same.length?result.same:result.other):[];
+  const mine=result?[...result.same,...result.other]:[];
   return <ReadingSheet title="Habe ich das Buch?" onClose={onClose}>
     {!checked&&<label className="rd-field"><span className="rd-label">ISBN, Titel oder Autor</span><input className="rd-input" type="search" value={query} autoComplete="off" autoCorrect="off" enterKeyHint="search" onChange={event=>{setQuery(event.target.value);setNote('');}}/></label>}
     {!checked&&Scanner&&<button type="button" className="rd-secondary" aria-pressed={scanning} onClick={()=>{setScanning(on=>!on);setNote('');}}><svg aria-hidden="true" width="22" height="18" viewBox="0 0 22 18" stroke="currentColor" strokeWidth="2"><path d="M2 2v14M6 2v14M9 2v14M13 2v14M16 2v14M20 2v14"/></svg>{scanning?'Kamera schließen':'Barcode scannen'}</button>}
