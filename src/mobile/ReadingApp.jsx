@@ -206,7 +206,8 @@ function ReadingNow({books,settings,periods,sync,onFinish,onEdit,onStart,onOpenS
     {free&&<div className="rd-stack rd-stack-free">
       <p className="rd-empty">Gerade kein Buch angefangen.</p>
       <article className="rd-now">
-        <ReadingCover book={head}/>
+        {/* The promoted book is still a book of the list: its cover opens the same sheet as a row, so it can be taken off. */}
+        <button type="button" className="rd-cover-button" onClick={()=>onOpenQueued(head)} aria-label={`${readingLabel(head)}, vorgemerkt. Von der Liste nehmen`}><ReadingCover book={head}/></button>
         <div className="rd-now-side">
           <div className="rd-now-text"><span className="rd-quiet rd-over">Als Nächstes</span><h2>{readingTitle(head)}</h2><span className="rd-quiet">{readingAuthor(head)}</span>{readingPages(head)&&<span className="rd-quiet">{readingPages(head)}</span>}</div>
           <div className="rd-now-actions"><button type="button" className="rd-primary rd-compact" onClick={()=>onStart(head)}>Jetzt anfangen</button><button type="button" className="rd-link rd-center" onClick={onOpenStart}>Anderes Buch</button></div>

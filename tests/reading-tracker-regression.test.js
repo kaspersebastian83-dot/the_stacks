@@ -198,6 +198,7 @@ const root=path.join(__dirname,'..');
   assert.match(app,/if\(b\.status==='want'&&booksRef\.current\.find\(x=>x\.id===b\.id\)\?\.status!=='want'\)b=\{\.\.\.b,queuedAt:queuePatch\(\)\.queuedAt\};/,'Marking a book "Want to read" in the catalogue puts it at the end of the list');
   const phone=fs.readFileSync(path.join(root,'src/mobile/ReadingApp.jsx'),'utf8');
   assert.match(phone,/if\(next\)setSheet\(\{kind:'offer',id:next\.id,done:readingTitle\(book\)\}\);/,'Finishing a book offers the first book of the list');
+  assert.match(phone,/className="rd-cover-button" onClick=\{\(\)=>onOpenQueued\(head\)\}/,'The first book of the list can still be taken off when it is shown as a card');
   assert.match(phone,/sheetBook\.status!=='want'\)\)\)setSheet\(null\);/,'A sheet about a listed book closes when the book left the list elsewhere');
 
   // Catalogue keyboard shortcuts (n = new book, Ctrl+K ...) must not act behind the phone view.

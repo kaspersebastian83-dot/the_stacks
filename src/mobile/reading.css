@@ -63,6 +63,7 @@ body.theme-dark .rd-root{--rd-bg:#101923;--rd-ink:#eef7ff;--rd-muted:#9bbde0;--r
 .rd-mini-slot>span{display:block;width:100%;border-radius:1.5px 1.5px 0 0}
 .rd-empty-slot{display:block;background:transparent;border:1.5px dashed var(--rd-edge);border-radius:2px 2px 0 0}
 .rd-stack-free{gap:18px}
+.rd-cover-button{align-self:start;display:block;padding:0;border:0;background:transparent;border-radius:2px 6px 6px 2px}
 .rd-over{font-weight:600}
 /* Als Nächstes */
 .rd-next{display:flex;flex-direction:column}
