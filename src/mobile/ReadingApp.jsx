@@ -1,0 +1,332 @@
+import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
+import {isValidISBN,normalizeISBN} from "../core/isbn.mjs";
+import {READING_GOAL_MAX,READING_GOAL_MIN,booksLabel,clampReadingGoal,currentlyReading,emptySlotSize,finishReadingPatch,formatReadingDay,formatReadingNumber,goalPace,goalProgress,localISODate,putAsidePatch,readInYear,readingBookPages,readingDate,readingDays,readingGoalFor,readingPeriods,readingShelves,spineColourIndex,spineSize,startCandidates,startReadingPatch,suggestedReadingGoal,yearReview} from "../core/reading.mjs";
+import "./reading.css";
+
+// Phone view of The Stacks: what I am reading now, what I have read, the year review and the reading goal.
+// It works on the same books as the full catalogue and only ever changes reading fields of a copy.
+
+const READING_SPINE_COLOURS=[['var(--rd-navy)','#fff'],['#2a69a8','#fff'],['#17696a','#fff'],['#55703a','#fff'],['#d99a2b','#2b1a00'],['#9c3f2c','#fff'],['#6a3b61','#fff'],['#ead9b0','#33260a'],['#bcd8ee','#0f2a43'],['#c7583a','#fff']];
+const READING_PLACEHOLDER_TITLES=new Set(['','unidentified book','untitled book']);
+
+function readingTitle(book){const title=String(book?.title||'').trim();return READING_PLACEHOLDER_TITLES.has(title.toLowerCase())?'Buch ohne Titel':title;}
+function readingAuthor(book){return String(book?.authors||'').trim()||(book?.needsIdentification&&book?.isbn?`ISBN ${book.isbn}`:'Autor noch offen');}
+function readingColours(book){const [background,color]=READING_SPINE_COLOURS[spineColourIndex(book)];return {background,color};}
+function readingLabel(book){return `${readingTitle(book)} von ${readingAuthor(book)}`;}
+
+function useReadingToday(){
+  const [today,setToday]=useState(()=>localISODate());
+  useEffect(()=>{
+    const refresh=()=>setToday(localISODate());
+    const timer=setInterval(refresh,60000);
+    document.addEventListener('visibilitychange',refresh);
+    return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};
+  },[]);
+  return today;
+}
+
+function ReadingSpine({book,onOpen,domId}){
+  const size=spineSize(book);
+  return <button type="button" id={domId} className="rd-spine" style={{width:size.width}} onClick={()=>onOpen(book)} aria-label={readingLabel(book)}>
+    <span className="rd-spine-body" style={{height:size.height,...readingColours(book)}}><span className="rd-spine-title">{readingTitle(book)}</span></span>
+  </button>;
+}
+function ReadingShelf({books,onOpen,spineId}){
+  return <div className="rd-shelf">{books.map(book=><ReadingSpine key={book.id} book={book} onOpen={onOpen} domId={spineId?spineId(book):undefined}/>)}</div>;
+}
+function ReadingCover({book}){
+  const [failed,setFailed]=useState(false);
+  useEffect(()=>setFailed(false),[book.cover]);
+  if(book.cover&&!failed)return <img className="rd-cover rd-cover-image" src={book.cover} alt="" loading="lazy" onError={()=>setFailed(true)}/>;
+  return <div className="rd-cover rd-cover-drawn" aria-hidden="true" style={readingColours(book)}><span className="rd-cover-title">{readingTitle(book)}</span><span className="rd-cover-author">{readingAuthor(book)}</span></div>;
+}
+function ReadingStars({value,onChange}){
+  return <div className="rd-field"><span className="rd-label" id="rd-rating-label">Bewertung</span>
+    <div className="rd-stars" role="group" aria-labelledby="rd-rating-label">{[1,2,3,4,5].map(n=><button key={n} type="button" className="rd-star" aria-label={n===1?'1 Stern':`${n} Sterne`} aria-pressed={n<=value} onClick={()=>onChange(value===n?0:n)}>
+      <svg aria-hidden="true" width="30" height="30" viewBox="0 0 24 24" fill={n<=value?'#f2a51f':'none'} strokeWidth="1.5" strokeLinejoin="round"><path d="M12 3l2.7 5.8 6.3.8-4.6 4.4 1.2 6.3L12 17.2 6.4 20.3l1.2-6.3L3 9.6l6.3-.8z"/></svg>
+    </button>)}</div>
+  </div>;
+}
+function ReadingBookLine({book,info}){
+  return <div className="rd-bookline"><span className="rd-bookline-spine" aria-hidden="true" style={{background:readingColours(book).background}}/><div className="rd-bookline-text"><span className="rd-bookline-title">{readingTitle(book)}</span><span className="rd-quiet">{readingAuthor(book)}</span>{info&&<span className="rd-quiet">{info}</span>}</div></div>;
+}
+
+function ReadingSheet({title,onClose,children}){
+  const ref=useRef(null);
+  useEffect(()=>{
+    const previous=document.activeElement;
+    ref.current?.focus();
+    return()=>{if(previous&&typeof previous.focus==='function'&&document.contains(previous))previous.focus();};
+  },[]);
+  const onKeyDown=event=>{
+    if(event.key==='Escape'){event.stopPropagation();onClose();return;}
+    if(event.key!=='Tab'||!ref.current)return;
+    const items=[...ref.current.querySelectorAll('button,input,select,textarea,a[href]')].filter(el=>!el.disabled&&el.offsetParent!==null);
+    if(!items.length)return;
+    const first=items[0],last=items[items.length-1];
+    if(event.shiftKey&&(document.activeElement===first||document.activeElement===ref.current)){event.preventDefault();last.focus();}
+    else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
+  };
+  return <div className="rd-sheet-wrap" onKeyDown={onKeyDown}>
+    <button type="button" className="rd-sheet-back" tabIndex={-1} onClick={onClose} aria-label="Schließen"/>
+    <div ref={ref} className="rd-sheet" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
+      <div className="rd-sheet-head"><h2>{title}</h2><button type="button" className="rd-close" onClick={onClose} aria-label="Schließen"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M4 4l12 12M16 4L4 16"/></svg></button></div>
+      {children}
+    </div>
+  </div>;
+}
+
+function ReadingFinishSheet({book,today,finishing,onSave,onClose}){
+  const [date,setDate]=useState(()=>finishing?today:readingDate(book.finishedAt));
+  const [stars,setStars]=useState(()=>finishing?0:Math.max(0,Math.min(5,Number(book.rating)||0)));
+  const pages=readingBookPages(book);
+  const info=[pages?`${formatReadingNumber(pages)} Seiten`:'',readingDate(book.startedAt)?`angefangen am ${formatReadingDay(book.startedAt)}`:''].filter(Boolean).join(', ');
+  return <ReadingSheet title={finishing?'Fertig gelesen':'Gelesenes Buch'} onClose={onClose}>
+    <ReadingBookLine book={book} info={info}/>
+    <label className="rd-field"><span className="rd-label">Fertig gelesen am</span><input className="rd-input" type="date" value={date} max={today} onChange={event=>setDate(event.target.value)}/></label>
+    {!finishing&&!date&&<p className="rd-quiet rd-note">Ohne Datum zählt das Buch in keinem Jahr mit.</p>}
+    <ReadingStars value={stars} onChange={setStars}/>
+    <button type="button" className="rd-primary" onClick={()=>onSave(book,date>today?today:date,stars)}>{finishing?'Ins Regal stellen':'Speichern'}</button>
+  </ReadingSheet>;
+}
+function ReadingEditSheet({book,today,onSave,onPutAside,onClose}){
+  const [date,setDate]=useState(()=>readingDate(book.startedAt));
+  return <ReadingSheet title="Ich lese gerade" onClose={onClose}>
+    <ReadingBookLine book={book}/>
+    <label className="rd-field"><span className="rd-label">Angefangen am</span><input className="rd-input" type="date" value={date} max={today} onChange={event=>setDate(event.target.value)}/></label>
+    <button type="button" className="rd-primary" onClick={()=>onSave(book,date&&date<=today?date:readingDate(book.startedAt)||today)}>Speichern</button>
+    <div className="rd-aside"><button type="button" className="rd-link" onClick={()=>onPutAside(book)}>Weglegen</button><span className="rd-quiet">Das Buch verschwindet aus „Ich lese gerade“ und zählt nicht als gelesen. Du kannst es später wieder anfangen.</span></div>
+  </ReadingSheet>;
+}
+function ReadingStartSheet({books,Scanner,onStart,onStartNew,onStartIsbn,onClose}){
+  const [query,setQuery]=useState('');const [scanning,setScanning]=useState(false);const [busy,setBusy]=useState(false);const [note,setNote]=useState('');
+  const busyRef=useRef(false);
+  const trimmed=query.trim();
+  const found=useMemo(()=>startCandidates(books,trimmed),[books,trimmed]);
+  const typedIsbn=/^[\d\s-]{9,}[\dxX]$/.test(trimmed)&&isValidISBN(normalizeISBN(trimmed))?normalizeISBN(trimmed):'';
+  const knownNote=found.known.length?`${found.known.slice(0,2).map(book=>`„${readingTitle(book)}“`).join(' und ')}${found.known.length>2?' und weitere':''} ${found.known.length===1?(found.known[0].status==='read'?'hast du schon gelesen':'liest du gerade'):'stehen schon bei dir'}.`:'';
+  const head=found.books.length?(trimmed?booksLabel(found.total)+' gefunden':'Ungelesen in deinem Katalog'):knownNote?knownNote:trimmed?'Nicht in deinem Katalog.':books.length?'Alle Bücher im Katalog sind gelesen oder angefangen.':'Dein Katalog ist noch leer.';
+  async function lookUp(code){
+    if(busyRef.current)return;
+    busyRef.current=true;setBusy(true);setNote('Suche das Buch …');
+    try{
+      const result=await onStartIsbn(code);
+      if(result.state==='started'){onClose();return;}
+      setNote(result.state==='reading'?`„${readingTitle(result.book)}“ liest du schon.`:result.state==='read'?`„${readingTitle(result.book)}“ steht schon als gelesen im Regal.`:result.state==='invalid'?'Das ist kein Buch-Barcode. Halte die Kamera auf den Strichcode mit der ISBN.':'Das Buch ließ sich nicht anlegen. Tippe den Titel ein.');
+    }catch{setNote('Das Buch ließ sich nicht anlegen. Tippe den Titel ein.');}
+    finally{busyRef.current=false;setBusy(false);}
+  }
+  return <ReadingSheet title="Buch anfangen" onClose={onClose}>
+    <label className="rd-field"><span className="rd-label">Titel oder Autor</span><input className="rd-input" type="search" value={query} autoComplete="off" autoCorrect="off" enterKeyHint="search" onChange={event=>{setQuery(event.target.value);setNote('');}}/></label>
+    {Scanner&&<button type="button" className="rd-secondary" aria-pressed={scanning} onClick={()=>{setScanning(on=>!on);setNote('');}}><svg aria-hidden="true" width="22" height="18" viewBox="0 0 22 18" stroke="currentColor" strokeWidth="2"><path d="M2 2v14M6 2v14M9 2v14M13 2v14M16 2v14M20 2v14"/></svg>{scanning?'Kamera schließen':'Barcode scannen'}</button>}
+    {Scanner&&scanning&&<div className="rd-scan"><Scanner active={scanning&&!busy} minimal={true} onDetected={code=>lookUp(code)} onInvalidDetected={()=>setNote('Das ist kein Buch-Barcode. Halte die Kamera auf den Strichcode mit der ISBN.')} onStop={()=>setScanning(false)} onUnavailable={()=>{setScanning(false);setNote('Die Kamera lässt sich nicht starten. Erlaube den Kamerazugriff im Browser oder tippe den Titel ein.');}}/></div>}
+    {note&&<p className="rd-quiet rd-note" role="status">{note}</p>}
+    <div className="rd-list">
+      <span className="rd-quiet rd-list-head">{head}</span>
+      {found.books.map(book=><button key={book.id} type="button" className="rd-list-row" onClick={()=>onStart(book)}><span className="rd-list-spine" aria-hidden="true" style={{background:readingColours(book).background}}/><span className="rd-list-text"><span className="rd-list-title">{readingTitle(book)}</span><span className="rd-quiet">{readingAuthor(book)}{book.status==='dnf'?' · weggelegt':''}</span></span></button>)}
+      {found.total>found.books.length&&<span className="rd-quiet rd-list-more">Und {booksLabel(found.total-found.books.length)} mehr. Tippe einen Titel ein, um sie zu finden.</span>}
+      {!found.books.length&&typedIsbn&&!found.known.length&&<button type="button" className="rd-primary rd-list-action" disabled={busy} onClick={()=>lookUp(typedIsbn)}>ISBN nachschlagen und anfangen</button>}
+      {!found.books.length&&trimmed&&!typedIsbn&&!found.knownExact&&<button type="button" className="rd-primary rd-list-action" onClick={()=>onStartNew(trimmed)}>„{trimmed}“ neu eintragen und anfangen</button>}
+    </div>
+  </ReadingSheet>;
+}
+
+function ReadingNow({books,settings,periods,onFinish,onEdit,onOpenStart,onGoRead,onGoGoal,onOpenCatalog}){
+  const {today,year,isDecember,goalYear}=periods;
+  const reading=currentlyReading(books);
+  const mine=readInYear(books,year);
+  const goal=readingGoalFor(settings,year);
+  const nextGoal=isDecember?readingGoalFor(settings,goalYear):0;
+  const emptySlots=goal?Math.max(0,goal-mine.length):0;
+  return <div className="rd-page">
+    <h1 className="rd-h1">Ich lese gerade</h1>
+    {!reading.length&&<p className="rd-empty">Kein Buch angefangen. Such dir eins aus deinem Katalog aus.</p>}
+    {reading.map(book=>{
+      const started=readingDate(book.startedAt);const day=readingDays(started,today);
+      return <article key={book.id} className="rd-now">
+        <ReadingCover book={book}/>
+        <div className="rd-now-side">
+          <div className="rd-now-text"><h2>{readingTitle(book)}</h2><span className="rd-quiet">{readingAuthor(book)}</span>{started&&<span className="rd-quiet">Seit {formatReadingDay(started)}{day?`, Tag ${formatReadingNumber(day)}`:''}</span>}</div>
+          <div className="rd-now-actions"><button type="button" className="rd-primary rd-compact" onClick={()=>onFinish(book)}>Fertig gelesen</button><button type="button" className="rd-link rd-center" onClick={()=>onEdit(book)} aria-label={`${readingTitle(book)} ändern`}>Ändern</button></div>
+        </div>
+      </article>;
+    })}
+    <button type="button" className="rd-add" onClick={onOpenStart}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 3v12M3 9h12"/></svg>Buch anfangen</button>
+    <button type="button" className="rd-yearline" onClick={onGoRead}>
+      <span>{year} gelesen: <strong>{goal?`${formatReadingNumber(mine.length)} von ${goal===1?'1 Buch':`${formatReadingNumber(goal)} Büchern`}`:booksLabel(mine.length)}</strong></span>
+      {(mine.length>0||emptySlots>0)&&<span className="rd-mini" aria-hidden="true">
+        {mine.map(book=>{const size=spineSize(book);return <span key={book.id} className="rd-mini-slot" style={{flexBasis:size.miniWidth}}><span style={{height:size.miniHeight,background:readingColours(book).background}}/></span>;})}
+        {Array.from({length:emptySlots},(_,index)=><span key={'empty'+index} className="rd-mini-slot" style={{flexBasis:13}}><span className="rd-empty-slot" style={{height:48+(index*5)%9}}/></span>)}
+      </span>}
+    </button>
+    {isDecember&&<button type="button" className="rd-link rd-goalhint" onClick={onGoGoal}>{nextGoal?`Ziel für ${goalYear}: ${booksLabel(nextGoal)}`:`Ziel für ${goalYear} festlegen`}</button>}
+    <button type="button" className="rd-link rd-catalog" onClick={onOpenCatalog}>Ganzen Katalog öffnen</button>
+  </div>;
+}
+
+function ReadingRead({books,onOpen}){
+  const shelves=readingShelves(books);
+  const spineId=book=>'rd-spine-'+book.id;
+  return <div className="rd-page rd-page-read">
+    <div className="rd-headrow"><h1 className="rd-h1">Gelesen</h1>{shelves.total>0&&<span className="rd-quiet rd-count">{booksLabel(shelves.total)}</span>}</div>
+    {!shelves.total&&<p className="rd-empty">Noch kein Buch im Regal. Sobald du eins fertig gelesen hast, steht es hier.</p>}
+    {shelves.years.map(entry=><section key={entry.year} className="rd-year" aria-label={`${entry.year}, ${booksLabel(entry.books.length)}`}>
+      <div className="rd-headrow"><h2 className="rd-h2">{entry.year}</h2><span className="rd-quiet rd-count">{booksLabel(entry.books.length)}</span></div>
+      <ReadingShelf books={entry.books} onOpen={onOpen} spineId={spineId}/>
+    </section>)}
+    {shelves.undated.length>0&&<section className="rd-year" aria-label={`Ohne Datum, ${booksLabel(shelves.undated.length)}`}>
+      <div className="rd-headrow"><h2 className="rd-h2">Ohne Datum</h2><span className="rd-quiet rd-count">{booksLabel(shelves.undated.length)}</span></div>
+      <p className="rd-quiet rd-small">Zählen in keinem Jahr mit. Zum Nachtragen antippen.</p>
+      <ReadingShelf books={shelves.undated} onOpen={onOpen} spineId={spineId}/>
+    </section>}
+  </div>;
+}
+
+function ReadingReview({books,year,onOpen}){
+  const review=useMemo(()=>yearReview(books,year),[books,year]);
+  if(!review.count)return <div className="rd-stack"><h1 className="rd-h1 rd-big">Noch kein Buch</h1><p className="rd-empty">{year} steht noch nichts im Regal. Der Rückblick füllt sich mit jedem Buch, das du fertig liest.</p></div>;
+  const facts=[];
+  if(review.thickest)facts.push({key:'Dickstes Buch',book:review.thickest,value:readingTitle(review.thickest),detail:`${formatReadingNumber(readingBookPages(review.thickest))} Seiten`});
+  if(review.fastest)facts.push({key:'Am schnellsten gelesen',book:review.fastest.book,value:readingTitle(review.fastest.book),detail:review.fastest.days===1?'An einem Tag':`In ${formatReadingNumber(review.fastest.days)} Tagen`});
+  if(review.longest)facts.push({key:'Am längsten daran gelesen',book:review.longest.book,value:readingTitle(review.longest.book),detail:`${formatReadingNumber(review.longest.days)} Tage`});
+  if(review.topAuthor)facts.push({key:'Am meisten gelesen von',book:review.topAuthor.books[0],value:review.topAuthor.name,detail:review.topAuthor.books.map(readingTitle).join(', ')});
+  const chartLabel='Bücher je Monat: '+review.months.map(month=>`${month.name} ${month.count}`).join(', ');
+  return <div className="rd-stack rd-stack-wide">
+    <div className="rd-stack rd-stack-tight"><h1 className="rd-h1 rd-big">{booksLabel(review.count)}{review.pages>0&&<><br/>{formatReadingNumber(review.pages)} Seiten</>}</h1>{review.comparison&&<p className="rd-empty">{review.comparison}</p>}</div>
+    <section className="rd-stack rd-stack-close">
+      <h2 className="rd-h3">Fertig gelesen, Monat für Monat</h2>
+      <div role="img" aria-label={chartLabel} className="rd-chart">
+        <div className="rd-chart-bars">{review.months.map((month,index)=><div key={index} className="rd-chart-col"><span className="rd-chart-n">{month.count||''}</span>{Array.from({length:month.count},(_,block)=><span key={block} className="rd-chart-block"/>)}</div>)}</div>
+        <div className="rd-chart-labels">{review.months.map((month,index)=><span key={index}>{month.label}</span>)}</div>
+      </div>
+    </section>
+    {facts.length>0&&<section className="rd-facts">{facts.map(fact=><div key={fact.key} className="rd-fact"><span className="rd-fact-spine" aria-hidden="true" style={{background:readingColours(fact.book).background}}/><div className="rd-fact-text"><span className="rd-quiet rd-small">{fact.key}</span><span className="rd-fact-value">{fact.value}</span><span className="rd-quiet">{fact.detail}</span></div></div>)}</section>}
+    {review.fiveStars.length>0&&<section className="rd-year"><h2 className="rd-h3">Mit fünf Sternen bewertet</h2><ReadingShelf books={review.fiveStars} onOpen={onOpen}/></section>}
+  </div>;
+}
+
+function ReadingGoal({books,settings,periods,onSetGoal}){
+  const {today,isDecember,goalYear,reviewYear}=periods;
+  const stored=readingGoalFor(settings,goalYear);
+  const [draft,setDraft]=useState(null);
+  const planning=!stored||draft!==null;
+  const count=planning?(draft??(stored||suggestedReadingGoal(books,goalYear))):stored;
+  const done=readInYear(books,goalYear);
+  const lastYear=readInYear(books,reviewYear).length;
+  const progress=goalProgress({goal:count,done:done.length,year:goalYear,today});
+  const step=delta=>setDraft(clampReadingGoal(Math.max(READING_GOAL_MIN,Math.min(READING_GOAL_MAX,count+delta))));
+  const emptySlots=Math.max(0,count-done.length);
+  return <div className="rd-stack rd-stack-goal">
+    {planning?<div className="rd-stack rd-stack-plan">
+      <h1 className="rd-h1 rd-question">Wie viele Bücher willst du {goalYear} lesen?</h1>
+      <div className="rd-stepper">
+        <button type="button" className="rd-round" onClick={()=>step(-1)} disabled={count<=READING_GOAL_MIN} aria-label="Ein Buch weniger"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 22 22" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M4 11h14"/></svg></button>
+        <span className="rd-number" role="status" aria-label={booksLabel(count)}>{count}</span>
+        <button type="button" className="rd-round" onClick={()=>step(1)} disabled={count>=READING_GOAL_MAX} aria-label="Ein Buch mehr"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 22 22" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M4 11h14M11 4v14"/></svg></button>
+      </div>
+      <p className="rd-empty rd-centered">{goalPace(count)}{lastYear>0&&<><br/>{reviewYear} {isDecember?'sind es bisher':'waren es'} {formatReadingNumber(lastYear)}.</>}</p>
+      <button type="button" className="rd-primary" onClick={()=>{onSetGoal(goalYear,count);setDraft(null);}}>Ziel festlegen</button>
+    </div>:<div className="rd-stack rd-stack-tight"><h1 className="rd-h1 rd-big rd-balance">{progress.headline}</h1><p className="rd-empty">{progress.detail}</p></div>}
+    <div role="img" aria-label={`Regal mit ${count} Plätzen, ${Math.min(done.length,count)} gefüllt`} className="rd-goalshelf">
+      {done.map(book=>{const size=spineSize(book);return <span key={book.id} className="rd-goal-slot"><span style={{width:size.slotWidth,height:size.slotHeight,background:readingColours(book).background}}/></span>;})}
+      {Array.from({length:emptySlots},(_,index)=>{const size=emptySlotSize(index+done.length);return <span key={'empty'+index} className="rd-goal-slot"><span className="rd-empty-slot" style={{width:size.width,height:size.height}}/></span>;})}
+    </div>
+    {!planning&&<button type="button" className="rd-secondary rd-start" onClick={()=>setDraft(stored)}>Ziel ändern</button>}
+  </div>;
+}
+
+function ReadingYear({books,settings,periods,segment,onSegment,onOpen,onSetGoal}){
+  return <div className="rd-page rd-page-year">
+    <div className="rd-seg" role="group" aria-label="Ansicht">
+      <button type="button" aria-pressed={segment==='rueckblick'} onClick={()=>onSegment('rueckblick')}>Rückblick {periods.reviewYear}</button>
+      <button type="button" aria-pressed={segment==='ziel'} onClick={()=>onSegment('ziel')}>Ziel {periods.goalYear}</button>
+    </div>
+    {segment==='rueckblick'?<ReadingReview books={books} year={periods.reviewYear} onOpen={onOpen}/>:<ReadingGoal key={periods.goalYear} books={books} settings={settings} periods={periods} onSetGoal={onSetGoal}/>}
+  </div>;
+}
+
+const READING_TABS=[
+  ['jetzt','Jetzt',<path key="p" d="M12 6.5C10 5 7 4.5 3 4.5v13c4 0 7 .5 9 2 2-1.5 5-2 9-2v-13c-4 0-7 .5-9 2zM12 6.5v13"/>],
+  ['gelesen','Gelesen',<path key="p" d="M3 20.5h18M5 17V5h3.5v12zM8.5 17V8H12v9zM14 7.5l3.3-.9 2.7 9.7-3.3.9z"/>],
+  ['jahr','Jahr',<path key="p" d="M4 6h16v14H4zM4 10.5h16M8 3.5V7M16 3.5V7"/>]
+];
+
+function ReadingApp({books,settings,onChangeBook,onSetGoal,onStartNew,onRemoveNew,onStartIsbn,onOpenCatalog,notify,Scanner,children}){
+  const today=useReadingToday();
+  const periods=useMemo(()=>readingPeriods(today),[today]);
+  const [tab,setTab]=useState('jetzt');
+  const [segment,setSegment]=useState(null);
+  const [sheet,setSheet]=useState(null);
+  const [shelved,setShelved]=useState('');
+  const mainRef=useRef(null);const rootRef=useRef(null);const shownRef=useRef('');
+  const clean=useMemo(()=>(books||[]).filter(book=>book&&typeof book==='object'),[books]);
+  const sheetBook=sheet?.id?clean.find(book=>book.id===sheet.id):null;
+
+  useLayoutEffect(()=>{document.body.classList.add('reading-mode');return()=>document.body.classList.remove('reading-mode');},[]);
+  // With the on-screen keyboard open the visible area is smaller than the page; the view follows it so a sheet stays above the keyboard.
+  useLayoutEffect(()=>{
+    const viewport=window.visualViewport,root=rootRef.current;
+    if(!viewport||!root)return undefined;
+    const fit=()=>{
+      if(Math.abs(viewport.scale-1)>0.01){root.style.removeProperty('--rd-height');root.style.removeProperty('--rd-top');return;}
+      root.style.setProperty('--rd-height',viewport.height+'px');root.style.setProperty('--rd-top',viewport.offsetTop+'px');
+    };
+    fit();viewport.addEventListener('resize',fit);viewport.addEventListener('scroll',fit);
+    return()=>{viewport.removeEventListener('resize',fit);viewport.removeEventListener('scroll',fit);};
+  },[]);
+  useEffect(()=>{if(sheet?.id&&!sheetBook)setSheet(null);},[sheet,sheetBook]);
+  useEffect(()=>{if(mainRef.current)mainRef.current.scrollTop=0;},[tab]);
+  // A freshly finished book drops into its place on the shelf.
+  useEffect(()=>{
+    if(!shelved||tab!=='gelesen'||shownRef.current===shelved)return;
+    const spine=document.getElementById('rd-spine-'+shelved);
+    if(!spine)return;
+    shownRef.current=shelved;
+    spine.scrollIntoView({block:'center'});
+    if(spine.animate&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)spine.animate([{transform:'translateY(-70px)',opacity:0},{transform:'none',opacity:1}],{duration:480,easing:'cubic-bezier(.3,.9,.4,1)'});
+  },[shelved,tab,clean]);
+
+  function change(book,patch,message){
+    const previous=onChangeBook(book.id,patch);
+    if(!previous){notify('Das Buch gibt es nicht mehr. Es wurde woanders gelöscht.','error');return false;}
+    notify(message,'ok',{label:'Rückgängig',onClick:()=>onChangeBook(book.id,previous)});
+    return true;
+  }
+  function go(next){setSheet(null);setTab(next);}
+  function finish(book,date,stars){
+    const finishing=book.status!=='read';
+    if(!change(book,finishReadingPatch(book,date,stars),finishing?'Ins Regal gestellt':'Gespeichert'))return setSheet(null);
+    setSheet(null);
+    if(finishing){shownRef.current='';setShelved(book.id);setTab('gelesen');}
+  }
+  function start(book){if(change(book,startReadingPatch(today),`Angefangen: ${readingTitle(book)}`)){setSheet(null);setTab('jetzt');}}
+  function startNew(title){
+    const book=onStartNew(title);
+    setSheet(null);setTab('jetzt');
+    if(book)notify(`Angefangen: ${readingTitle(book)}`,'ok',{label:'Rückgängig',onClick:()=>onRemoveNew(book.id)});
+  }
+  async function startIsbn(code){
+    const result=await onStartIsbn(code);
+    if(result.state==='started'){
+      setTab('jetzt');
+      notify(result.incomplete?'Angefangen. Titel und Autor fehlen noch, trag sie im Katalog nach.':`Angefangen: ${readingTitle(result.book)}`,'ok',result.created?{label:'Rückgängig',onClick:()=>onRemoveNew(result.book.id)}:result.previous?{label:'Rückgängig',onClick:()=>onChangeBook(result.book.id,result.previous)}:undefined);
+    }
+    return result;
+  }
+  const activeSegment=segment||periods.defaultSegment;
+
+  return <div className="rd-root" lang="de" ref={rootRef}>
+    <main className="rd-main" ref={mainRef} id="main-content" tabIndex={-1}>
+      {tab==='jetzt'&&<ReadingNow books={clean} settings={settings} periods={periods} onFinish={book=>setSheet({kind:'finish',id:book.id})} onEdit={book=>setSheet({kind:'edit',id:book.id})} onOpenStart={()=>setSheet({kind:'start'})} onGoRead={()=>go('gelesen')} onGoGoal={()=>{setSegment('ziel');go('jahr');}} onOpenCatalog={onOpenCatalog}/>}
+      {tab==='gelesen'&&<ReadingRead books={clean} onOpen={book=>setSheet({kind:'book',id:book.id})}/>}
+      {tab==='jahr'&&<ReadingYear books={clean} settings={settings} periods={periods} segment={activeSegment} onSegment={setSegment} onOpen={book=>setSheet({kind:'book',id:book.id})} onSetGoal={(year,goal)=>{onSetGoal(year,goal);notify(`Ziel für ${year}: ${booksLabel(goal)}`);}}/>}
+    </main>
+    <nav className="rd-nav" aria-label="Bereiche">{READING_TABS.map(([id,label,icon])=><button key={id} type="button" aria-current={tab===id?'page':undefined} onClick={()=>go(id)}><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" strokeLinecap="round">{icon}</svg>{label}</button>)}</nav>
+    {children}
+    {sheet?.kind==='start'&&<ReadingStartSheet books={clean} Scanner={Scanner} onStart={start} onStartNew={startNew} onStartIsbn={startIsbn} onClose={()=>setSheet(null)}/>}
+    {sheetBook&&(sheet.kind==='finish'||sheet.kind==='book')&&<ReadingFinishSheet key={sheet.kind+sheetBook.id} book={sheetBook} today={today} finishing={sheet.kind==='finish'} onSave={finish} onClose={()=>setSheet(null)}/>}
+    {sheetBook&&sheet.kind==='edit'&&<ReadingEditSheet key={sheetBook.id} book={sheetBook} today={today} onSave={(book,date)=>{change(book,{startedAt:date},'Gespeichert');setSheet(null);}} onPutAside={book=>{change(book,putAsidePatch(),'Weggelegt. Zählt nicht als gelesen.');setSheet(null);}} onClose={()=>setSheet(null)}/>}
+  </div>;
+}
+
+export default ReadingApp;

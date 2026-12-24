@@ -106,6 +106,15 @@ assert.equal(edited.workId,'work-odyssey');
 assert.equal(new Set(rebuiltViews.map(book=>book.copyId)).size,3,'Roundtrip must preserve unique Copy IDs');
 assert.equal(JSON.stringify(views),viewsBefore,'Catalog conversion and rebuild must not mutate input views');
 
+// A rating or reading date that was emptied on purpose must stay empty instead of coming back from the previous Copy.
+const dated=api.nativeCatalogFromBookViews(rebuiltViews.map(book=>book.copyId==='copy-hardcover-a'?{...book,status:'read',rating:4,startedAt:'2026-02-01',finishedAt:'2026-02-10'}:book),rebuilt);
+const datedViews=api.nativeCatalogToBookViews(dated);
+assert.equal(datedViews.find(book=>book.copyId==='copy-hardcover-a').finishedAt,'2026-02-10');
+const cleared=api.nativeCatalogToBookViews(api.nativeCatalogFromBookViews(datedViews.map(book=>book.copyId==='copy-hardcover-a'?{...book,rating:0,startedAt:'',finishedAt:''}:book),dated)).find(book=>book.copyId==='copy-hardcover-a');
+assert.equal(cleared.finishedAt,'','A removed finish date stays removed');
+assert.equal(cleared.startedAt,'','A removed start date stays removed');
+assert.equal(cleared.rating,0,'A removed rating stays removed');
+
 const duplicateCopyFixture={...fixture,copies:[...fixture.copies,{...fixture.copies[0]}]};
 const duplicateValidation=api.validateNativeBackupCatalog(duplicateCopyFixture);
 assert.equal(duplicateValidation.valid,false);

@@ -1,0 +1,164 @@
+#!/usr/bin/env node
+'use strict';
+
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const root=path.join(__dirname,'..');
+
+(async()=>{
+  const reading=await import('../src/core/reading.mjs');
+  const book=(id,title,authors,pages,status,startedAt,finishedAt,rating=0,extra={})=>({id,title,authors,pages,status,startedAt,finishedAt,rating,...extra});
+  const library=[
+    book('a','Der Zauberberg','Thomas Mann','1008','read','2026-01-02','2026-02-03',5),
+    book('b','Tschick','Wolfgang Herrndorf',254,'read','2026-02-05','2026-02-06',4),
+    book('c','Buddenbrooks','Thomas Mann',768,'read','2026-03-01','2026-04-20',5),
+    book('d','Krabat','Otfried Preußler',256,'read','','2025-03-08',0),
+    book('e','Effi Briest','Theodor Fontane',354,'read','','2025-12-31',0),
+    book('f','Der kleine Prinz','Antoine de Saint-Exupéry',96,'read','','',0),
+    book('g','Austerlitz','W. G. Sebald',424,'reading','2026-12-20','',0),
+    book('h','Der Meister und Margarita','Michail Bulgakow',512,'reading','2026-12-12','',0),
+    book('i','Kassandra','Christa Wolf',178,'want','','',0),
+    book('j','Malina','Ingeborg Bachmann',368,'dnf','2026-05-01','',0),
+    book('k','Krieg und Frieden','Lew Tolstoi',1536,'unread','','',0),
+    book('l','Duden','Dudenredaktion',1200,'reference','','',0),
+    null
+  ];
+
+  // Calendar days in the reader's own time zone.
+  assert.equal(reading.localISODate(new Date(2027,0,1,0,30)),'2027-01-01','Half past midnight on New Year belongs to the new year');
+  assert.equal(reading.readingDate('2026-02-03T10:00:00.000Z'),'2026-02-03');
+  assert.equal(reading.readingDate('2026-02-30'),'','An impossible date is no date');
+  assert.equal(reading.readingDate('03.02.2026'),'');
+  assert.equal(reading.readingDays('2026-12-12','2026-12-24'),13,'Both ends count');
+  assert.equal(reading.readingDays('2026-02-05','2026-02-05'),1);
+  assert.equal(reading.readingDays('2026-02-05','2026-02-04'),0,'A finish before the start has no duration');
+  assert.equal(reading.readingDays('2026-03-28','2026-03-30'),3,'The clock change does not add or lose a day');
+  assert.equal(reading.daysInYear(2028),366);
+  assert.equal(reading.dayOfYear('2026-12-24'),358);
+  assert.equal(reading.formatReadingNumber(9100),'9.100');
+  assert.equal(reading.booksLabel(1),'1 Buch');
+  assert.equal(reading.booksLabel(24),'24 Bücher');
+  assert.equal(reading.formatReadingDay('2026-12-02'),'2. Dezember');
+  assert.equal(reading.formatReadingDate('2026-03-08'),'8. März 2026');
+
+  // What is being read, oldest start first.
+  assert.deepEqual(reading.currentlyReading(library).map(b=>b.id),['h','g']);
+
+  // Shelves per year, newest year first; read books without a date count in no year.
+  const shelves=reading.readingShelves(library);
+  assert.equal(shelves.total,6);
+  assert.deepEqual(shelves.years.map(y=>y.year),[2026,2025]);
+  assert.deepEqual(shelves.years[0].books.map(b=>b.id),['a','b','c'],'A year is sorted by finish date');
+  assert.deepEqual(shelves.years[1].books.map(b=>b.id),['d','e']);
+  assert.deepEqual(shelves.undated.map(b=>b.id),['f']);
+  assert.equal(reading.readInYear(library,2026).length,3,'Books being read or put aside do not count as read');
+
+  // Year review.
+  const review=reading.yearReview(library,2026);
+  assert.equal(review.count,3);
+  assert.equal(review.pages,2030,'Page counts stored as text are added up');
+  assert.equal(review.previousCount,2);
+  assert.equal(review.comparison,'1 Buch mehr als 2025.');
+  assert.deepEqual(review.months.map(m=>m.count),[0,2,0,1,0,0,0,0,0,0,0,0]);
+  assert.equal(review.months[2].label,'M');
+  assert.equal(review.months[2].name,'März');
+  assert.equal(review.thickest.id,'a');
+  assert.equal(review.fastest.book.id,'b');
+  assert.equal(review.fastest.days,2);
+  assert.equal(review.longest.book.id,'c');
+  assert.equal(review.longest.days,51);
+  assert.equal(review.topAuthor.name,'Thomas Mann');
+  assert.deepEqual(review.topAuthor.books.map(b=>b.id),['a','c']);
+  assert.deepEqual(review.fiveStars.map(b=>b.id),['a','c']);
+  const earlier=reading.yearReview(library,2025);
+  assert.equal(earlier.comparison,'','No comparison without an earlier year');
+  assert.equal(earlier.fastest,null,'Books without a start date have no reading time');
+  assert.equal(earlier.topAuthor,null);
+  assert.equal(reading.yearReview(library,2026).comparison,'1 Buch mehr als 2025.');
+  assert.equal(reading.yearReview([book('x','A','B',10,'read','','2026-01-01'),book('y','C','D',10,'read','','2025-01-01')],2026).comparison,'Genauso viele Bücher wie 2025.');
+  assert.equal(reading.yearReview([],2026).count,0);
+
+  // Which year the review and the goal are about.
+  assert.deepEqual(reading.readingPeriods('2026-12-24'),{today:'2026-12-24',year:2026,month:12,isDecember:true,goalYear:2027,reviewYear:2026,defaultSegment:'rueckblick'});
+  assert.deepEqual(reading.readingPeriods('2027-01-05'),{today:'2027-01-05',year:2027,month:1,isDecember:false,goalYear:2027,reviewYear:2026,defaultSegment:'rueckblick'});
+  assert.equal(reading.readingPeriods('2027-05-14').defaultSegment,'ziel');
+
+  // Goals are stored per year inside the settings and survive a settings round trip.
+  const settings={theme:'dark',readingGoals:{'2027':24,'2028':'12','abc':5,'2029':0,'2030':900,'2031':-3}};
+  assert.deepEqual(reading.readingGoals(settings),{'2027':24,'2028':12,'2030':200},'Only usable goals are kept; a goal is capped at 200');
+  assert.equal(reading.readingGoalFor(settings,2027),24);
+  assert.equal(reading.readingGoalFor({},2027),0);
+  assert.equal(reading.readingGoalFor(null,2027),0);
+  const changed=reading.withReadingGoal(settings,2027,26);
+  assert.equal(changed.readingGoals['2027'],26);
+  assert.equal(changed.theme,'dark','Other settings stay as they are');
+  assert.equal(settings.readingGoals['2027'],24,'The settings passed in are not changed');
+  assert.equal(reading.readingGoalFor(reading.withReadingGoal(settings,2027,0),2027),0,'A goal can be removed');
+  assert.equal(reading.clampReadingGoal(0),0);
+  assert.equal(reading.clampReadingGoal(12.4),12);
+  assert.equal(reading.goalPace(24),'Etwa alle 15 Tage ein Buch.');
+  assert.equal(reading.goalPace(365),'Etwa jeden Tag ein Buch.');
+  assert.equal(reading.suggestedReadingGoal(library,2027),3,'The suggestion is what was read the year before');
+  assert.equal(reading.suggestedReadingGoal([],2027),12);
+
+  // Goal progress.
+  const planned=reading.goalProgress({goal:24,done:0,year:2027,today:'2026-12-24'});
+  assert.equal(planned.state,'planned');
+  assert.equal(planned.headline,'24 Bücher für 2027');
+  const onPlan=reading.goalProgress({goal:26,done:9,year:2027,today:'2027-05-14'});
+  assert.equal(onPlan.state,'running');
+  assert.equal(onPlan.headline,'9 von 26 Büchern');
+  assert.equal(onPlan.detail,'Du liegst genau im Plan. Noch 17 Bücher, etwa alle 14 Tage eins.');
+  assert.equal(reading.goalProgress({goal:26,done:12,year:2027,today:'2027-05-14'}).detail,'3 Bücher vor dem Plan. Noch 14 Bücher, etwa alle 17 Tage eins.');
+  assert.equal(reading.goalProgress({goal:26,done:8,year:2027,today:'2027-05-14'}).detail,'1 Buch hinter dem Plan. Noch 18 Bücher, etwa alle 13 Tage eins.');
+  assert.equal(reading.goalProgress({goal:26,done:26,year:2027,today:'2027-11-01'}).detail,'Ziel erreicht.');
+  assert.equal(reading.goalProgress({goal:26,done:28,year:2027,today:'2027-11-01'}).detail,'Ziel erreicht. 2 Bücher mehr als geplant.');
+  assert.equal(reading.goalProgress({goal:1,done:0,year:2027,today:'2027-02-01'}).headline,'0 von 1 Buch');
+  assert.equal(reading.goalProgress({goal:26,done:20,year:2026,today:'2027-01-02'}).state,'past');
+  assert.match(reading.goalProgress({goal:26,done:20,year:2027,today:'2027-12-31'}).detail,/bis Jahresende\.$/);
+
+  // Spines: stable colour and size for the same book on every device.
+  const spine=reading.spineSize(library[0]);
+  assert.deepEqual(spine,reading.spineSize({...library[0],id:'other-device'}),'Size and colour do not depend on the id');
+  assert.equal(spine.width,54,'1.008 pages are capped at the widest spine');
+  assert.equal(reading.spineSize({title:'Kurz',pages:''}).width,34,'A book without a page count gets a medium spine');
+  assert.ok(reading.spineSize({title:'Ein ziemlich langer Buchtitel',pages:90}).width>=42,'A long title gets room');
+  library.filter(Boolean).forEach(b=>{const index=reading.spineColourIndex(b);assert.ok(index>=0&&index<reading.SPINE_COLOUR_COUNT);const size=reading.spineSize(b);assert.ok(size.height>=128&&size.height<150);});
+  assert.equal(reading.spineSize(null).width,34,'A broken record does not crash the shelf');
+
+  // Books that can be started.
+  const all=reading.startCandidates(library);
+  assert.deepEqual(all.books.map(b=>b.id),['i','j','k'],'Wish list first, then put aside, then unread; read, reading and reference books are not offered');
+  assert.deepEqual(reading.startCandidates(library,'tolstoi krieg').books.map(b=>b.id),['k'],'Every word has to match, in title or author');
+  assert.deepEqual(reading.startCandidates(library,'KASSANDRA').books.map(b=>b.id),['i']);
+  assert.deepEqual(reading.startCandidates([book('s','Die Straße','Cormac McCarthy',250,'want','','')],'strasse').books.map(b=>b.id),['s'],'ß and ss find each other');
+  assert.deepEqual(reading.startCandidates([book('u','Über Menschen','Juli Zeh',400,'want','','')],'uber').books.map(b=>b.id),['u'],'Umlauts can be typed without dots');
+  assert.equal(reading.startCandidates(library,'gibt es nicht').total,0);
+  assert.deepEqual(reading.startCandidates([book('n','Ulysses','James Joyce',1008,'unread','','',0,{isbn:'9783518390016'})],'978-3-518-39001-6').books.map(b=>b.id),['n'],'An ISBN typed with hyphens finds the book');
+  const known=reading.startCandidates(library,'zauberberg');
+  assert.equal(known.total,0);
+  assert.deepEqual(known.known.map(b=>b.id),['a'],'A typed title that is already read is recognised');
+  assert.equal(known.knownExact,false);
+  assert.equal(reading.startCandidates(library,'der zauberberg').knownExact,true,'An exact title match must not be entered a second time');
+  assert.deepEqual(reading.startCandidates(library).known,[],'Without a search nothing is reported as known');
+  const many=Array.from({length:60},(_,i)=>book('m'+i,'Band '+String(i).padStart(2,'0'),'Autor',100,'unread','',''));
+  assert.equal(reading.startCandidates(many).books.length,40);
+  assert.equal(reading.startCandidates(many).total,60);
+
+  // Patches.
+  assert.deepEqual(reading.startReadingPatch('2026-12-24'),{status:'reading',startedAt:'2026-12-24'});
+  assert.deepEqual(reading.finishReadingPatch(library[6],'2026-12-24',4),{status:'read',finishedAt:'2026-12-24',rating:4,readCount:1});
+  assert.deepEqual(reading.finishReadingPatch({...library[6],readCount:1},'2026-12-24',9),{status:'read',finishedAt:'2026-12-24',rating:5,readCount:2},'Reading a book again counts once more');
+  assert.deepEqual(reading.finishReadingPatch({...library[0],readCount:1},'2026-02-04',5),{status:'read',finishedAt:'2026-02-04',rating:5},'Correcting the date of a read book does not count as another read');
+  assert.deepEqual(reading.finishReadingPatch(library[5],'',0),{status:'read',finishedAt:'',rating:0,readCount:1},'A read book may stay without a date; nothing is invented');
+  assert.equal(reading.finishReadingPatch(library[6],'2026-12-01',0).startedAt,'2026-12-01','A finish date before the start date moves the start date');
+  assert.deepEqual(reading.putAsidePatch(),{status:'dnf'});
+  assert.deepEqual(reading.revertPatch(library[6],{status:'read',finishedAt:'2026-12-24',rating:4,readCount:1}),{status:'reading',finishedAt:'',rating:0,readCount:''});
+
+  // The app must not invent a finish date for a book that is marked as read without one.
+  const app=fs.readFileSync(path.join(root,'src/App.jsx'),'utf8');
+  assert.doesNotMatch(app,/if\(!b\.finishedAt\)b=\{\.\.\.b,finishedAt:todayISO\(\)\}/,'Saving a read book without a finish date does not set today');
+
+  console.log('Reading tracker regression checks passed: dates, shelves per year, year review, goals, spines, start list, and patches.');
+})().catch(error=>{console.error(error);process.exit(1);});
