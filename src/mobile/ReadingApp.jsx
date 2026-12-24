@@ -200,6 +200,7 @@ function ReadingNow({books,settings,periods,sync,onFinish,onEdit,onStart,onOpenS
   const goal=readingGoalFor(settings,year);
   const nextGoal=isDecember?readingGoalFor(settings,goalYear):0;
   const emptySlots=goal?Math.max(0,goal-mine.length):0;
+  const pace=goal?goalProgress({goal,done:mine.length,year,today}).plan:'';
   return <div className="rd-page">
     <h1 className="rd-h1">Ich lese gerade</h1>
     {!reading.length&&!free&&<p className="rd-empty">Kein Buch angefangen. Such dir eins aus deinem Katalog aus.</p>}
@@ -239,6 +240,7 @@ function ReadingNow({books,settings,periods,sync,onFinish,onEdit,onStart,onOpenS
     </section>
     <button type="button" className="rd-yearline" onClick={onGoRead}>
       <span>{year} gelesen: <strong>{goal?`${formatReadingNumber(mine.length)} von ${goal===1?'1 Buch':`${formatReadingNumber(goal)} Büchern`}`:booksLabel(mine.length)}</strong></span>
+      {pace&&<span className="rd-quiet rd-pace">{pace}</span>}
       {(mine.length>0||emptySlots>0)&&<span className="rd-mini" aria-hidden="true">
         {mine.map(book=>{const size=spineSize(book);return <span key={book.id} className="rd-mini-slot" style={{flexBasis:size.miniWidth}}><span style={{height:size.miniHeight,background:readingColours(book).background}}/></span>;})}
         {Array.from({length:emptySlots},(_,index)=><span key={'empty'+index} className="rd-mini-slot" style={{flexBasis:13}}><span className="rd-empty-slot" style={{height:48+(index*5)%9}}/></span>)}

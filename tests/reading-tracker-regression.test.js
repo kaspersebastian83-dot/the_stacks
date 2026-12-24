@@ -115,6 +115,14 @@ const root=path.join(__dirname,'..');
   assert.equal(reading.goalProgress({goal:26,done:26,year:2027,today:'2027-11-01'}).detail,'Ziel erreicht.');
   assert.equal(reading.goalProgress({goal:26,done:28,year:2027,today:'2027-11-01'}).detail,'Ziel erreicht. 2 Bücher mehr als geplant.');
   assert.equal(reading.goalProgress({goal:1,done:0,year:2027,today:'2027-02-01'}).headline,'0 von 1 Buch');
+  // The short pace line for the Jetzt tab.
+  assert.equal(reading.goalProgress({goal:26,done:12,year:2027,today:'2027-05-14'}).plan,'3 Bücher vor dem Plan.');
+  assert.equal(reading.goalProgress({goal:26,done:8,year:2027,today:'2027-05-14'}).plan,'1 Buch hinter dem Plan.');
+  assert.equal(reading.goalProgress({goal:26,done:9,year:2027,today:'2027-05-14'}).plan,'Du liegst genau im Plan.');
+  assert.equal(reading.goalProgress({goal:24,done:0,year:2027,today:'2027-01-01'}).plan,'Du liegst genau im Plan.','Nobody is behind on New Year');
+  assert.equal(reading.goalProgress({goal:26,done:28,year:2027,today:'2027-11-01'}).plan,'Ziel erreicht.');
+  assert.equal(reading.goalProgress({goal:24,done:0,year:2027,today:'2026-12-24'}).plan,undefined,'A goal for next year has no pace yet');
+  assert.equal(reading.goalProgress({goal:26,done:20,year:2026,today:'2027-01-02'}).plan,undefined,'A past year has no pace');
   assert.equal(reading.goalProgress({goal:26,done:20,year:2026,today:'2027-01-02'}).state,'past');
   assert.match(reading.goalProgress({goal:26,done:20,year:2027,today:'2027-12-31'}).detail,/bis Jahresende\.$/);
 
@@ -197,6 +205,7 @@ const root=path.join(__dirname,'..');
   assert.match(app,/queuedAt:copy\.queuedAt\|\|'',/,'The book view carries the place');
   assert.match(app,/if\(b\.status==='want'&&booksRef\.current\.find\(x=>x\.id===b\.id\)\?\.status!=='want'\)b=\{\.\.\.b,queuedAt:queuePatch\(\)\.queuedAt\};/,'Marking a book "Want to read" in the catalogue puts it at the end of the list');
   const phone=fs.readFileSync(path.join(root,'src/mobile/ReadingApp.jsx'),'utf8');
+  assert.match(phone,/const pace=goal\?goalProgress\(\{goal,done:mine\.length,year,today\}\)\.plan:'';/,'The Jetzt tab shows the pace of this year\'s goal');
   assert.match(phone,/if\(next\)setSheet\(\{kind:'offer',id:next\.id,done:readingTitle\(book\)\}\);/,'Finishing a book offers the first book of the list');
   assert.match(phone,/className="rd-cover-button" onClick=\{\(\)=>onOpenQueued\(head\)\}/,'The first book of the list can still be taken off when it is shown as a card');
   assert.match(phone,/sheetBook\.status!=='want'\)\)\)setSheet\(null\);/,'A sheet about a listed book closes when the book left the list elsewhere');

@@ -122,12 +122,13 @@ export function withReadingGoal(settings,year,goal){
 }
 export function goalPace(goal){const days=Math.round(365/Math.max(1,goal));return days<=1?'Etwa jeden Tag ein Buch.':`Etwa alle ${days} Tage ein Buch.`;}
 export function suggestedReadingGoal(books,year){return clampReadingGoal(readInYear(books,year-1).length)||12;}
+// plan is the short answer to "am I on pace?"; the Jetzt tab shows it next to the year's count.
 export function goalProgress({goal,done,year,today}){
   const iso=readingDate(today)||localISODate(),currentYear=Number(iso.slice(0,4));
   const remaining=Math.max(0,goal-done);
   if(year>currentYear)return {state:'planned',goal,done,remaining,headline:`${booksLabel(goal)} für ${year}`,detail:'Zählt ab 1. Januar. Jedes fertige Buch füllt einen Platz.'};
   const headline=`${formatReadingNumber(done)} von ${goal===1?'1 Buch':`${formatReadingNumber(goal)} Büchern`}`;
-  if(remaining===0)return {state:'reached',goal,done,remaining,headline,detail:done>goal?`Ziel erreicht. ${booksLabel(done-goal)} mehr als geplant.`:'Ziel erreicht.'};
+  if(remaining===0)return {state:'reached',goal,done,remaining,headline,plan:'Ziel erreicht.',detail:done>goal?`Ziel erreicht. ${booksLabel(done-goal)} mehr als geplant.`:'Ziel erreicht.'};
   if(year<currentYear)return {state:'past',goal,done,remaining,headline,detail:`${booksLabel(remaining)} haben gefehlt.`};
   const length=daysInYear(year),day=dayOfYear(iso);
   const expected=Math.floor(goal*day/length),lead=done-expected;
@@ -135,7 +136,7 @@ export function goalProgress({goal,done,year,today}){
   const every=Math.max(1,Math.round(daysLeft/remaining));
   const plan=lead===0?'Du liegst genau im Plan.':`${booksLabel(Math.abs(lead))} ${lead>0?'vor':'hinter'} dem Plan.`;
   const pace=daysLeft<1?`Noch ${booksLabel(remaining)} bis Jahresende.`:every<=1?`Noch ${booksLabel(remaining)}, etwa jeden Tag eins.`:`Noch ${booksLabel(remaining)}, etwa alle ${every} Tage eins.`;
-  return {state:'running',goal,done,remaining,expected,lead,headline,detail:`${plan} ${pace}`};
+  return {state:'running',goal,done,remaining,expected,lead,headline,plan,detail:`${plan} ${pace}`};
 }
 
 function searchText(value){return String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ß/g,'ss');}
