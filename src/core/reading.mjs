@@ -154,6 +154,21 @@ export function yearReview(books,year){
   return {year,books:read,count:read.length,pages:read.reduce((sum,book)=>sum+pageCount(book),0),previousCount,comparison,months,thickest,fastest,longest,topAuthor,fiveStars:read.filter(book=>Number(book.rating)===5)};
 }
 
+// The short facts under the headline of the year picture, at most three, the plainest first.
+export function yearPictureFacts(review){
+  const facts=[],stars=review.fiveStars?.length||0,more=review.count-review.previousCount;
+  if(review.pages>0)facts.push({value:formatReadingNumber(review.pages),label:'Seiten'});
+  if(stars>0)facts.push({value:formatReadingNumber(stars),label:'mit fünf Sternen'});
+  if(review.previousCount>0&&more>0)facts.push({value:formatReadingNumber(more),label:`mehr als ${review.year-1}`});
+  else if(review.topAuthor)facts.push({value:formatReadingNumber(review.topAuthor.books.length),label:`von ${review.topAuthor.name}`});
+  return facts.slice(0,3);
+}
+// The books finished in each month of the year, January first.
+export function yearPictureMonths(books,year){
+  const read=readInYear(books,year);
+  return READING_MONTH_INITIALS.map((label,index)=>({label,name:READING_MONTHS[index],books:read.filter(book=>Number(readingDate(book.finishedAt).slice(5,7))===index+1)}));
+}
+
 // 0 means no goal. Anything above the maximum is capped.
 export function clampReadingGoal(value){const goal=Math.round(Number(value));return Number.isFinite(goal)&&goal>=READING_GOAL_MIN?Math.min(READING_GOAL_MAX,goal):0;}
 // Goals live in the settings as {"2027":24}, so they travel with backups like every other setting.

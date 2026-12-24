@@ -211,23 +211,31 @@ body.theme-dark .sidebar-reading{color:#8cc4f5;border-color:rgba(90,167,232,.35)
 
 /* Das Jahr als Bild */
 .rd-share{margin-top:6px}
-.rd-picture{width:100%;max-height:52vh;align-self:center;border-radius:10px;overflow:hidden;background:#0f2a43;display:grid;place-items:center}
+/* The width is set, the height follows from the ratio, so the picture is never squeezed on a narrow phone. */
+.rd-picture{width:min(100%,calc(min(54vh,500px)*var(--rd-ratio,.8)));flex:none;align-self:center;border-radius:12px;overflow:hidden;background:#143456;display:grid;place-items:center;box-shadow:0 1px 2px rgba(8,24,42,.25),0 14px 30px -10px rgba(8,24,42,.55)}
 .rd-picture img{display:block;width:100%;height:100%;object-fit:contain;-webkit-touch-callout:default}
 .rd-picture p{padding:0 24px;text-align:center;color:#a9d2f7}
+.rd-picture-hint{margin-top:-6px}
 .rd-download{display:flex;align-items:center;justify-content:center;text-decoration:none}
 a.rd-link{display:flex;align-items:center;justify-content:center;text-decoration:none}
 
 /* Im Buchladen */
 .rd-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .rd-shop{flex:none;width:48px;height:48px}
-.rd-verdict{--rd-tone:var(--rd-link);display:flex;flex-direction:column;gap:10px;padding:14px 16px 16px;border:1.5px solid var(--rd-tone);border-radius:10px;background:var(--rd-surface)}
+.rd-verdict{--rd-tone:var(--rd-link);display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid var(--rd-tone);border-radius:14px;background:var(--rd-surface)}
+@supports (background:color-mix(in srgb,red 10%,white)){.rd-verdict{border-color:color-mix(in srgb,var(--rd-tone) 38%,var(--rd-surface));background:color-mix(in srgb,var(--rd-tone) 7%,var(--rd-surface))}}
 .rd-verdict-owned,.rd-verdict-edition{--rd-tone:var(--rd-have)}
 .rd-verdict-new{--rd-tone:var(--rd-free)}
-.rd-verdict-head{display:flex;align-items:center;gap:10px;color:var(--rd-tone)}
-.rd-verdict-head svg{flex:none}
-.rd-verdict-head h3{margin:0;font-family:Fraunces,Georgia,serif;font-weight:500;font-size:25px;line-height:1.15}
-.rd-verdict-book{font-weight:600;font-size:17px;line-height:1.3;overflow-wrap:anywhere}
+.rd-verdict-head{display:flex;align-items:center;gap:12px;color:var(--rd-tone)}
+.rd-verdict-badge{flex:none;width:40px;height:40px;border-radius:50%;background:var(--rd-tone);color:var(--rd-surface);display:grid;place-items:center}
+.rd-verdict-head h3{margin:0;font-family:Fraunces,Georgia,serif;font-weight:500;font-size:25px;line-height:1.12;text-wrap:balance}
+.rd-verdict-label{display:block;color:var(--rd-muted);font-size:14px;font-weight:600}
+.rd-verdict-rule{padding-top:12px;border-top:1px solid var(--rd-hair);margin-bottom:-4px}
+@supports (background:color-mix(in srgb,red 10%,white)){.rd-verdict-rule{border-top-color:color-mix(in srgb,var(--rd-tone) 22%,var(--rd-surface))}}
+.rd-verdict-book{display:flex;flex-direction:column;font-weight:600;font-size:17px;line-height:1.3;overflow-wrap:anywhere}
 .rd-verdict-book .rd-quiet{font-weight:400}
-.rd-shop-row{display:grid;grid-template-columns:14px minmax(0,1fr);gap:14px;align-items:center}
-.rd-shop-row-line{padding:11px 0;border-top:1px solid var(--rd-hair)}
-.rd-shop-state{font-weight:600;font-size:15px}
+.rd-shop-row{display:grid;grid-template-columns:36px minmax(0,1fr);gap:14px;align-items:center}
+.rd-shop-row-line{padding:12px 0;border-top:1px solid var(--rd-hair)}
+.rd-shop-cover{display:block;width:36px;height:52px;border-radius:2px 4px 4px 2px;box-shadow:inset 5px 0 0 rgba(0,0,0,.2),inset 6px 0 0 rgba(255,255,255,.16),inset 0 0 0 1px rgba(0,0,0,.08),0 1px 2px rgba(8,24,42,.3),2px 3px 6px -2px rgba(8,24,42,.35)}
+.rd-shop-state{align-self:flex-start;margin-top:5px;padding:2px 10px;border-radius:999px;background:var(--rd-seg);font-weight:600;font-size:14px;line-height:1.45}
+.rd-verdict .rd-shop-state{background:var(--rd-surface);box-shadow:inset 0 0 0 1px var(--rd-hair)}

@@ -23,13 +23,14 @@ const STORAGE_MODE_KEY='bookCatalog:storageMode:v1';
 const IDB_NAME='the-stacks-catalog-db';
 const IDB_VERSION=1;
 const IDB_STORE='kv';
-const APP_VERSION='3.14.0';
+const APP_VERSION='3.15.0';
 const DEFAULT_SETTINGS={theme:'light',defaultStatus:'unread',defaultCollection:'',defaultLocation:blankLocation(),confirmDestructive:true,autoJsonSnapshot:true,backupReminderDays:14,compactMobile:false,showShortcutHints:true,preferGoogleBooksFallback:true};
 const STATUS=[
   ['unread','Unread'],['want','Want to read'],['reading','Currently reading'],['read','Read'],['dnf','Did not finish'],['reference','Reference only']
 ];
 const STATUS_LABEL=Object.fromEntries(STATUS);
 const CHANGELOG=[
+  {version:'3.15.0',date:'2026-12-24',items:['Phone view: the year picture is now made for social media. It comes as a 4:5 post and as a 9:16 story, with a larger headline, a line of facts (pages, five-star books, more than last year), a finer bookcase and a small stack of books for every month. It is saved as a JPEG.','Phone view: the bookshop check shows its answer on a tinted card with a clear badge, little book covers and the state of each copy as a label; it now says which book is in the shop and which is yours.']},
   {version:'3.14.0',date:'2026-12-24',items:['Phone view: “Als Bild teilen” under Jahr turns the reading year into a picture with the number of books, the pages and the year’s bookcase, to share or save.','Phone view: the bookshop check on the Jetzt tab. Scan a barcode or type an ISBN, title or author and see at once whether the book is already in the catalogue, in another edition, or on the list; a new book goes onto the list with one tap.']},
   {version:'3.13.2',date:'2026-12-24',items:['Phone view: the shelves are now a wooden bookcase. Spines are shaded cloth with lines, bands, title labels or ribs, books differ more in height, and now and then one leans against its neighbour.']},
   {version:'3.13.1',date:'2026-12-24',items:['Phone view: with a reading goal for the current year, the Jetzt tab now says how you are doing, for example “2 Bücher vor dem Plan.”']},

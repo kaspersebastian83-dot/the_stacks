@@ -1,7 +1,7 @@
 import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {isValidISBN,normalizeISBN} from "../core/isbn.mjs";
-import {READING_GOAL_MAX,READING_GOAL_MIN,booksLabel,clampReadingGoal,currentlyReading,emptySlotSize,finishReadingPatch,formatReadingDay,formatReadingNumber,goalPace,goalProgress,localISODate,putAsidePatch,queueCandidates,queueFirstPatch,queuePatch,readInYear,readingBookPages,readingDate,readingDays,readingGoalFor,readingPeriods,readingShelves,shelfLayout,shopCheck,shopHeadline,shopSearch,shopStatus,spineColourIndex,spineSize,startBookPatch,startCandidates,suggestedReadingGoal,unqueuePatch,upNext,yearReview} from "../core/reading.mjs";
-import {YEAR_PICTURE,drawYearPicture,loadPictureFonts} from "./yearPicture.js";
+import {READING_GOAL_MAX,READING_GOAL_MIN,booksLabel,clampReadingGoal,currentlyReading,emptySlotSize,finishReadingPatch,formatReadingDay,formatReadingNumber,goalPace,goalProgress,localISODate,putAsidePatch,queueCandidates,queueFirstPatch,queuePatch,readInYear,readingBookPages,readingDate,readingDays,readingGoalFor,readingPeriods,readingShelves,shelfLayout,shopCheck,shopHeadline,shopSearch,shopStatus,spineColourIndex,spineSize,startBookPatch,startCandidates,suggestedReadingGoal,unqueuePatch,upNext,yearPictureFacts,yearPictureMonths,yearReview} from "../core/reading.mjs";
+import {YEAR_PICTURE_FORMATS,drawYearPicture,loadPictureFonts} from "./yearPicture.js";
 import "./reading.css";
 
 // Phone view of The Stacks: what I am reading now, what I have read, the year review and the reading goal.
@@ -249,9 +249,10 @@ function ReadingShopSheet({books,Scanner,onLookupIsbn,onQueueIsbn,onQueueNew,onC
     {!checked&&Scanner&&scanning&&<div className="rd-scan"><Scanner active={scanning&&!busy} minimal={true} onDetected={code=>check(code)} onInvalidDetected={()=>setNote(READING_NO_BARCODE)} onStop={()=>setScanning(false)} onUnavailable={()=>{setScanning(false);setNote('Die Kamera lässt sich nicht starten. Erlaube den Kamerazugriff im Browser oder tippe ISBN oder Titel ein.');}}/></div>}
     {note&&<p className="rd-quiet rd-note" role="status">{note}</p>}
     {result&&<div className={'rd-verdict rd-verdict-'+result.verdict} role="status">
-      <div className="rd-verdict-head"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{READING_VERDICT_ICONS[result.verdict]}</svg><h3>{shopHeadline(result.verdict)}</h3></div>
-      {!result.same.length&&<p className="rd-verdict-book">{checked.title?<>„{checked.title}“{checked.authors&&<span className="rd-quiet"> von {checked.authors}</span>}</>:<>ISBN {checked.isbn}</>}</p>}
-      {mine.map(book=><div key={book.id} className="rd-shop-row"><span className="rd-list-spine" aria-hidden="true" style={{background:readingColours(book).background}}/><span className="rd-list-text"><span className="rd-list-title">{readingTitle(book)}</span><span className="rd-quiet">{readingAuthor(book)}</span><span className="rd-shop-state">{shopStatus(book,books)}</span>{readingPlace(book)&&book.status!=='want'&&<span className="rd-quiet">Steht hier: {readingPlace(book)}</span>}</span></div>)}
+      <div className="rd-verdict-head"><span className="rd-verdict-badge" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">{READING_VERDICT_ICONS[result.verdict]}</svg></span><h3>{shopHeadline(result.verdict)}</h3></div>
+      {!result.same.length&&<p className="rd-verdict-book">{mine.length>0&&<span className="rd-verdict-label">Im Laden</span>}{checked.title?<><span>„{checked.title}“</span>{checked.authors&&<span className="rd-quiet">{checked.authors}</span>}</>:<span>ISBN {checked.isbn}</span>}</p>}
+      {!result.same.length&&mine.length>0&&<span className="rd-verdict-label rd-verdict-rule">Bei dir</span>}
+      {mine.map(book=><div key={book.id} className="rd-shop-row"><span className="rd-shop-cover" aria-hidden="true" style={{background:readingColours(book).background}}/><span className="rd-list-text"><span className="rd-list-title">{readingTitle(book)}</span><span className="rd-quiet">{readingAuthor(book)}</span><span className="rd-shop-state">{shopStatus(book,books)}</span>{readingPlace(book)&&book.status!=='want'&&<span className="rd-quiet">Steht hier: {readingPlace(book)}</span>}</span></div>)}
       {result.verdict==='new'&&checked.looked&&!checked.title&&<p className="rd-quiet">Zu dieser ISBN finde ich gerade keinen Titel. Eine andere Ausgabe erkenne ich nur am Titel, tippe ihn dafür ein.</p>}
       {result.verdict==='new'&&checked.title&&<p className="rd-quiet">Weder diese noch eine andere Ausgabe steht in deinem Katalog.</p>}
     </div>}
@@ -262,7 +263,7 @@ function ReadingShopSheet({books,Scanner,onLookupIsbn,onQueueIsbn,onQueueNew,onC
     {!checked&&trimmed&&<div className="rd-list">
       {typedIsbn?<button type="button" className="rd-primary rd-list-action" disabled={busy} onClick={()=>check(typedIsbn)}>ISBN prüfen</button>:<>
         <span className="rd-quiet rd-list-head">{found.total?`${booksLabel(found.total)} in deinem Katalog`:'Kein Buch mit diesem Titel oder Autor in deinem Katalog.'}</span>
-        {found.books.map(book=><div key={book.id} className="rd-shop-row rd-shop-row-line"><span className="rd-list-spine" aria-hidden="true" style={{background:readingColours(book).background}}/><span className="rd-list-text"><span className="rd-list-title">{readingTitle(book)}</span><span className="rd-quiet">{readingAuthor(book)}</span><span className="rd-shop-state">{shopStatus(book,books)}</span></span></div>)}
+        {found.books.map(book=><div key={book.id} className="rd-shop-row rd-shop-row-line"><span className="rd-shop-cover" aria-hidden="true" style={{background:readingColours(book).background}}/><span className="rd-list-text"><span className="rd-list-title">{readingTitle(book)}</span><span className="rd-quiet">{readingAuthor(book)}</span><span className="rd-shop-state">{shopStatus(book,books)}</span></span></div>)}
         {found.total>found.books.length&&<span className="rd-quiet rd-list-more">Und {booksLabel(found.total-found.books.length)} mehr. Tippe genauer, um sie zu finden.</span>}
         {!found.total&&(/^[\d\s-]+[xX]?$/.test(trimmed)?<span className="rd-quiet">Eine ISBN hat 10 oder 13 Ziffern und steht meist über dem Strichcode.</span>:<button type="button" className="rd-primary rd-list-action" onClick={()=>onQueueNew(trimmed)}>„{trimmed}“ auf die Liste setzen</button>)}
       </>}
@@ -270,44 +271,54 @@ function ReadingShopSheet({books,Scanner,onLookupIsbn,onQueueIsbn,onQueueNew,onC
   </ReadingSheet>;
 }
 
-// The year as a picture. It is drawn once when the sheet opens, so that "Teilen" can hand it over within the tap.
+// The year as a picture, in the two shapes social apps take. It is drawn when the sheet opens and when the shape changes, so that "Teilen" can hand it over within the tap.
+const READING_PICTURE_SHAPES=[{id:'post',label:'Beitrag',hint:'Hochformat 4:5, für den Feed.'},{id:'story',label:'Story',hint:'Hochformat 9:16, oben und unten bleibt Platz für die Bedienelemente der App.'}];
 function ReadingPictureSheet({books,year,onClose}){
   const review=useMemo(()=>yearReview(books,year),[books,year]);
   const read=useMemo(()=>readInYear(books,year),[books,year]);
+  const [shape,setShape]=useState('post');
   const [picture,setPicture]=useState(null);
   const [failed,setFailed]=useState(false);
   const [unsent,setUnsent]=useState(false);
   useEffect(()=>{
     let gone=false,url='';
+    setPicture(null);setFailed(false);setUnsent(false);
     (async()=>{
       try{
         await loadPictureFonts();
         const canvas=document.createElement('canvas');
-        drawYearPicture(canvas,{year,books:read,count:review.count,pages:review.pages,colours:readingPictureColours,title:readingTitle});
-        const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+        drawYearPicture(canvas,{year,books:read,count:review.count,facts:yearPictureFacts(review),months:yearPictureMonths(books,year),colours:readingPictureColours,title:readingTitle,format:shape});
+        // JPEG, because the fine grain of the wall makes a PNG several megabytes large and social apps turn pictures into JPEG anyway.
+        const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.92));
         if(gone)return;
         if(!blob)throw new Error('no picture');
-        const file=typeof File==='function'?new File([blob],`lesejahr-${year}.png`,{type:'image/png'}):null;
+        const name=`lesejahr-${year}${shape==='story'?'-story':''}.jpg`;
+        const file=typeof File==='function'?new File([blob],name,{type:'image/jpeg'}):null;
         url=URL.createObjectURL(blob);
-        setPicture({url,file,shareable:!!file&&typeof navigator.share==='function'&&typeof navigator.canShare==='function'&&navigator.canShare({files:[file]})});
+        setPicture({url,file,name,shape,shareable:!!file&&typeof navigator.share==='function'&&typeof navigator.canShare==='function'&&navigator.canShare({files:[file]})});
       }catch(error){if(!gone)setFailed(true);}
     })();
     return()=>{gone=true;if(url)URL.revokeObjectURL(url);};
-  },[read,review,year]);
+  },[books,read,review,year,shape]);
   async function share(){
     setUnsent(false);
     try{await navigator.share({files:[picture.file],title:`Mein Lesejahr ${year}`});}
     catch(error){if(error?.name!=='AbortError')setUnsent(true);}
   }
   const summary=`${booksLabel(review.count)}${review.pages>0?`, ${formatReadingNumber(review.pages)} Seiten`:''}`;
+  const size=YEAR_PICTURE_FORMATS[shape],current=READING_PICTURE_SHAPES.find(entry=>entry.id===shape);
   return <ReadingSheet title={`Dein Lesejahr ${year}`} onClose={onClose}>
-    <div className="rd-picture" style={{aspectRatio:`${YEAR_PICTURE.width} / ${YEAR_PICTURE.height}`}}>
-      {picture?<img src={picture.url} alt={`Bild deines Lesejahrs ${year}: ${summary}, dazu alle gelesenen Bücher im Regal.`}/>:<p className="rd-quiet" role="status">{failed?'Das Bild ließ sich nicht zeichnen. Schließe das Blatt und versuche es noch einmal.':'Das Bild wird gezeichnet …'}</p>}
+    <div className="rd-seg" role="group" aria-label="Format des Bildes">
+      {READING_PICTURE_SHAPES.map(entry=><button key={entry.id} type="button" aria-pressed={shape===entry.id} onClick={()=>setShape(entry.id)}>{entry.label}</button>)}
     </div>
+    <div className={'rd-picture rd-picture-'+shape} style={{aspectRatio:`${size.width} / ${size.height}`,'--rd-ratio':size.width/size.height}}>
+      {picture?<img src={picture.url} alt={`Bild deines Lesejahrs ${year}: ${summary}, dazu alle gelesenen Bücher im Regal und die Bücher je Monat.`}/>:<p className="rd-quiet" role="status">{failed?'Das Bild ließ sich nicht zeichnen. Schließe das Blatt und versuche es noch einmal.':'Das Bild wird gezeichnet …'}</p>}
+    </div>
+    <p className="rd-quiet rd-centered rd-picture-hint">{current.hint}</p>
     {unsent&&<p className="rd-quiet" role="status">Teilen hat nicht geklappt. Sichere das Bild und verschicke es selbst.</p>}
     {picture&&<div className="rd-now-actions">
       {picture.shareable&&<button type="button" className="rd-primary" onClick={share}>Teilen</button>}
-      <a className={picture.shareable?'rd-link rd-center':'rd-primary rd-download'} href={picture.url} download={`lesejahr-${year}.png`}>Bild sichern</a>
+      <a className={picture.shareable?'rd-link rd-center':'rd-primary rd-download'} href={picture.url} download={picture.name}>Bild sichern</a>
     </div>}
   </ReadingSheet>;
 }
