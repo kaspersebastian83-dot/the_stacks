@@ -146,6 +146,36 @@ const root=path.join(__dirname,'..');
   assert.equal(reading.startCandidates(many).books.length,40);
   assert.equal(reading.startCandidates(many).total,60);
 
+  // "Als Nächstes": the books marked "Want to read", in the order they were put on the list.
+  const queued=(id,title,queuedAt,addedAt,status='want')=>({id,title,authors:'Autor',status,queuedAt,addedAt});
+  const list=[
+    queued('q1','Zuletzt vorgemerkt','2026-12-24T09:00:00.000Z','2019-01-01T00:00:00.000Z'),
+    queued('q2','Im Katalog markiert','','2026-12-01T00:00:00.000Z'),
+    queued('q3','Zuerst vorgemerkt','2026-12-20T10:00:00.000Z','2026-12-23T00:00:00.000Z'),
+    queued('q4','Ohne jede Zeit','',''),
+    queued('q5','Ungelesen','','2018-01-01T00:00:00.000Z','unread'),
+    queued('q6','Weggelegt','2026-01-01T00:00:00.000Z','2018-01-01T00:00:00.000Z','dnf'),
+    queued('q7','Gelesen','','2018-01-01T00:00:00.000Z','read'),
+    null
+  ];
+  assert.deepEqual(reading.upNext(list).map(b=>b.id),['q2','q3','q1','q4'],'The place on the list decides; a book marked in the catalogue counts from the day it was added; a book without any time comes last');
+  assert.deepEqual(reading.upNext(library).map(b=>b.id),['i']);
+  assert.deepEqual(reading.upNext(null),[]);
+  assert.deepEqual(reading.queuePatch(new Date('2026-12-24T18:00:00.000Z')),{status:'want',queuedAt:'2026-12-24T18:00:00.000Z'});
+  const first=reading.queueFirstPatch(list,list[0],new Date('2026-12-24T18:00:00.000Z'));
+  assert.deepEqual(first,{status:'want',queuedAt:'2026-11-30T23:59:59.000Z'},'The first place is just ahead of the book that was first');
+  assert.deepEqual(reading.upNext(list.map(b=>b&&b.id==='q1'?{...b,...first}:b)).map(b=>b.id),['q1','q2','q3','q4']);
+  const alone=reading.queueFirstPatch([list[3]],list[3],new Date('2026-12-24T18:00:00.000Z'));
+  assert.deepEqual(alone,{status:'want',queuedAt:'2026-12-24T18:00:00.000Z'},'The only book on the list is already first');
+  assert.equal(reading.queueFirstPatch([list[3],list[4]],list[4],new Date('2026-12-24T18:00:00.000Z')).queuedAt,'2026-12-24T17:59:59.000Z','Ahead of a book without any time');
+  assert.deepEqual(reading.unqueuePatch(),{status:'unread',queuedAt:''},'Taken off the list, the book is simply unread again');
+  assert.deepEqual(reading.startBookPatch(list[0],'2026-12-24'),{status:'reading',startedAt:'2026-12-24',queuedAt:''},'A started book gives up its place on the list');
+  assert.deepEqual(reading.startBookPatch(list[4],'2026-12-24'),{status:'reading',startedAt:'2026-12-24'},'A book that was never on the list is not touched beyond the start');
+  assert.deepEqual(reading.revertPatch(list[0],reading.startBookPatch(list[0],'2026-12-24')),{status:'want',startedAt:'',queuedAt:'2026-12-24T09:00:00.000Z'},'Undo puts the book back in its place');
+  assert.deepEqual(reading.queueCandidates(list).books.map(b=>b.id),['q5','q6'],'Only unread and put-aside books can be put on the list');
+  assert.deepEqual(reading.queueCandidates(list,'zuerst').known.map(b=>b.id),['q3'],'A typed title that is already on the list is recognised');
+  assert.deepEqual(reading.startCandidates(list).books.map(b=>b.id),['q2','q3','q1','q4','q6','q5'],'The start list shows the "Als Nächstes" books first, in their order');
+
   // Patches.
   assert.deepEqual(reading.startReadingPatch('2026-12-24'),{status:'reading',startedAt:'2026-12-24'});
   assert.deepEqual(reading.finishReadingPatch(library[6],'2026-12-24',4),{status:'read',finishedAt:'2026-12-24',rating:4,readCount:1});
@@ -160,8 +190,18 @@ const root=path.join(__dirname,'..');
   const app=fs.readFileSync(path.join(root,'src/App.jsx'),'utf8');
   assert.doesNotMatch(app,/if\(!b\.finishedAt\)b=\{\.\.\.b,finishedAt:todayISO\(\)\}/,'Saving a read book without a finish date does not set today');
 
+  // The place on the "Als Nächstes" list is a field of the copy. It is only stored when there is one, so copies
+  // that never were on the list stay byte for byte what they were, and the Dropbox sync does not see them as changed.
+  assert.match(app,/const queuedAt=String\(c\.queuedAt\|\|''\)\.trim\(\);if\(queuedAt\)copy\.queuedAt=queuedAt;/,'A loaded copy keeps its place on the list');
+  assert.match(app,/if\(queuedAt\)copy\.queuedAt=queuedAt;else delete copy\.queuedAt;/,'A cleared place is removed from the copy instead of coming back from the previous one');
+  assert.match(app,/queuedAt:copy\.queuedAt\|\|'',/,'The book view carries the place');
+  assert.match(app,/if\(b\.status==='want'&&booksRef\.current\.find\(x=>x\.id===b\.id\)\?\.status!=='want'\)b=\{\.\.\.b,queuedAt:queuePatch\(\)\.queuedAt\};/,'Marking a book "Want to read" in the catalogue puts it at the end of the list');
+  const phone=fs.readFileSync(path.join(root,'src/mobile/ReadingApp.jsx'),'utf8');
+  assert.match(phone,/if\(next\)setSheet\(\{kind:'offer',id:next\.id,done:readingTitle\(book\)\}\);/,'Finishing a book offers the first book of the list');
+  assert.match(phone,/sheetBook\.status!=='want'\)\)\)setSheet\(null\);/,'A sheet about a listed book closes when the book left the list elsewhere');
+
   // Catalogue keyboard shortcuts (n = new book, Ctrl+K ...) must not act behind the phone view.
   assert.match(app,/const h=e=>\{if\(activeView==='easy'\|\|deviceView==='reading'\|\|!loadedRef\.current\)return;/,'Catalogue shortcuts are off in the reading view');
 
-  console.log('Reading tracker regression checks passed: dates, shelves per year, year review, goals, spines, start list, and patches.');
+  console.log('Reading tracker regression checks passed: dates, shelves per year, year review, goals, spines, start list, the "Als Nächstes" list, and patches.');
 })().catch(error=>{console.error(error);process.exit(1);});

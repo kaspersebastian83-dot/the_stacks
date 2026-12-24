@@ -115,6 +115,19 @@ assert.equal(cleared.finishedAt,'','A removed finish date stays removed');
 assert.equal(cleared.startedAt,'','A removed start date stays removed');
 assert.equal(cleared.rating,0,'A removed rating stays removed');
 
+// The place on the phone's "Als Nächstes" list travels with the Copy, and only Copies that have one store it.
+assert.ok(rebuilt.copies.every(copy=>!('queuedAt' in copy)),'A Copy that was never on the list gets no empty field');
+assert.ok(rebuiltViews.every(book=>book.queuedAt===''),'Every book view has the field');
+const listed=api.nativeCatalogFromBookViews(rebuiltViews.map(book=>book.copyId==='copy-hardcover-a'?{...book,status:'want',queuedAt:'2026-12-24T18:00:00.000Z'}:book),rebuilt);
+assert.equal(listed.copies.find(copy=>copy.id==='copy-hardcover-a').queuedAt,'2026-12-24T18:00:00.000Z');
+assert.equal(listed.copies.filter(copy=>'queuedAt' in copy).length,1,'Sibling Copies are not touched');
+assert.equal(api.normalizeNativeCatalog(JSON.parse(JSON.stringify(listed))).copies.find(copy=>copy.id==='copy-hardcover-a').queuedAt,'2026-12-24T18:00:00.000Z','The place survives saving and loading');
+const listedViews=api.nativeCatalogToBookViews(listed);
+assert.equal(listedViews.find(book=>book.copyId==='copy-hardcover-a').queuedAt,'2026-12-24T18:00:00.000Z');
+assert.equal(api.nativeCatalogFromBookViews(listedViews,listed).copies.find(copy=>copy.id==='copy-hardcover-a').queuedAt,'2026-12-24T18:00:00.000Z','Rebuilding the catalog keeps the place');
+const unlisted=api.nativeCatalogFromBookViews(listedViews.map(book=>book.copyId==='copy-hardcover-a'?{...book,status:'reading',queuedAt:''}:book),listed);
+assert.ok(!('queuedAt' in unlisted.copies.find(copy=>copy.id==='copy-hardcover-a')),'A cleared place is gone from the Copy');
+
 const duplicateCopyFixture={...fixture,copies:[...fixture.copies,{...fixture.copies[0]}]};
 const duplicateValidation=api.validateNativeBackupCatalog(duplicateCopyFixture);
 assert.equal(duplicateValidation.valid,false);
