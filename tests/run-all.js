@@ -27,6 +27,7 @@ const suites=[
   'physical-library-integration.test.js',
   'physical-location-migration.test.js',
   'storage-mode-regression.test.js',
+  'data-safety-regression.test.js',
   'reset-safety-regression.test.js'
 ];
 

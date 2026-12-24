@@ -2,6 +2,8 @@
 'use strict';
 
 const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
 const vm=require('node:vm');
 const source=require('./load-production-source');
 const isbnSource=require('./load-production-isbn-source');
@@ -25,8 +27,13 @@ const localValues=new Map(),idbValues=new Map();
 const localStorage={getItem:key=>localValues.has(key)?localValues.get(key):null,setItem:(key,value)=>localValues.set(key,String(value))};
 async function idbSetKV(key,value){idbValues.set(key,JSON.parse(JSON.stringify(value)));}
 async function idbGetKV(key){return idbValues.get(key);}
+let idbFailures=0;
+function failIdbReads(count){idbFailures=count;}
+async function idbGetMany(keys){if(idbFailures>0){idbFailures--;throw new Error('transient');}return keys.map(key=>idbValues.get(key));}
+async function idbSaveParts(entries){for(const [key,value] of entries)await idbSetKV(key,value);}
 `;
-const code=runtime+isbnSource+
+const storageSource=fs.readFileSync(path.join(__dirname,'../src/core/catalog-storage.mjs'),'utf8').replace(/^export .*$/m,'');
+const code=runtime+isbnSource+storageSource+
   slice('function uniq','const FORMAT_OPTIONS')+
   slice('function blankLocation','function locationText')+
   slice('function normalizeSettings','const BACKUP_HEALTH')+
@@ -39,8 +46,8 @@ const code=runtime+isbnSource+
   slice('function getPreferredStorageMode','function openStacksDB')+
   slice('async function idbLoadCatalogPayload','async function idbSaveCurrentCatalog')+
   slice('async function loadCatalogFromLocalStorage','async function storeVerifiedSafetySnapshot')+
-  ';globalThis.api={normalizeBook,nativeCatalogFromBookViews,nativeCatalogToBookViews,catalogPayload,writeLocalCatalogPayload,idbSaveCatalogPayload,loadCatalogFromPreferredStorage,setPreferredStorageMode,getPreferredStorageMode,localValues,idbValues};';
-const context=vm.createContext({console,Date,Map,Set,Math,Object,JSON});
+  ';globalThis.api={normalizeBook,nativeCatalogFromBookViews,nativeCatalogToBookViews,catalogPayload,writeLocalCatalogPayload,idbSaveCatalogPayload,loadCatalogFromPreferredStorage,setPreferredStorageMode,getPreferredStorageMode,localValues,idbValues,failIdbReads};';
+const context=vm.createContext({console:{...console,warn(){}},Date,Map,Set,Math,Object,JSON,setTimeout,clearTimeout});
 vm.runInContext(code,context);
 const api=context.api;
 
@@ -72,11 +79,31 @@ const api=context.api;
   assert.equal(loaded.data.catalog.copies[0].id,'copy-storage');
   assert.equal(JSON.parse(api.localValues.get('bookCatalog:nativeCatalog:v1')).copies[0].location.room,'Office','Switching to IndexedDB does not mutate localStorage fallback');
 
+  api.failIdbReads(1);
+  loaded=await api.loadCatalogFromPreferredStorage();
+  assert.equal(loaded.mode,'indexeddb','One failed database read is retried');
+  assert.equal(loaded.data.catalog.copies[0].location.room,'Living Room');
+  api.failIdbReads(99);
+  await assert.rejects(api.loadCatalogFromPreferredStorage(),error=>error.reason==='unavailable','An unreachable database never opens the older localStorage copy');
+  assert.equal(api.getPreferredStorageMode(),'indexeddb');
+  api.failIdbReads(0);
+
   api.idbValues.clear();
   loaded=await api.loadCatalogFromPreferredStorage();
   assert.equal(loaded.mode,'localStorage','Missing IndexedDB catalog safely falls back to localStorage');
   assert.equal(loaded.data.catalog.copies[0].location.room,'Office');
   assert.equal(api.getPreferredStorageMode(),'indexeddb','Fallback read does not silently rewrite preference');
+
+  assert.equal(loaded.databaseEmpty,true,'Opening the older copy is reported');
+
+  api.setPreferredStorageMode('localStorage');
+  const savedNative=api.localValues.get('bookCatalog:nativeCatalog:v1');
+  api.localValues.set('bookCatalog:nativeCatalog:v1',savedNative.slice(0,-5));
+  loaded=await api.loadCatalogFromPreferredStorage();
+  assert.equal(loaded.data.books.length,1,'A damaged native catalog is rebuilt from the readable copy');
+  assert.equal(loaded.data.recovered,true);
+  api.localValues.set('bookCatalog:library:v1','[{');
+  await assert.rejects(api.loadCatalogFromPreferredStorage(),error=>error.reason==='damaged','An unreadable library is never loaded as empty');
 
   console.log('STORAGE_MODE_REGRESSION_PASS');
   console.log('localStorage and IndexedDB Copy-location roundtrip, independent fallback, and missing-IDB fallback: PASS');
