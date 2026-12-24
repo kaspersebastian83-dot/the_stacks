@@ -1,6 +1,6 @@
 import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {isValidISBN,normalizeISBN} from "../core/isbn.mjs";
-import {READING_GOAL_MAX,READING_GOAL_MIN,booksLabel,clampReadingGoal,currentlyReading,emptySlotSize,finishReadingPatch,formatReadingDay,formatReadingNumber,goalPace,goalProgress,localISODate,putAsidePatch,queueCandidates,queueFirstPatch,queuePatch,readInYear,readingBookPages,readingDate,readingDays,readingGoalFor,readingPeriods,readingShelves,spineColourIndex,spineSize,startBookPatch,startCandidates,suggestedReadingGoal,unqueuePatch,upNext,yearReview} from "../core/reading.mjs";
+import {READING_GOAL_MAX,READING_GOAL_MIN,booksLabel,clampReadingGoal,currentlyReading,emptySlotSize,finishReadingPatch,formatReadingDay,formatReadingNumber,goalPace,goalProgress,localISODate,putAsidePatch,queueCandidates,queueFirstPatch,queuePatch,readInYear,readingBookPages,readingDate,readingDays,readingGoalFor,readingPeriods,readingShelves,shelfLayout,spineColourIndex,spineSize,startBookPatch,startCandidates,suggestedReadingGoal,unqueuePatch,upNext,yearReview} from "../core/reading.mjs";
 import "./reading.css";
 
 // Phone view of The Stacks: what I am reading now, what I have read, the year review and the reading goal.
@@ -12,6 +12,8 @@ const READING_PLACEHOLDER_TITLES=new Set(['','unidentified book','untitled book'
 function readingTitle(book){const title=String(book?.title||'').trim();return READING_PLACEHOLDER_TITLES.has(title.toLowerCase())?'Buch ohne Titel':title;}
 function readingAuthor(book){return String(book?.authors||'').trim()||(book?.needsIdentification&&book?.isbn?`ISBN ${book.isbn}`:'Autor noch offen');}
 function readingColours(book){const [background,color]=READING_SPINE_COLOURS[spineColourIndex(book)];return {background,color};}
+// Gold foil on dark cloth, ink on light cloth; a title label is printed in the opposite tone.
+function readingBinding(book){const {background,color}=readingColours(book),dark=color==='#fff';return {'--rd-cover':background,'--rd-foil':dark?'#e9cf93':color,'--rd-label-ink':dark?'#2b1a00':background,color};}
 function readingLabel(book){return `${readingTitle(book)} von ${readingAuthor(book)}`;}
 
 function useReadingToday(){
@@ -25,14 +27,13 @@ function useReadingToday(){
   return today;
 }
 
-function ReadingSpine({book,onOpen,domId}){
-  const size=spineSize(book);
-  return <button type="button" id={domId} className="rd-spine" style={{width:size.width}} onClick={()=>onOpen(book)} aria-label={readingLabel(book)}>
-    <span className="rd-spine-body" style={{height:size.height,...readingColours(book)}}><span className="rd-spine-title">{readingTitle(book)}</span></span>
+function ReadingSpine({book,size,binding,lean,gap,onOpen,domId}){
+  return <button type="button" id={domId} className={'rd-spine'+(lean?' rd-spine-lean':'')} style={{width:size.width+gap}} onClick={()=>onOpen(book)} aria-label={readingLabel(book)}>
+    <span className={'rd-spine-body rd-bind-'+binding} style={{width:size.width,height:size.height,...readingBinding(book)}}><span className="rd-spine-title">{readingTitle(book)}</span></span>
   </button>;
 }
 function ReadingShelf({books,onOpen,spineId}){
-  return <div className="rd-shelf">{books.map(book=><ReadingSpine key={book.id} book={book} onOpen={onOpen} domId={spineId?spineId(book):undefined}/>)}</div>;
+  return <div className="rd-shelf">{shelfLayout(books).map(({book,...look})=><ReadingSpine key={book.id} book={book} {...look} onOpen={onOpen} domId={spineId?spineId(book):undefined}/>)}</div>;
 }
 function ReadingCover({book,small=false}){
   const [failed,setFailed]=useState(false);
