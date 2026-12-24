@@ -54,6 +54,16 @@ const root=path.join(__dirname,'..');
   // Seen from the other device the result is the same library.
   const mirrored=sync.mergeLibraries({base,local:desk,remote:phone});
   assert.ok(sync.sameFingerprint(sync.libraryFingerprint(merged),sync.libraryFingerprint(mirrored)));
+
+  // The "Als Nächstes" list: the phone puts one book on it and takes another one off; the catalogue has both changes afterwards.
+  const listBase=sync.libraryFingerprint(change(library([1,2,3]),'c2',{status:'want',queuedAt:'2026-12-20T10:00:00.000Z'},'2026-12-20T10:00:00.000Z'));
+  const listPhone=change(library([1,2,3]),'c1',{status:'want',queuedAt:'2026-12-24T18:00:00.000Z'},'2026-12-24T18:00:00.000Z');
+  const listDesk=change(library([1,2,3]),'c2',{status:'want',queuedAt:'2026-12-20T10:00:00.000Z'},'2026-12-20T10:00:00.000Z');
+  const listMerged=sync.mergeLibraries({base:listBase,local:listDesk,remote:listPhone});
+  assert.equal(copyOf(listMerged,'c1').queuedAt,'2026-12-24T18:00:00.000Z','A book put on the list on the phone arrives with its place');
+  assert.equal(copyOf(listMerged,'c2').status,'unread','A book taken off the list on the phone leaves it here too');
+  assert.ok(!('queuedAt' in copyOf(listMerged,'c2')),'Its place is gone as well');
+  assert.deepEqual(listMerged.report.conflicts,[]);
   assert.deepEqual(mirrored.report.updatedHere,['c1']);
 
   // Both changed the same book: the later change wins, whichever device is asking.

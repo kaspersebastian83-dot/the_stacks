@@ -1,6 +1,6 @@
 import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {isValidISBN,normalizeISBN} from "../core/isbn.mjs";
-import {READING_GOAL_MAX,READING_GOAL_MIN,booksLabel,clampReadingGoal,currentlyReading,emptySlotSize,finishReadingPatch,formatReadingDay,formatReadingNumber,goalPace,goalProgress,localISODate,putAsidePatch,readInYear,readingBookPages,readingDate,readingDays,readingGoalFor,readingPeriods,readingShelves,spineColourIndex,spineSize,startCandidates,startReadingPatch,suggestedReadingGoal,yearReview} from "../core/reading.mjs";
+import {READING_GOAL_MAX,READING_GOAL_MIN,booksLabel,clampReadingGoal,currentlyReading,emptySlotSize,finishReadingPatch,formatReadingDay,formatReadingNumber,goalPace,goalProgress,localISODate,putAsidePatch,queueCandidates,queueFirstPatch,queuePatch,readInYear,readingBookPages,readingDate,readingDays,readingGoalFor,readingPeriods,readingShelves,spineColourIndex,spineSize,startBookPatch,startCandidates,suggestedReadingGoal,unqueuePatch,upNext,yearReview} from "../core/reading.mjs";
 import "./reading.css";
 
 // Phone view of The Stacks: what I am reading now, what I have read, the year review and the reading goal.
@@ -34,11 +34,12 @@ function ReadingSpine({book,onOpen,domId}){
 function ReadingShelf({books,onOpen,spineId}){
   return <div className="rd-shelf">{books.map(book=><ReadingSpine key={book.id} book={book} onOpen={onOpen} domId={spineId?spineId(book):undefined}/>)}</div>;
 }
-function ReadingCover({book}){
+function ReadingCover({book,small=false}){
   const [failed,setFailed]=useState(false);
   useEffect(()=>setFailed(false),[book.cover]);
-  if(book.cover&&!failed)return <img className="rd-cover rd-cover-image" src={book.cover} alt="" loading="lazy" onError={()=>setFailed(true)}/>;
-  return <div className="rd-cover rd-cover-drawn" aria-hidden="true" style={readingColours(book)}><span className="rd-cover-title">{readingTitle(book)}</span><span className="rd-cover-author">{readingAuthor(book)}</span></div>;
+  const size=small?' rd-cover-small':'';
+  if(book.cover&&!failed)return <img className={'rd-cover rd-cover-image'+size} src={book.cover} alt="" loading="lazy" onError={()=>setFailed(true)}/>;
+  return <div className={'rd-cover rd-cover-drawn'+size} aria-hidden="true" style={readingColours(book)}><span className="rd-cover-title">{readingTitle(book)}</span><span className="rd-cover-author">{readingAuthor(book)}</span></div>;
 }
 function ReadingStars({value,onChange}){
   return <div className="rd-field"><span className="rd-label" id="rd-rating-label">Bewertung</span>
@@ -98,36 +99,61 @@ function ReadingEditSheet({book,today,onSave,onPutAside,onClose}){
     <div className="rd-aside"><button type="button" className="rd-link" onClick={()=>onPutAside(book)}>Weglegen</button><span className="rd-quiet">Das Buch verschwindet aus „Ich lese gerade“ und zählt nicht als gelesen. Du kannst es später wieder anfangen.</span></div>
   </ReadingSheet>;
 }
-function ReadingStartSheet({books,Scanner,onStart,onStartNew,onStartIsbn,onClose}){
+// One sheet for both ways of picking a book: start it now, or (queue) put it on the "Als Nächstes" list.
+function ReadingStartSheet({books,Scanner,queue=false,onStart,onStartNew,onStartIsbn,onClose}){
   const [query,setQuery]=useState('');const [scanning,setScanning]=useState(false);const [busy,setBusy]=useState(false);const [note,setNote]=useState('');
   const busyRef=useRef(false);
   const trimmed=query.trim();
-  const found=useMemo(()=>startCandidates(books,trimmed),[books,trimmed]);
+  const found=useMemo(()=>(queue?queueCandidates:startCandidates)(books,trimmed),[books,trimmed,queue]);
+  const verb=queue?'vormerken':'anfangen';
+  const failed=`Das Buch ließ sich nicht anlegen. Tippe den Titel ein.`;
   const typedIsbn=/^[\d\s-]{9,}[\dxX]$/.test(trimmed)&&isValidISBN(normalizeISBN(trimmed))?normalizeISBN(trimmed):'';
-  const knownNote=found.known.length?`${found.known.slice(0,2).map(book=>`„${readingTitle(book)}“`).join(' und ')}${found.known.length>2?' und weitere':''} ${found.known.length===1?(found.known[0].status==='read'?'hast du schon gelesen':'liest du gerade'):'stehen schon bei dir'}.`:'';
-  const head=found.books.length?(trimmed?booksLabel(found.total)+' gefunden':'Ungelesen in deinem Katalog'):knownNote?knownNote:trimmed?'Nicht in deinem Katalog.':books.length?'Alle Bücher im Katalog sind gelesen oder angefangen.':'Dein Katalog ist noch leer.';
+  const knownNote=found.known.length?`${found.known.slice(0,2).map(book=>`„${readingTitle(book)}“`).join(' und ')}${found.known.length>2?' und weitere':''} ${found.known.length===1?(found.known[0].status==='read'?'hast du schon gelesen':found.known[0].status==='want'?'steht schon auf deiner Liste':'liest du gerade'):'stehen schon bei dir'}.`:'';
+  const head=found.books.length?(trimmed?booksLabel(found.total)+' gefunden':'Ungelesen in deinem Katalog'):knownNote?knownNote:trimmed?'Nicht in deinem Katalog.':books.length?(queue?'Alle Bücher im Katalog sind gelesen, angefangen oder vorgemerkt.':'Alle Bücher im Katalog sind gelesen oder angefangen.'):'Dein Katalog ist noch leer.';
   async function lookUp(code){
     if(busyRef.current)return;
     busyRef.current=true;setBusy(true);setNote('Suche das Buch …');
     try{
       const result=await onStartIsbn(code);
       if(result.state==='started'){onClose();return;}
-      setNote(result.state==='reading'?`„${readingTitle(result.book)}“ liest du schon.`:result.state==='read'?`„${readingTitle(result.book)}“ steht schon als gelesen im Regal.`:result.state==='invalid'?'Das ist kein Buch-Barcode. Halte die Kamera auf den Strichcode mit der ISBN.':'Das Buch ließ sich nicht anlegen. Tippe den Titel ein.');
-    }catch{setNote('Das Buch ließ sich nicht anlegen. Tippe den Titel ein.');}
+      setNote(result.state==='reading'?`„${readingTitle(result.book)}“ liest du schon.`:result.state==='listed'?`„${readingTitle(result.book)}“ steht schon auf deiner Liste.`:result.state==='read'?`„${readingTitle(result.book)}“ steht schon als gelesen im Regal.`:result.state==='invalid'?'Das ist kein Buch-Barcode. Halte die Kamera auf den Strichcode mit der ISBN.':failed);
+    }catch{setNote(failed);}
     finally{busyRef.current=false;setBusy(false);}
   }
-  return <ReadingSheet title="Buch anfangen" onClose={onClose}>
+  return <ReadingSheet title={queue?'Buch vormerken':'Buch anfangen'} onClose={onClose}>
     <label className="rd-field"><span className="rd-label">Titel oder Autor</span><input className="rd-input" type="search" value={query} autoComplete="off" autoCorrect="off" enterKeyHint="search" onChange={event=>{setQuery(event.target.value);setNote('');}}/></label>
     {Scanner&&<button type="button" className="rd-secondary" aria-pressed={scanning} onClick={()=>{setScanning(on=>!on);setNote('');}}><svg aria-hidden="true" width="22" height="18" viewBox="0 0 22 18" stroke="currentColor" strokeWidth="2"><path d="M2 2v14M6 2v14M9 2v14M13 2v14M16 2v14M20 2v14"/></svg>{scanning?'Kamera schließen':'Barcode scannen'}</button>}
     {Scanner&&scanning&&<div className="rd-scan"><Scanner active={scanning&&!busy} minimal={true} onDetected={code=>lookUp(code)} onInvalidDetected={()=>setNote('Das ist kein Buch-Barcode. Halte die Kamera auf den Strichcode mit der ISBN.')} onStop={()=>setScanning(false)} onUnavailable={()=>{setScanning(false);setNote('Die Kamera lässt sich nicht starten. Erlaube den Kamerazugriff im Browser oder tippe den Titel ein.');}}/></div>}
     {note&&<p className="rd-quiet rd-note" role="status">{note}</p>}
     <div className="rd-list">
       <span className="rd-quiet rd-list-head">{head}</span>
-      {found.books.map(book=><button key={book.id} type="button" className="rd-list-row" onClick={()=>onStart(book)}><span className="rd-list-spine" aria-hidden="true" style={{background:readingColours(book).background}}/><span className="rd-list-text"><span className="rd-list-title">{readingTitle(book)}</span><span className="rd-quiet">{readingAuthor(book)}{book.status==='dnf'?' · weggelegt':''}</span></span></button>)}
+      {found.books.map(book=><button key={book.id} type="button" className={'rd-list-row'+(queue?' rd-list-row-action':'')} onClick={()=>onStart(book)}><span className="rd-list-spine" aria-hidden="true" style={{background:readingColours(book).background}}/><span className="rd-list-text"><span className="rd-list-title">{readingTitle(book)}</span><span className="rd-quiet">{readingAuthor(book)}{book.status==='dnf'?' · weggelegt':!queue&&book.status==='want'?' · vorgemerkt':''}</span></span>{queue&&<span className="rd-list-do">Vormerken</span>}</button>)}
       {found.total>found.books.length&&<span className="rd-quiet rd-list-more">Und {booksLabel(found.total-found.books.length)} mehr. Tippe einen Titel ein, um sie zu finden.</span>}
-      {!found.books.length&&typedIsbn&&!found.known.length&&<button type="button" className="rd-primary rd-list-action" disabled={busy} onClick={()=>lookUp(typedIsbn)}>ISBN nachschlagen und anfangen</button>}
-      {!found.books.length&&trimmed&&!typedIsbn&&!found.knownExact&&<button type="button" className="rd-primary rd-list-action" onClick={()=>onStartNew(trimmed)}>„{trimmed}“ neu eintragen und anfangen</button>}
+      {!found.books.length&&typedIsbn&&!found.known.length&&<button type="button" className="rd-primary rd-list-action" disabled={busy} onClick={()=>lookUp(typedIsbn)}>ISBN nachschlagen und {verb}</button>}
+      {!found.books.length&&trimmed&&!typedIsbn&&!found.knownExact&&<button type="button" className="rd-primary rd-list-action" onClick={()=>onStartNew(trimmed)}>„{trimmed}“ neu eintragen und {verb}</button>}
     </div>
+  </ReadingSheet>;
+}
+
+function readingPages(book){const pages=readingBookPages(book);return pages?`${formatReadingNumber(pages)} Seiten`:'';}
+// One book of the "Als Nächstes" list: start it, move it to the front, or take it off.
+function ReadingQueuedSheet({book,place,total,onStart,onFirst,onRemove,onClose}){
+  return <ReadingSheet title="Vorgemerkt" onClose={onClose}>
+    <ReadingBookLine book={book} info={[readingPages(book),`Platz ${place} von ${total}`].filter(Boolean).join(', ')}/>
+    <button type="button" className="rd-primary" onClick={()=>onStart(book)}>Jetzt anfangen</button>
+    <div className="rd-aside rd-aside-close">
+      {place>1&&<button type="button" className="rd-link" onClick={()=>onFirst(book)}>An den Anfang der Liste</button>}
+      <button type="button" className="rd-link" onClick={()=>onRemove(book)}>Von der Liste nehmen</button>
+      <span className="rd-quiet">Das Buch bleibt ungelesen in deinem Katalog.</span>
+    </div>
+  </ReadingSheet>;
+}
+// Shown right after a book went onto the shelf: the first book of the list, one tap away.
+function ReadingOfferSheet({book,done,onStart,onClose}){
+  return <ReadingSheet title="Als Nächstes" onClose={onClose}>
+    {done&&<p className="rd-quiet rd-note">„{done}“ steht im Regal.</p>}
+    <div className="rd-offer"><ReadingCover book={book} small={true}/><div className="rd-offer-text"><span className="rd-offer-title">{readingTitle(book)}</span><span className="rd-quiet">{readingAuthor(book)}</span>{readingPages(book)&&<span className="rd-quiet">{readingPages(book)}</span>}</div></div>
+    <div className="rd-now-actions"><button type="button" className="rd-primary" onClick={()=>onStart(book)}>Jetzt anfangen</button><button type="button" className="rd-link rd-center" onClick={onClose}>Später</button></div>
   </ReadingSheet>;
 }
 
@@ -162,16 +188,32 @@ function ReadingSyncSheet({sync,message,today,onClose}){
   </ReadingSheet>;
 }
 
-function ReadingNow({books,settings,periods,sync,onFinish,onEdit,onOpenStart,onGoRead,onGoGoal,onOpenCatalog,onOpenSync}){
+const READING_NEXT_SHOWN=5;
+function ReadingNow({books,settings,periods,sync,onFinish,onEdit,onStart,onOpenStart,onOpenQueue,onOpenQueued,onGoRead,onGoGoal,onOpenCatalog,onOpenSync}){
   const {today,year,isDecember,goalYear}=periods;
   const reading=currentlyReading(books);
+  const [allNext,setAllNext]=useState(false);
+  // With nothing in progress the first book of the list takes the place of the current book.
+  const next=upNext(books);const free=!reading.length&&next.length>0;const head=free?next[0]:null;
+  const rest=free?next.slice(1):next;const shown=allNext||rest.length<=READING_NEXT_SHOWN?rest:rest.slice(0,READING_NEXT_SHOWN-1);
   const mine=readInYear(books,year);
   const goal=readingGoalFor(settings,year);
   const nextGoal=isDecember?readingGoalFor(settings,goalYear):0;
   const emptySlots=goal?Math.max(0,goal-mine.length):0;
   return <div className="rd-page">
     <h1 className="rd-h1">Ich lese gerade</h1>
-    {!reading.length&&<p className="rd-empty">Kein Buch angefangen. Such dir eins aus deinem Katalog aus.</p>}
+    {!reading.length&&!free&&<p className="rd-empty">Kein Buch angefangen. Such dir eins aus deinem Katalog aus.</p>}
+    {free&&<div className="rd-stack rd-stack-free">
+      <p className="rd-empty">Gerade kein Buch angefangen.</p>
+      <article className="rd-now">
+        {/* The promoted book is still a book of the list: its cover opens the same sheet as a row, so it can be taken off. */}
+        <button type="button" className="rd-cover-button" onClick={()=>onOpenQueued(head)} aria-label={`${readingLabel(head)}, vorgemerkt. Von der Liste nehmen`}><ReadingCover book={head}/></button>
+        <div className="rd-now-side">
+          <div className="rd-now-text"><span className="rd-quiet rd-over">Als Nächstes</span><h2>{readingTitle(head)}</h2><span className="rd-quiet">{readingAuthor(head)}</span>{readingPages(head)&&<span className="rd-quiet">{readingPages(head)}</span>}</div>
+          <div className="rd-now-actions"><button type="button" className="rd-primary rd-compact" onClick={()=>onStart(head)}>Jetzt anfangen</button><button type="button" className="rd-link rd-center" onClick={onOpenStart}>Anderes Buch</button></div>
+        </div>
+      </article>
+    </div>}
     {reading.map(book=>{
       const started=readingDate(book.startedAt);const day=readingDays(started,today);
       return <article key={book.id} className="rd-now">
@@ -182,7 +224,19 @@ function ReadingNow({books,settings,periods,sync,onFinish,onEdit,onOpenStart,onG
         </div>
       </article>;
     })}
-    <button type="button" className="rd-add" onClick={onOpenStart}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 3v12M3 9h12"/></svg>Buch anfangen</button>
+    {!free&&<button type="button" className="rd-add" onClick={onOpenStart}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 3v12M3 9h12"/></svg>Buch anfangen</button>}
+    <section className="rd-next" aria-label={free?'Danach':'Als Nächstes'}>
+      <div className="rd-headrow rd-next-head"><h2 className="rd-h2 rd-next-title">{free?'Danach':'Als Nächstes'}</h2>{rest.length>0&&<span className="rd-quiet">{booksLabel(rest.length)}</span>}</div>
+      {!rest.length&&<p className="rd-quiet rd-next-empty">{free?'Sonst steht nichts auf der Liste.':'Noch nichts vorgemerkt.'}</p>}
+      {rest.length>0&&<ol className="rd-next-list">{shown.map(book=><li key={book.id} className="rd-next-row">
+        <button type="button" className="rd-list-row rd-next-book" onClick={()=>onOpenQueued(book)}><span className="rd-list-spine" aria-hidden="true" style={{background:readingColours(book).background}}/><span className="rd-list-text"><span className="rd-list-title">{readingTitle(book)}</span><span className="rd-quiet">{readingAuthor(book)}</span></span></button>
+        <button type="button" className="rd-link rd-next-start" onClick={()=>onStart(book)} aria-label={`${readingTitle(book)} anfangen`}>Anfangen</button>
+      </li>)}</ol>}
+      <div className="rd-next-foot">
+        <button type="button" className="rd-link rd-next-add" onClick={onOpenQueue}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 3v12M3 9h12"/></svg>Buch vormerken</button>
+        {rest.length>shown.length&&<button type="button" className="rd-link rd-next-all" onClick={()=>setAllNext(true)}>Alle {formatReadingNumber(rest.length)} zeigen</button>}
+      </div>
+    </section>
     <button type="button" className="rd-yearline" onClick={onGoRead}>
       <span>{year} gelesen: <strong>{goal?`${formatReadingNumber(mine.length)} von ${goal===1?'1 Buch':`${formatReadingNumber(goal)} Büchern`}`:booksLabel(mine.length)}</strong></span>
       {(mine.length>0||emptySlots>0)&&<span className="rd-mini" aria-hidden="true">
@@ -293,6 +347,7 @@ function ReadingApp({books,settings,sync,syncMessage,onChangeBook,onSetGoal,onSt
   const mainRef=useRef(null);const rootRef=useRef(null);const shownRef=useRef('');
   const clean=useMemo(()=>(books||[]).filter(book=>book&&typeof book==='object'),[books]);
   const sheetBook=sheet?.id?clean.find(book=>book.id===sheet.id):null;
+  const queued=useMemo(()=>upNext(clean),[clean]);
 
   useLayoutEffect(()=>{document.body.classList.add('reading-mode');return()=>document.body.classList.remove('reading-mode');},[]);
   // With the on-screen keyboard open the visible area is smaller than the page; the view follows it so a sheet stays above the keyboard.
@@ -306,7 +361,8 @@ function ReadingApp({books,settings,sync,syncMessage,onChangeBook,onSetGoal,onSt
     fit();viewport.addEventListener('resize',fit);viewport.addEventListener('scroll',fit);
     return()=>{viewport.removeEventListener('resize',fit);viewport.removeEventListener('scroll',fit);};
   },[]);
-  useEffect(()=>{if(sheet?.id&&!sheetBook)setSheet(null);},[sheet,sheetBook]);
+  // A sheet about a book closes when the book is gone, or when it left the list on another device.
+  useEffect(()=>{if(sheet?.id&&(!sheetBook||((sheet.kind==='queued'||sheet.kind==='offer')&&sheetBook.status!=='want')))setSheet(null);},[sheet,sheetBook]);
   useEffect(()=>{if(mainRef.current)mainRef.current.scrollTop=0;},[tab]);
   // A freshly finished book drops into its place on the shelf.
   useEffect(()=>{
@@ -329,9 +385,24 @@ function ReadingApp({books,settings,sync,syncMessage,onChangeBook,onSetGoal,onSt
     const finishing=book.status!=='read';
     if(!change(book,finishReadingPatch(book,date,stars),finishing?'Ins Regal gestellt':'Gespeichert'))return setSheet(null);
     setSheet(null);
-    if(finishing){shownRef.current='';setShelved(book.id);setTab('gelesen');}
+    if(finishing){
+      shownRef.current='';setShelved(book.id);setTab('gelesen');
+      const next=queued.find(other=>other.id!==book.id);
+      if(next)setSheet({kind:'offer',id:next.id,done:readingTitle(book)});
+    }
   }
-  function start(book){if(change(book,startReadingPatch(today),`Angefangen: ${readingTitle(book)}`)){setSheet(null);setTab('jetzt');}}
+  function start(book){if(change(book,startBookPatch(book,today),`Angefangen: ${readingTitle(book)}`)){setSheet(null);setTab('jetzt');}}
+  function queue(book){change(book,queuePatch(),`Vorgemerkt: ${readingTitle(book)}`);setSheet(null);}
+  function queueNew(title){
+    const book=onStartNew(title,queuePatch());
+    setSheet(null);
+    if(book)notify(`Vorgemerkt: ${readingTitle(book)}`,'ok',{label:'Rückgängig',onClick:()=>onRemoveNew(book.id)});
+  }
+  async function queueIsbn(code){
+    const result=await onStartIsbn(code,true);
+    if(result.state==='started')notify(result.incomplete?'Vorgemerkt. Titel und Autor fehlen noch, trag sie im Katalog nach.':`Vorgemerkt: ${readingTitle(result.book)}`,'ok',result.created?{label:'Rückgängig',onClick:()=>onRemoveNew(result.book.id)}:result.previous?{label:'Rückgängig',onClick:()=>onChangeBook(result.book.id,result.previous)}:undefined);
+    return result;
+  }
   function startNew(title){
     const book=onStartNew(title);
     setSheet(null);setTab('jetzt');
@@ -349,7 +420,7 @@ function ReadingApp({books,settings,sync,syncMessage,onChangeBook,onSetGoal,onSt
 
   return <div className="rd-root" lang="de" ref={rootRef}>
     <main className="rd-main" ref={mainRef} id="main-content" tabIndex={-1}>
-      {tab==='jetzt'&&<ReadingNow books={clean} settings={settings} periods={periods} onFinish={book=>setSheet({kind:'finish',id:book.id})} onEdit={book=>setSheet({kind:'edit',id:book.id})} onOpenStart={()=>setSheet({kind:'start'})} onGoRead={()=>go('gelesen')} onGoGoal={()=>{setSegment('ziel');go('jahr');}} onOpenCatalog={onOpenCatalog} sync={sync} onOpenSync={()=>setSheet({kind:'sync'})}/>}
+      {tab==='jetzt'&&<ReadingNow books={clean} settings={settings} periods={periods} onFinish={book=>setSheet({kind:'finish',id:book.id})} onEdit={book=>setSheet({kind:'edit',id:book.id})} onStart={start} onOpenStart={()=>setSheet({kind:'start'})} onOpenQueue={()=>setSheet({kind:'queue'})} onOpenQueued={book=>setSheet({kind:'queued',id:book.id})} onGoRead={()=>go('gelesen')} onGoGoal={()=>{setSegment('ziel');go('jahr');}} onOpenCatalog={onOpenCatalog} sync={sync} onOpenSync={()=>setSheet({kind:'sync'})}/>}
       {tab==='gelesen'&&<ReadingRead books={clean} onOpen={book=>setSheet({kind:'book',id:book.id})}/>}
       {tab==='jahr'&&<ReadingYear books={clean} settings={settings} periods={periods} segment={activeSegment} onSegment={setSegment} onOpen={book=>setSheet({kind:'book',id:book.id})} onSetGoal={(year,goal)=>{onSetGoal(year,goal);notify(`Ziel für ${year}: ${booksLabel(goal)}`);}}/>}
     </main>
@@ -357,6 +428,9 @@ function ReadingApp({books,settings,sync,syncMessage,onChangeBook,onSetGoal,onSt
     {children}
     {sheet?.kind==='sync'&&sync?.available&&<ReadingSyncSheet sync={sync} message={syncMessage} today={today} onClose={()=>setSheet(null)}/>}
     {sheet?.kind==='start'&&<ReadingStartSheet books={clean} Scanner={Scanner} onStart={start} onStartNew={startNew} onStartIsbn={startIsbn} onClose={()=>setSheet(null)}/>}
+    {sheet?.kind==='queue'&&<ReadingStartSheet queue={true} books={clean} Scanner={Scanner} onStart={queue} onStartNew={queueNew} onStartIsbn={queueIsbn} onClose={()=>setSheet(null)}/>}
+    {sheetBook&&sheet.kind==='queued'&&sheetBook.status==='want'&&<ReadingQueuedSheet key={sheetBook.id} book={sheetBook} place={queued.findIndex(book=>book.id===sheetBook.id)+1} total={queued.length} onStart={start} onFirst={book=>{change(book,queueFirstPatch(clean,book),'Steht jetzt oben auf der Liste');setSheet(null);}} onRemove={book=>{change(book,unqueuePatch(),'Von der Liste genommen');setSheet(null);}} onClose={()=>setSheet(null)}/>}
+    {sheetBook&&sheet.kind==='offer'&&sheetBook.status==='want'&&<ReadingOfferSheet key={sheetBook.id} book={sheetBook} done={sheet.done} onStart={start} onClose={()=>setSheet(null)}/>}
     {sheetBook&&(sheet.kind==='finish'||sheet.kind==='book')&&<ReadingFinishSheet key={sheet.kind+sheetBook.id} book={sheetBook} today={today} finishing={sheet.kind==='finish'} onSave={finish} onClose={()=>setSheet(null)}/>}
     {sheetBook&&sheet.kind==='edit'&&<ReadingEditSheet key={sheetBook.id} book={sheetBook} today={today} onSave={(book,date)=>{change(book,{startedAt:date},'Gespeichert');setSheet(null);}} onPutAside={book=>{change(book,putAsidePatch(),'Weggelegt. Zählt nicht als gelesen.');setSheet(null);}} onClose={()=>setSheet(null)}/>}
   </div>;

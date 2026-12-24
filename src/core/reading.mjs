@@ -140,22 +140,46 @@ export function goalProgress({goal,done,year,today}){
 
 function searchText(value){return String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ß/g,'ss');}
 const START_ORDER={want:0,dnf:1,unread:2};
-// Books that can be started: on the wish list, put aside, or simply unread.
-export function startCandidates(books,query='',limit=40){
+const QUEUE_ORDER={unread:0,dnf:0};
+// Books that can be started: on the "Als Nächstes" list, put aside, or simply unread.
+export function startCandidates(books,query='',limit=40){return candidates(books,query,limit,START_ORDER,['read','reading']);}
+// Books that can be put on the "Als Nächstes" list: everything unread that is not on it yet.
+export function queueCandidates(books,query='',limit=40){return candidates(books,query,limit,QUEUE_ORDER,['read','reading','want']);}
+function candidates(books,query,limit,order,knownStatuses){
   const words=searchText(query).split(/\s+/).filter(Boolean);
   // An ISBN may be typed with spaces or hyphens.
   const typedNumber=String(query||'').replace(/[\s-]/g,'').toLowerCase();const number=/^\d{9,12}[\dx]$/.test(typedNumber)?typedNumber:'';
   const fits=book=>{if(number&&String(book.isbn||'').replace(/[\s-]/g,'').toLowerCase().includes(number))return true;const text=searchText(`${book.title||''} ${book.authors||''} ${book.isbn||''}`);return words.every(word=>text.includes(word));};
-  const matches=(books||[]).filter(book=>book&&Object.prototype.hasOwnProperty.call(START_ORDER,book.status)).filter(fits);
-  matches.sort((a,b)=>START_ORDER[a.status]-START_ORDER[b.status]||titleOf(a).localeCompare(titleOf(b),'de'));
-  // A typed title can also be a book that is already read or being read; the start list says so instead of offering a duplicate.
-  const known=words.length?(books||[]).filter(book=>book&&(book.status==='read'||book.status==='reading')).filter(fits):[];
+  const matches=(books||[]).filter(book=>book&&Object.prototype.hasOwnProperty.call(order,book.status)).filter(fits);
+  // Books on the "Als Nächstes" list keep their place in it; everything else is sorted by title.
+  const place=new Map(upNext(books).map((book,index)=>[book,index]));
+  matches.sort((a,b)=>order[a.status]-order[b.status]||(place.get(a)??0)-(place.get(b)??0)||titleOf(a).localeCompare(titleOf(b),'de'));
+  // A typed title can also be a book that is already read, being read or on the list; the sheet says so instead of offering a duplicate.
+  const known=words.length?(books||[]).filter(book=>book&&knownStatuses.includes(book.status)).filter(fits):[];
   const exact=searchText(query).trim();
   return {total:matches.length,books:matches.slice(0,limit),known,knownExact:known.some(book=>searchText(book.title).trim()===exact)};
 }
 
+// "Als Nächstes": the books marked "Want to read", in the order they were put on the list. A book that got
+// the mark in the full catalogue before the list existed has no place of its own and keeps the order it was added in.
+function queueStamp(value){const ms=Date.parse(String(value||''));return Number.isFinite(ms)?new Date(ms).toISOString():'';}
+function queueKey(book){return queueStamp(book?.queuedAt)||queueStamp(book?.addedAt)||'9999-12-31T00:00:00.000Z';}
+export function upNext(books){
+  return (books||[]).filter(book=>book&&book.status==='want').sort((a,b)=>{const x=queueKey(a),y=queueKey(b);return x===y?titleOf(a).localeCompare(titleOf(b),'de'):x<y?-1:1;});
+}
+export function queuePatch(now=new Date()){return {status:'want',queuedAt:queueStamp(now)||new Date().toISOString()};}
+// The first place is one second ahead of the book that is first now.
+export function queueFirstPatch(books,book,now=new Date()){
+  const first=upNext(books).find(other=>other.id!==book?.id);
+  if(!first)return queuePatch(now);
+  return {status:'want',queuedAt:new Date(Math.min(Date.parse(queueKey(first)),Date.parse(queuePatch(now).queuedAt))-1000).toISOString()};
+}
+export function unqueuePatch(){return {status:'unread',queuedAt:''};}
+
 // Changes are small patches on top of the saved book, so nothing else about the copy is touched.
 export function startReadingPatch(today){return {status:'reading',startedAt:readingDate(today)||localISODate()};}
+// A started book leaves the "Als Nächstes" list, so its place there goes too.
+export function startBookPatch(book,today){return book?.queuedAt?{...startReadingPatch(today),queuedAt:''}:startReadingPatch(today);}
 export function finishReadingPatch(book,finishedAt,rating){
   const patch={status:'read',finishedAt:readingDate(finishedAt),rating:clampRating(rating)};
   // A finish date before the start date would give a negative reading time; the start date gives way.
