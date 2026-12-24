@@ -24,13 +24,14 @@ const STORAGE_MODE_KEY='bookCatalog:storageMode:v1';
 const IDB_NAME='the-stacks-catalog-db';
 const IDB_VERSION=1;
 const IDB_STORE='kv';
-const APP_VERSION='3.17.0';
+const APP_VERSION='3.17.1';
 const DEFAULT_SETTINGS={theme:'light',defaultStatus:'unread',defaultCollection:'',defaultLocation:blankLocation(),confirmDestructive:true,autoJsonSnapshot:true,backupReminderDays:14,compactMobile:false,showShortcutHints:true,preferGoogleBooksFallback:true};
 const STATUS=[
   ['unread','Unread'],['want','Want to read'],['reading','Currently reading'],['read','Read'],['dnf','Did not finish'],['reference','Reference only']
 ];
 const STATUS_LABEL=Object.fromEntries(STATUS);
 const CHANGELOG=[
+  {version:'3.17.1',date:'2026-12-24',items:['Phone view: two books you are reading at the same time now stand side by side on one shelf, each with its own "Fertig gelesen" and "Ändern". A third book gets a wide card below, a fourth starts a second shelf.']},
   {version:'3.17.0',date:'2026-12-24',items:['The catalogue now has the storybook look of the phone view: grainy paper, ink lines, flat soft colours and heavy headings. Buttons, fields, panels, rows, covers, shelf boards, dialogs and messages are redrawn in it.','The drawing of your book towers stands on the Home page, and a small meadow at the foot of the sidebar.','Dark mode has its own night colours, and a few places that were hard to read in dark mode are fixed. The theme setting now reads Paper (light) and Night (dark).','Only the look changed. Every screen, button and setting does what it did before.']},
   {version:'3.16.1',date:'2026-12-24',items:['Phone view: the first screen needs much less scrolling. The drawing sits at the top beside the name and the bookshop button, the books of the year are counted on a small plate under it, the cards of the books you are reading are flatter, the list shows three books before "Alle zeigen" and the links at the end share one row.']},
   {version:'3.16.0',date:'2026-12-24',items:['Phone view: a new illustrated storybook look. Paper ground with a fine grain, ink line drawings in soft colours, heavy headings and framed buttons.','Phone view: the first screen opens with a drawing of your books as towers in a sea, one book for each one you finished this year. Gelesen shows a framed bookcase with flat coloured spines, a star on a spine means five stars. The year in review draws each month as a stack of books in a landscape.','Phone view: the picture of your reading year, the bookshop check and all sheets follow the new look. Dark mode has its own night colours.']},
