@@ -132,8 +132,35 @@ const root=path.join(__dirname,'..');
   assert.equal(spine.width,54,'1.008 pages are capped at the widest spine');
   assert.equal(reading.spineSize({title:'Kurz',pages:''}).width,34,'A book without a page count gets a medium spine');
   assert.ok(reading.spineSize({title:'Ein ziemlich langer Buchtitel',pages:90}).width>=42,'A long title gets room');
-  library.filter(Boolean).forEach(b=>{const index=reading.spineColourIndex(b);assert.ok(index>=0&&index<reading.SPINE_COLOUR_COUNT);const size=reading.spineSize(b);assert.ok(size.height>=128&&size.height<150);});
+  library.filter(Boolean).forEach(b=>{const index=reading.spineColourIndex(b);assert.ok(index>=0&&index<reading.SPINE_COLOUR_COUNT);const size=reading.spineSize(b);assert.ok(size.height>=114&&size.height<150);});
   assert.equal(reading.spineSize(null).width,34,'A broken record does not crash the shelf');
+
+  // The bookcase: bindings and leaning books are the same on every device and never cost a title its room.
+  const titles=['Der Zauberberg','Tschick','Die Vermessung der Welt','Der Vorleser','Unterleuten','Stiller','Das Parfum','Momo','Homo faber','Klara und die Sonne','Der Steppenwolf','Stolz und Vorurteil','Über Menschen','Die Wand','Siddhartha','Der Wüstenplanet','Tyll','Was vom Tage übrig blieb','Corpus Delicti','Der Prozess','Die unendliche Geschichte','Schachnovelle','Im Westen nichts Neues','Das Geisterhaus','Krabat','1984','Ruhm','Fabian','Herkunft','Effi Briest'];
+  const row=titles.map((title,index)=>({id:'row'+index,title,authors:'Autorin '+index%7,pages:120+index*31}));
+  const drawn=reading.shelfLayout(row);
+  assert.deepEqual(drawn.map(entry=>entry.book.id),row.map(b=>b.id),'The shelf keeps the order of the books');
+  assert.deepEqual(drawn.map(({book,...look})=>look),reading.shelfLayout(row.map(b=>({...b,id:'x'+b.id}))).map(({book,...look})=>look),'The look does not depend on the id');
+  drawn.forEach((entry,index)=>{
+    const title=entry.book.title,rich=reading.SPINE_BINDINGS.indexOf(entry.binding)>2;
+    assert.ok(reading.SPINE_BINDINGS.includes(entry.binding));
+    assert.equal(entry.binding,reading.spineBinding(entry.book));
+    if(rich){assert.ok(title.length<=12,'Only a short title gets a band, a label or ribs');assert.ok(entry.size.height>=134,'and such a book is tall enough for both');}
+    if(title.length<=17)assert.ok(entry.size.height>=Math.min(139,title.length*7+20),'A one-line title fits its spine: '+title);
+    else assert.ok(entry.size.width>=42&&entry.size.height>=128,'A long title gets two lines: '+title);
+    if(!entry.lean){assert.equal(entry.gap,0);return;}
+    assert.ok(entry.gap>=Math.ceil(entry.size.height*Math.sin(reading.SPINE_LEAN_DEGREES*Math.PI/180)),'A leaning book gets the room its top needs');
+    assert.ok(index>=5&&drawn[index-1].size.height>=entry.size.height-2,'A book never leans against a shorter one');
+    drawn.slice(index-5,index).forEach(other=>assert.equal(other.lean,false,'Leaning books stay rare'));
+  });
+  assert.ok(new Set(drawn.map(entry=>entry.binding)).size>=4,'A shelf mixes bindings');
+  assert.ok(drawn.some(entry=>entry.lean)&&drawn.filter(entry=>entry.lean).length<=5,'Some books lean, most stand');
+  assert.deepEqual(reading.shelfLayout([...row,{id:'new',title:'Neu',authors:'',pages:200}]).slice(0,row.length).map(entry=>entry.lean),drawn.map(entry=>entry.lean),'A new book at the end leaves the others standing as they were');
+  assert.deepEqual(reading.shelfLayout(null),[]);
+  assert.equal(reading.shelfLayout([null])[0].binding,reading.spineBinding(null),'A broken record does not crash the bookcase');
+  const sheet=fs.readFileSync(path.join(root,'src/mobile/reading.css'),'utf8');
+  assert.ok(sheet.includes(`.rd-spine-lean .rd-spine-body{transform:rotate(-${reading.SPINE_LEAN_DEGREES}deg);transform-origin:0 100%}`),'The stylesheet leans a book by the angle its room was measured for');
+  reading.SPINE_BINDINGS.slice(1).forEach(binding=>assert.ok(sheet.includes('.rd-bind-'+binding),'Every binding is drawn: '+binding));
 
   // Books that can be started.
   const all=reading.startCandidates(library);

@@ -45,18 +45,45 @@ function titleOf(book){return String(book?.title||'').trim()||'Ohne Titel';}
 function authorsOf(book){return String(book?.authors||'').split(',').map(name=>name.trim()).filter(Boolean);}
 export function readingBookPages(book){return pageCount(book);}
 
-export function spineColourIndex(book){
+function spineHash(book){
   const text=titleOf(book)+'|'+String(book?.authors||'');
   let hash=0;
   for(let i=0;i<text.length;i++)hash=(hash*31+text.charCodeAt(i))>>>0;
-  return hash%SPINE_COLOUR_COUNT;
+  return hash;
 }
-// Thicker books get wider spines; the height varies a little so a shelf does not look ruled.
+export function spineColourIndex(book){return spineHash(book)%SPINE_COLOUR_COUNT;}
+// Thicker books get wider spines; the height varies so a shelf does not look ruled. A long title needs the height for its two lines.
 export function spineSize(book){
-  const title=titleOf(book),long=title.length>19;
+  const title=titleOf(book),long=title.length>17;
   const width=Math.max(long?42:30,Math.round(26+Math.min(pageCount(book)||300,1000)*0.028));
-  const variation=(title.length*7+spineColourIndex(book)*5)%22;
-  return {width,height:128+variation,miniWidth:Math.round(width*0.36),miniHeight:44+Math.round(variation*0.6),slotWidth:Math.round(width*0.5),slotHeight:Math.round((128+variation)*0.55)};
+  // A title on one line needs about 7px a letter, so only short titles make short books.
+  const least=Math.min(139,Math.max(114,title.length*7+20));
+  const free=long?128+(title.length*7+spineColourIndex(book)*5)%22:least+(title.length*7+spineColourIndex(book)*5+(spineHash(book)>>>5))%(150-least);
+  // A band, label or ribs sit above and below the title, so those books are never the shortest.
+  const height=SPINE_BINDINGS.indexOf(spineBinding(book))>2?Math.max(free,134):free;
+  const variation=height-128;
+  return {width,height,miniWidth:Math.round(width*0.36),miniHeight:44+Math.round(variation*0.6),slotWidth:Math.round(width*0.5),slotHeight:Math.round(height*0.55)};
+}
+// How a spine is bound: most are plain or carry thin lines, a few have a band, a title label or raised bands.
+// The three richer bindings take room from the title, so only short titles get them.
+export const SPINE_BINDINGS=['plain','lines','double','band','label','ribs'];
+export function spineBinding(book){
+  const pick=(spineHash(book)>>>3)%10,roomy=titleOf(book).length<=12;
+  if(pick>=7&&roomy)return SPINE_BINDINGS[pick-4];
+  return SPINE_BINDINGS[pick%3];
+}
+// A shelf as it is drawn: after five to nine upright books one leans against its left neighbour,
+// but never against a shorter book. Books are added at the end, so the ones already standing keep their place.
+export const SPINE_LEAN_DEGREES=5;
+export function shelfLayout(books){
+  let upright=0,before=null;
+  return (books||[]).map(book=>{
+    const size=spineSize(book);
+    const lean=!!before&&upright>=5+(spineHash(book)>>>9)%5&&before.height>=size.height-2;
+    const gap=lean?Math.ceil(size.height*Math.sin(SPINE_LEAN_DEGREES*Math.PI/180))+1:0;
+    upright=lean?0:upright+1;before=size;
+    return {book,size,binding:spineBinding(book),lean,gap};
+  });
 }
 export function emptySlotSize(index){return {width:13+(index*5)%6,height:62+(index*7)%15};}
 
