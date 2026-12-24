@@ -1,0 +1,170 @@
+// Reading tracker logic for the phone view: what is being read, what was read in which year,
+// the year review and the reading goal. Pure functions only, so the regression tests can run them.
+
+export const READING_GOAL_MIN=1;
+export const READING_GOAL_MAX=200;
+export const READING_MONTHS=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
+export const READING_MONTH_INITIALS=['J','F','M','A','M','J','J','A','S','O','N','D'];
+export const SPINE_COLOUR_COUNT=10;
+
+const DAY_MS=86400000;
+
+// Dates are calendar days in the reader's own time zone, never UTC: a book finished at 00:30 on
+// 1 January belongs to the new year.
+export function localISODate(date=new Date()){
+  const pad=n=>String(n).padStart(2,'0');
+  return `${date.getFullYear()}-${pad(date.getMonth()+1)}-${pad(date.getDate())}`;
+}
+export function readingDate(value){
+  const match=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(value||'').trim());
+  if(!match)return '';
+  const [year,month,day]=[Number(match[1]),Number(match[2]),Number(match[3])];
+  const check=new Date(Date.UTC(year,month-1,day));
+  if(check.getUTCFullYear()!==year||check.getUTCMonth()!==month-1||check.getUTCDate()!==day)return '';
+  return `${match[1]}-${match[2]}-${match[3]}`;
+}
+function dayNumber(iso){const [year,month,day]=iso.split('-').map(Number);return Math.round(Date.UTC(year,month-1,day)/DAY_MS);}
+export function readingYear(value){const iso=readingDate(value);return iso?Number(iso.slice(0,4)):0;}
+// Counts both ends: started and finished on the same day is one day.
+export function readingDays(from,to){
+  const a=readingDate(from),b=readingDate(to);
+  if(!a||!b)return 0;
+  const days=dayNumber(b)-dayNumber(a)+1;
+  return days>0?days:0;
+}
+export function daysInYear(year){return (year%4===0&&year%100!==0)||year%400===0?366:365;}
+export function dayOfYear(iso){const date=readingDate(iso);return date?dayNumber(date)-dayNumber(`${date.slice(0,4)}-01-01`)+1:0;}
+
+export function formatReadingNumber(value){return String(Math.round(Number(value)||0)).replace(/\B(?=(\d{3})+(?!\d))/g,'.');}
+export function booksLabel(count){return `${formatReadingNumber(count)} ${count===1?'Buch':'Bücher'}`;}
+export function formatReadingDay(value){const iso=readingDate(value);if(!iso)return '';const [,month,day]=iso.split('-').map(Number);return `${day}. ${READING_MONTHS[month-1]}`;}
+export function formatReadingDate(value){const iso=readingDate(value);return iso?`${formatReadingDay(iso)} ${iso.slice(0,4)}`:'';}
+
+function pageCount(book){const pages=Math.round(Number(String(book?.pages??'').replace(/[^\d.]/g,'')));return Number.isFinite(pages)&&pages>0?pages:0;}
+function titleOf(book){return String(book?.title||'').trim()||'Ohne Titel';}
+function authorsOf(book){return String(book?.authors||'').split(',').map(name=>name.trim()).filter(Boolean);}
+export function readingBookPages(book){return pageCount(book);}
+
+export function spineColourIndex(book){
+  const text=titleOf(book)+'|'+String(book?.authors||'');
+  let hash=0;
+  for(let i=0;i<text.length;i++)hash=(hash*31+text.charCodeAt(i))>>>0;
+  return hash%SPINE_COLOUR_COUNT;
+}
+// Thicker books get wider spines; the height varies a little so a shelf does not look ruled.
+export function spineSize(book){
+  const title=titleOf(book),long=title.length>19;
+  const width=Math.max(long?42:30,Math.round(26+Math.min(pageCount(book)||300,1000)*0.028));
+  const variation=(title.length*7+spineColourIndex(book)*5)%22;
+  return {width,height:128+variation,miniWidth:Math.round(width*0.36),miniHeight:44+Math.round(variation*0.6),slotWidth:Math.round(width*0.5),slotHeight:Math.round((128+variation)*0.55)};
+}
+export function emptySlotSize(index){return {width:13+(index*5)%6,height:62+(index*7)%15};}
+
+function byDate(field){return (a,b)=>{const x=readingDate(a[field]),y=readingDate(b[field]);return x===y?titleOf(a).localeCompare(titleOf(b),'de'):x<y?-1:1;};}
+export function currentlyReading(books){return (books||[]).filter(book=>book&&book.status==='reading').sort(byDate('startedAt'));}
+export function readBooks(books){return (books||[]).filter(book=>book&&book.status==='read');}
+export function readInYear(books,year){return readBooks(books).filter(book=>readingYear(book.finishedAt)===Number(year)).sort(byDate('finishedAt'));}
+// Read books without a finish date belong to no year. They are listed separately so the date can be added.
+export function readingShelves(books){
+  const read=readBooks(books);
+  const years=[...new Set(read.map(book=>readingYear(book.finishedAt)).filter(Boolean))].sort((a,b)=>b-a);
+  return {
+    total:read.length,
+    years:years.map(year=>({year,books:readInYear(read,year)})),
+    undated:read.filter(book=>!readingYear(book.finishedAt)).sort((a,b)=>titleOf(a).localeCompare(titleOf(b),'de'))
+  };
+}
+
+// In December the goal is about next year; the review always looks at the year before the goal year.
+export function readingPeriods(today){
+  const iso=readingDate(today)||localISODate();
+  const year=Number(iso.slice(0,4)),month=Number(iso.slice(5,7));
+  const goalYear=month===12?year+1:year;
+  return {today:iso,year,month,isDecember:month===12,goalYear,reviewYear:goalYear-1,defaultSegment:month===12||month===1?'rueckblick':'ziel'};
+}
+
+export function yearReview(books,year){
+  const read=readInYear(books,year);
+  const previousCount=readInYear(books,year-1).length;
+  const months=READING_MONTH_INITIALS.map((label,index)=>({label,name:READING_MONTHS[index],count:read.filter(book=>Number(readingDate(book.finishedAt).slice(5,7))===index+1).length}));
+  const withPages=read.filter(book=>pageCount(book)>0);
+  const thickest=withPages.length?withPages.reduce((best,book)=>pageCount(book)>pageCount(best)?book:best):null;
+  const timed=read.map(book=>({book,days:readingDays(book.startedAt,book.finishedAt)})).filter(entry=>entry.days>0);
+  let fastest=null,longest=null;
+  if(timed.length>1){
+    fastest=timed.reduce((best,entry)=>entry.days<best.days?entry:best);
+    longest=timed.reduce((best,entry)=>entry.days>best.days?entry:best);
+    if(longest.book===fastest.book||longest.days===fastest.days||(thickest&&longest.book===thickest))longest=null;
+  }
+  const byAuthor=new Map();
+  read.forEach(book=>{const name=authorsOf(book)[0];if(!name)return;if(!byAuthor.has(name))byAuthor.set(name,[]);byAuthor.get(name).push(book);});
+  let topAuthor=null;
+  byAuthor.forEach((list,name)=>{if(list.length>1&&(!topAuthor||list.length>topAuthor.books.length))topAuthor={name,books:list};});
+  const difference=read.length-previousCount;
+  const comparison=!previousCount?'':difference===0?`Genauso viele Bücher wie ${year-1}.`:`${booksLabel(Math.abs(difference))} ${difference>0?'mehr':'weniger'} als ${year-1}.`;
+  return {year,books:read,count:read.length,pages:read.reduce((sum,book)=>sum+pageCount(book),0),previousCount,comparison,months,thickest,fastest,longest,topAuthor,fiveStars:read.filter(book=>Number(book.rating)===5)};
+}
+
+// 0 means no goal. Anything above the maximum is capped.
+export function clampReadingGoal(value){const goal=Math.round(Number(value));return Number.isFinite(goal)&&goal>=READING_GOAL_MIN?Math.min(READING_GOAL_MAX,goal):0;}
+// Goals live in the settings as {"2027":24}, so they travel with backups like every other setting.
+export function readingGoals(settings){
+  const stored=settings&&typeof settings.readingGoals==='object'&&settings.readingGoals?settings.readingGoals:{};
+  const goals={};
+  Object.keys(stored).forEach(key=>{const goal=clampReadingGoal(stored[key]);if(/^\d{4}$/.test(key)&&goal)goals[key]=goal;});
+  return goals;
+}
+export function readingGoalFor(settings,year){return readingGoals(settings)[String(year)]||0;}
+export function withReadingGoal(settings,year,goal){
+  const goals=readingGoals(settings),clean=clampReadingGoal(goal);
+  if(clean)goals[String(year)]=clean;else delete goals[String(year)];
+  return {...(settings||{}),readingGoals:goals};
+}
+export function goalPace(goal){const days=Math.round(365/Math.max(1,goal));return days<=1?'Etwa jeden Tag ein Buch.':`Etwa alle ${days} Tage ein Buch.`;}
+export function suggestedReadingGoal(books,year){return clampReadingGoal(readInYear(books,year-1).length)||12;}
+export function goalProgress({goal,done,year,today}){
+  const iso=readingDate(today)||localISODate(),currentYear=Number(iso.slice(0,4));
+  const remaining=Math.max(0,goal-done);
+  if(year>currentYear)return {state:'planned',goal,done,remaining,headline:`${booksLabel(goal)} für ${year}`,detail:'Zählt ab 1. Januar. Jedes fertige Buch füllt einen Platz.'};
+  const headline=`${formatReadingNumber(done)} von ${goal===1?'1 Buch':`${formatReadingNumber(goal)} Büchern`}`;
+  if(remaining===0)return {state:'reached',goal,done,remaining,headline,detail:done>goal?`Ziel erreicht. ${booksLabel(done-goal)} mehr als geplant.`:'Ziel erreicht.'};
+  if(year<currentYear)return {state:'past',goal,done,remaining,headline,detail:`${booksLabel(remaining)} haben gefehlt.`};
+  const length=daysInYear(year),day=dayOfYear(iso);
+  const expected=Math.floor(goal*day/length),lead=done-expected;
+  const daysLeft=length-day;
+  const every=Math.max(1,Math.round(daysLeft/remaining));
+  const plan=lead===0?'Du liegst genau im Plan.':`${booksLabel(Math.abs(lead))} ${lead>0?'vor':'hinter'} dem Plan.`;
+  const pace=daysLeft<1?`Noch ${booksLabel(remaining)} bis Jahresende.`:every<=1?`Noch ${booksLabel(remaining)}, etwa jeden Tag eins.`:`Noch ${booksLabel(remaining)}, etwa alle ${every} Tage eins.`;
+  return {state:'running',goal,done,remaining,expected,lead,headline,detail:`${plan} ${pace}`};
+}
+
+function searchText(value){return String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ß/g,'ss');}
+const START_ORDER={want:0,dnf:1,unread:2};
+// Books that can be started: on the wish list, put aside, or simply unread.
+export function startCandidates(books,query='',limit=40){
+  const words=searchText(query).split(/\s+/).filter(Boolean);
+  // An ISBN may be typed with spaces or hyphens.
+  const typedNumber=String(query||'').replace(/[\s-]/g,'').toLowerCase();const number=/^\d{9,12}[\dx]$/.test(typedNumber)?typedNumber:'';
+  const fits=book=>{if(number&&String(book.isbn||'').replace(/[\s-]/g,'').toLowerCase().includes(number))return true;const text=searchText(`${book.title||''} ${book.authors||''} ${book.isbn||''}`);return words.every(word=>text.includes(word));};
+  const matches=(books||[]).filter(book=>book&&Object.prototype.hasOwnProperty.call(START_ORDER,book.status)).filter(fits);
+  matches.sort((a,b)=>START_ORDER[a.status]-START_ORDER[b.status]||titleOf(a).localeCompare(titleOf(b),'de'));
+  // A typed title can also be a book that is already read or being read; the start list says so instead of offering a duplicate.
+  const known=words.length?(books||[]).filter(book=>book&&(book.status==='read'||book.status==='reading')).filter(fits):[];
+  const exact=searchText(query).trim();
+  return {total:matches.length,books:matches.slice(0,limit),known,knownExact:known.some(book=>searchText(book.title).trim()===exact)};
+}
+
+// Changes are small patches on top of the saved book, so nothing else about the copy is touched.
+export function startReadingPatch(today){return {status:'reading',startedAt:readingDate(today)||localISODate()};}
+export function finishReadingPatch(book,finishedAt,rating){
+  const patch={status:'read',finishedAt:readingDate(finishedAt),rating:clampRating(rating)};
+  // A finish date before the start date would give a negative reading time; the start date gives way.
+  if(patch.finishedAt&&readingDate(book?.startedAt)>patch.finishedAt)patch.startedAt=patch.finishedAt;
+  if(book?.status!=='read')patch.readCount=(Number(book?.readCount)||0)+1;
+  else if(!Number(book?.readCount))patch.readCount=1;
+  return patch;
+}
+export function putAsidePatch(){return {status:'dnf'};}
+// The values a patch replaces, so a change can be taken back.
+export function revertPatch(book,patch){const previous={};Object.keys(patch||{}).forEach(key=>{previous[key]=book?.[key]??'';});return previous;}
+export function clampRating(value){const rating=Math.round(Number(value)||0);return Math.max(0,Math.min(5,rating));}
