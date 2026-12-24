@@ -160,5 +160,8 @@ const root=path.join(__dirname,'..');
   const app=fs.readFileSync(path.join(root,'src/App.jsx'),'utf8');
   assert.doesNotMatch(app,/if\(!b\.finishedAt\)b=\{\.\.\.b,finishedAt:todayISO\(\)\}/,'Saving a read book without a finish date does not set today');
 
+  // Catalogue keyboard shortcuts (n = new book, Ctrl+K ...) must not act behind the phone view.
+  assert.match(app,/const h=e=>\{if\(activeView==='easy'\|\|deviceView==='reading'\|\|!loadedRef\.current\)return;/,'Catalogue shortcuts are off in the reading view');
+
   console.log('Reading tracker regression checks passed: dates, shelves per year, year review, goals, spines, start list, and patches.');
 })().catch(error=>{console.error(error);process.exit(1);});
