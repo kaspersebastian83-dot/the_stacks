@@ -1,6 +1,7 @@
 // Reading tracker logic for the phone view: what is being read, what was read in which year,
 // the year review and the reading goal. Pure functions only, so the regression tests can run them.
 
+import {isValidISBN,normalizeISBN,toISBN13} from './isbn.mjs';
 export const READING_GOAL_MIN=1;
 export const READING_GOAL_MAX=200;
 export const READING_MONTHS=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
@@ -241,3 +242,40 @@ export function putAsidePatch(){return {status:'dnf'};}
 // The values a patch replaces, so a change can be taken back.
 export function revertPatch(book,patch){const previous={};Object.keys(patch||{}).forEach(key=>{previous[key]=book?.[key]??'';});return previous;}
 export function clampRating(value){const rating=Math.round(Number(value)||0);return Math.max(0,Math.min(5,rating));}
+
+// Bookshop check: is the book in my hand already in the catalogue?
+// `same` are copies with this very ISBN. `other` are copies of the same title under another ISBN, the usual trap with
+// paperback and hardcover. Without a title (no lookup, no network) only `same` can be told.
+function isbn13Of(value){const isbn=normalizeISBN(value);return isbn&&isValidISBN(isbn)?toISBN13(isbn):'';}
+// The title without its subtitle ("Der Zauberberg: Roman"); placeholder titles of unidentified books never match each other.
+const NO_TITLE=new Set(['','ohne titel','unidentified book','untitled book','buch ohne titel']);
+function workKey(title){const key=searchText(String(title||'').split(/[:(]|\. | [-–—] /)[0]).replace(/[^a-z0-9]+/g,' ').trim();return NO_TITLE.has(key)?'':key;}
+function nameWords(authors){return searchText(authors).split(/[^a-z0-9]+/).filter(word=>word.length>2);}
+function authorsAgree(a,b){const first=nameWords(a),second=nameWords(b);return !first.length||!second.length||first.some(word=>second.includes(word));}
+const SHOP_ORDER={reading:0,unread:1,reference:1,dnf:2,read:3,want:4};
+export function shopCheck(books,{isbn='',title='',authors=''}={}){
+  const all=(books||[]).filter(Boolean),code=isbn13Of(isbn),key=workKey(title);
+  const byStatus=(a,b)=>(SHOP_ORDER[a.status]??1)-(SHOP_ORDER[b.status]??1);
+  const same=code?all.filter(book=>isbn13Of(book.isbn)===code).sort(byStatus):[];
+  const other=key?all.filter(book=>!same.includes(book)&&workKey(book.title)===key&&authorsAgree(book.authors,authors)).sort(byStatus):[];
+  const found=same.length?same:other;
+  // A book that is only on the "Als Nächstes" list is wanted, not yet standing on a shelf.
+  const verdict=!found.length?'new':found.every(book=>book.status==='want')?'listed':same.length?'owned':'edition';
+  return {isbn:code,verdict,same,other};
+}
+export function shopHeadline(verdict){return verdict==='owned'?'Hast du schon':verdict==='edition'?'Hast du in einer anderen Ausgabe':verdict==='listed'?'Steht auf deiner Liste':'Noch nicht bei dir';}
+// One line on where a book of mine stands: read when and how liked, being read, on the list, or just in the catalogue.
+export function shopStatus(book,books){
+  const status=book?.status;
+  if(status==='read'){const year=readingYear(book.finishedAt),stars=Math.round(Number(book.rating)||0);return `Gelesen${year?' '+year:''}${stars>0?`, ${stars} ${stars===1?'Stern':'Sterne'}`:''}`;}
+  if(status==='reading')return 'Liest du gerade';
+  if(status==='want'){const place=upNext(books).indexOf(book)+1;return place?`Auf deiner Liste, Platz ${place}`:'Auf deiner Liste';}
+  if(status==='dnf')return 'Im Katalog, weggelegt';
+  return 'Im Katalog, ungelesen';
+}
+// Typing a title or an author in the shop searches every book, whatever its state.
+export function shopSearch(books,query,limit=8){
+  if(!String(query||'').trim())return {total:0,books:[]};
+  const found=candidates(books,query,limit,{reading:0,unread:1,reference:1,dnf:2,read:3,want:4},[]);
+  return {total:found.total,books:found.books};
+}

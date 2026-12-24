@@ -1,6 +1,6 @@
 import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {isValidISBN,normalizeISBN} from "../core/isbn.mjs";
-import {READING_GOAL_MAX,READING_GOAL_MIN,booksLabel,clampReadingGoal,currentlyReading,emptySlotSize,finishReadingPatch,formatReadingDay,formatReadingNumber,goalPace,goalProgress,localISODate,putAsidePatch,queueCandidates,queueFirstPatch,queuePatch,readInYear,readingBookPages,readingDate,readingDays,readingGoalFor,readingPeriods,readingShelves,shelfLayout,spineColourIndex,spineSize,startBookPatch,startCandidates,suggestedReadingGoal,unqueuePatch,upNext,yearReview} from "../core/reading.mjs";
+import {READING_GOAL_MAX,READING_GOAL_MIN,booksLabel,clampReadingGoal,currentlyReading,emptySlotSize,finishReadingPatch,formatReadingDay,formatReadingNumber,goalPace,goalProgress,localISODate,putAsidePatch,queueCandidates,queueFirstPatch,queuePatch,readInYear,readingBookPages,readingDate,readingDays,readingGoalFor,readingPeriods,readingShelves,shelfLayout,shopCheck,shopHeadline,shopSearch,shopStatus,spineColourIndex,spineSize,startBookPatch,startCandidates,suggestedReadingGoal,unqueuePatch,upNext,yearReview} from "../core/reading.mjs";
 import {YEAR_PICTURE,drawYearPicture,loadPictureFonts} from "./yearPicture.js";
 import "./reading.css";
 
@@ -63,6 +63,8 @@ function ReadingSheet({title,onClose,children}){
     ref.current?.focus();
     return()=>{if(previous&&typeof previous.focus==='function'&&document.contains(previous))previous.focus();};
   },[]);
+  // When the focused control disappears (a button that led on), the sheet takes the focus back, so Escape and Tab keep working.
+  useEffect(()=>{if(document.activeElement===document.body)ref.current?.focus();});
   const onKeyDown=event=>{
     if(event.key==='Escape'){event.stopPropagation();onClose();return;}
     if(event.key!=='Tab'||!ref.current)return;
@@ -193,6 +195,81 @@ function ReadingSyncSheet({sync,message,today,onClose}){
 }
 
 const READING_NEXT_SHOWN=5;
+// Where a book stands at home, as far as the catalogue knows.
+function readingPlace(book){
+  const place=book?.location;
+  if(!place)return '';
+  if(typeof place==='string')return place.trim();
+  return [place.room,place.bookcase,place.shelf&&`Fach ${place.shelf}`,place.box&&`Kiste ${place.box}`].map(part=>String(part||'').trim()).filter(Boolean).join(', ');
+}
+const READING_NO_BARCODE='Das ist kein Buch-Barcode. Halte die Kamera auf den Strichcode mit der ISBN.';
+const READING_VERDICT_ICONS={
+  owned:<path d="M5 10.5l3.2 3.2L15 7"/>,
+  edition:<><rect x="3.5" y="6.5" width="8.5" height="10" rx="1"/><path d="M8 6.5V4.5a1 1 0 0 1 1-1h6.5a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H12"/></>,
+  listed:<path d="M6 3.5h8v13l-4-3-4 3z"/>,
+  new:<path d="M10 4.5v11M4.5 10h11"/>,
+};
+// Bookshop check: scan the barcode of the book in your hand, or type, and see at once whether it is already in the catalogue.
+// A book with a known ISBN is answered without the network, so it also works in a shop with no reception.
+function ReadingShopSheet({books,Scanner,onLookupIsbn,onQueueIsbn,onQueueNew,onClose}){
+  const [query,setQuery]=useState('');const [scanning,setScanning]=useState(Boolean(Scanner));const [busy,setBusy]=useState(false);const [note,setNote]=useState('');
+  const [checked,setChecked]=useState(null);
+  const busyRef=useRef(false);
+  const trimmed=query.trim();
+  const typedIsbn=/^[\d\s-]{9,}[\dxX]$/.test(trimmed)&&isValidISBN(normalizeISBN(trimmed))?normalizeISBN(trimmed):'';
+  const result=useMemo(()=>checked?shopCheck(books,checked):null,[books,checked]);
+  const found=useMemo(()=>checked||typedIsbn?{total:0,books:[]}:shopSearch(books,trimmed),[books,checked,typedIsbn,trimmed]);
+  async function check(code){
+    if(busyRef.current)return;
+    const first=shopCheck(books,{isbn:code});
+    if(!first.isbn){setNote(READING_NO_BARCODE);return;}
+    setScanning(false);setNote('');
+    if(first.same.length){setChecked({isbn:first.isbn,title:'',authors:'',looked:false});return;}
+    busyRef.current=true;setBusy(true);setChecked(null);setNote('Suche das Buch …');
+    let meta=null;
+    try{meta=await onLookupIsbn(first.isbn);}catch{meta=null;}
+    busyRef.current=false;setBusy(false);setNote('');
+    const title=String(meta?.title||'').trim();
+    setChecked({isbn:first.isbn,title,authors:String(meta?.authors||'').trim(),looked:true});
+  }
+  async function list(){
+    if(busyRef.current)return;
+    busyRef.current=true;setBusy(true);setNote('');
+    let done=null;
+    try{done=await onQueueIsbn(checked.isbn);}catch{done=null;}
+    busyRef.current=false;setBusy(false);
+    if(done?.state==='started')onClose();
+    else setNote('Das Buch ließ sich nicht vormerken. Tippe den Titel ein und setze es so auf die Liste.');
+  }
+  function again(){setChecked(null);setQuery('');setNote('');setScanning(Boolean(Scanner));}
+  const mine=result?(result.same.length?result.same:result.other):[];
+  return <ReadingSheet title="Habe ich das Buch?" onClose={onClose}>
+    {!checked&&<label className="rd-field"><span className="rd-label">ISBN, Titel oder Autor</span><input className="rd-input" type="search" value={query} autoComplete="off" autoCorrect="off" enterKeyHint="search" onChange={event=>{setQuery(event.target.value);setNote('');}}/></label>}
+    {!checked&&Scanner&&<button type="button" className="rd-secondary" aria-pressed={scanning} onClick={()=>{setScanning(on=>!on);setNote('');}}><svg aria-hidden="true" width="22" height="18" viewBox="0 0 22 18" stroke="currentColor" strokeWidth="2"><path d="M2 2v14M6 2v14M9 2v14M13 2v14M16 2v14M20 2v14"/></svg>{scanning?'Kamera schließen':'Barcode scannen'}</button>}
+    {!checked&&Scanner&&scanning&&<div className="rd-scan"><Scanner active={scanning&&!busy} minimal={true} onDetected={code=>check(code)} onInvalidDetected={()=>setNote(READING_NO_BARCODE)} onStop={()=>setScanning(false)} onUnavailable={()=>{setScanning(false);setNote('Die Kamera lässt sich nicht starten. Erlaube den Kamerazugriff im Browser oder tippe ISBN oder Titel ein.');}}/></div>}
+    {note&&<p className="rd-quiet rd-note" role="status">{note}</p>}
+    {result&&<div className={'rd-verdict rd-verdict-'+result.verdict} role="status">
+      <div className="rd-verdict-head"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{READING_VERDICT_ICONS[result.verdict]}</svg><h3>{shopHeadline(result.verdict)}</h3></div>
+      {!result.same.length&&<p className="rd-verdict-book">{checked.title?<>„{checked.title}“{checked.authors&&<span className="rd-quiet"> von {checked.authors}</span>}</>:<>ISBN {checked.isbn}</>}</p>}
+      {mine.map(book=><div key={book.id} className="rd-shop-row"><span className="rd-list-spine" aria-hidden="true" style={{background:readingColours(book).background}}/><span className="rd-list-text"><span className="rd-list-title">{readingTitle(book)}</span><span className="rd-quiet">{readingAuthor(book)}</span><span className="rd-shop-state">{shopStatus(book,books)}</span>{readingPlace(book)&&book.status!=='want'&&<span className="rd-quiet">Steht hier: {readingPlace(book)}</span>}</span></div>)}
+      {result.verdict==='new'&&checked.looked&&!checked.title&&<p className="rd-quiet">Zu dieser ISBN finde ich gerade keinen Titel. Eine andere Ausgabe erkenne ich nur am Titel, tippe ihn dafür ein.</p>}
+      {result.verdict==='new'&&checked.title&&<p className="rd-quiet">Weder diese noch eine andere Ausgabe steht in deinem Katalog.</p>}
+    </div>}
+    {result&&<div className="rd-now-actions">
+      {result.verdict==='new'&&<button type="button" className="rd-primary" disabled={busy} onClick={list}>Auf die Liste setzen</button>}
+      <button type="button" className={result.verdict==='new'?'rd-link rd-center':'rd-primary'} onClick={again}>Nächstes Buch prüfen</button>
+    </div>}
+    {!checked&&trimmed&&<div className="rd-list">
+      {typedIsbn?<button type="button" className="rd-primary rd-list-action" disabled={busy} onClick={()=>check(typedIsbn)}>ISBN prüfen</button>:<>
+        <span className="rd-quiet rd-list-head">{found.total?`${booksLabel(found.total)} in deinem Katalog`:'Kein Buch mit diesem Titel oder Autor in deinem Katalog.'}</span>
+        {found.books.map(book=><div key={book.id} className="rd-shop-row rd-shop-row-line"><span className="rd-list-spine" aria-hidden="true" style={{background:readingColours(book).background}}/><span className="rd-list-text"><span className="rd-list-title">{readingTitle(book)}</span><span className="rd-quiet">{readingAuthor(book)}</span><span className="rd-shop-state">{shopStatus(book,books)}</span></span></div>)}
+        {found.total>found.books.length&&<span className="rd-quiet rd-list-more">Und {booksLabel(found.total-found.books.length)} mehr. Tippe genauer, um sie zu finden.</span>}
+        {!found.total&&(/^[\d\s-]+[xX]?$/.test(trimmed)?<span className="rd-quiet">Eine ISBN hat 10 oder 13 Ziffern und steht meist über dem Strichcode.</span>:<button type="button" className="rd-primary rd-list-action" onClick={()=>onQueueNew(trimmed)}>„{trimmed}“ auf die Liste setzen</button>)}
+      </>}
+    </div>}
+  </ReadingSheet>;
+}
+
 // The year as a picture. It is drawn once when the sheet opens, so that "Teilen" can hand it over within the tap.
 function ReadingPictureSheet({books,year,onClose}){
   const review=useMemo(()=>yearReview(books,year),[books,year]);
@@ -235,7 +312,7 @@ function ReadingPictureSheet({books,year,onClose}){
   </ReadingSheet>;
 }
 
-function ReadingNow({books,settings,periods,sync,onFinish,onEdit,onStart,onOpenStart,onOpenQueue,onOpenQueued,onGoRead,onGoGoal,onOpenCatalog,onOpenSync}){
+function ReadingNow({books,settings,periods,sync,onFinish,onEdit,onStart,onOpenStart,onOpenQueue,onOpenQueued,onOpenShop,onGoRead,onGoGoal,onOpenCatalog,onOpenSync}){
   const {today,year,isDecember,goalYear}=periods;
   const reading=currentlyReading(books);
   const [allNext,setAllNext]=useState(false);
@@ -248,7 +325,7 @@ function ReadingNow({books,settings,periods,sync,onFinish,onEdit,onStart,onOpenS
   const emptySlots=goal?Math.max(0,goal-mine.length):0;
   const pace=goal?goalProgress({goal,done:mine.length,year,today}).plan:'';
   return <div className="rd-page">
-    <h1 className="rd-h1">Ich lese gerade</h1>
+    <div className="rd-top"><h1 className="rd-h1">Ich lese gerade</h1>{onOpenShop&&<button type="button" className="rd-round rd-shop" onClick={onOpenShop} aria-label="Im Buchladen prüfen, ob du ein Buch schon hast"><svg aria-hidden="true" width="24" height="20" viewBox="0 0 24 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M3 3v14M7 3v14M10.5 3v14M14 3v6M17.5 3v4M21 3v3"/><circle cx="17.5" cy="14" r="3.6"/><path d="m20.2 16.8 2.3 2.3"/></svg></button>}</div>
     {!reading.length&&!free&&<p className="rd-empty">Kein Buch angefangen. Such dir eins aus deinem Katalog aus.</p>}
     {free&&<div className="rd-stack rd-stack-free">
       <p className="rd-empty">Gerade kein Buch angefangen.</p>
@@ -385,7 +462,7 @@ const READING_TABS=[
   ['jahr','Jahr',<path key="p" d="M4 6h16v14H4zM4 10.5h16M8 3.5V7M16 3.5V7"/>]
 ];
 
-function ReadingApp({books,settings,sync,syncMessage,onChangeBook,onSetGoal,onStartNew,onRemoveNew,onStartIsbn,onOpenCatalog,notify,Scanner,children}){
+function ReadingApp({books,settings,sync,syncMessage,onChangeBook,onSetGoal,onStartNew,onRemoveNew,onStartIsbn,onLookupIsbn,onOpenCatalog,notify,Scanner,children}){
   const today=useReadingToday();
   const periods=useMemo(()=>readingPeriods(today),[today]);
   const [tab,setTab]=useState('jetzt');
@@ -468,13 +545,14 @@ function ReadingApp({books,settings,sync,syncMessage,onChangeBook,onSetGoal,onSt
 
   return <div className="rd-root" lang="de" ref={rootRef}>
     <main className="rd-main" ref={mainRef} id="main-content" tabIndex={-1}>
-      {tab==='jetzt'&&<ReadingNow books={clean} settings={settings} periods={periods} onFinish={book=>setSheet({kind:'finish',id:book.id})} onEdit={book=>setSheet({kind:'edit',id:book.id})} onStart={start} onOpenStart={()=>setSheet({kind:'start'})} onOpenQueue={()=>setSheet({kind:'queue'})} onOpenQueued={book=>setSheet({kind:'queued',id:book.id})} onGoRead={()=>go('gelesen')} onGoGoal={()=>{setSegment('ziel');go('jahr');}} onOpenCatalog={onOpenCatalog} sync={sync} onOpenSync={()=>setSheet({kind:'sync'})}/>}
+      {tab==='jetzt'&&<ReadingNow books={clean} settings={settings} periods={periods} onFinish={book=>setSheet({kind:'finish',id:book.id})} onEdit={book=>setSheet({kind:'edit',id:book.id})} onStart={start} onOpenStart={()=>setSheet({kind:'start'})} onOpenShop={onLookupIsbn?()=>setSheet({kind:'shop'}):undefined} onOpenQueue={()=>setSheet({kind:'queue'})} onOpenQueued={book=>setSheet({kind:'queued',id:book.id})} onGoRead={()=>go('gelesen')} onGoGoal={()=>{setSegment('ziel');go('jahr');}} onOpenCatalog={onOpenCatalog} sync={sync} onOpenSync={()=>setSheet({kind:'sync'})}/>}
       {tab==='gelesen'&&<ReadingRead books={clean} onOpen={book=>setSheet({kind:'book',id:book.id})}/>}
       {tab==='jahr'&&<ReadingYear books={clean} settings={settings} periods={periods} segment={activeSegment} onSegment={setSegment} onOpen={book=>setSheet({kind:'book',id:book.id})} onShare={year=>setSheet({kind:'picture',year})} onSetGoal={(year,goal)=>{onSetGoal(year,goal);notify(`Ziel für ${year}: ${booksLabel(goal)}`);}}/>}
     </main>
     <nav className="rd-nav" aria-label="Bereiche">{READING_TABS.map(([id,label,icon])=><button key={id} type="button" aria-current={tab===id?'page':undefined} onClick={()=>go(id)}><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" strokeLinecap="round">{icon}</svg>{label}</button>)}</nav>
     {children}
     {sheet?.kind==='sync'&&sync?.available&&<ReadingSyncSheet sync={sync} message={syncMessage} today={today} onClose={()=>setSheet(null)}/>}
+    {sheet?.kind==='shop'&&<ReadingShopSheet books={clean} Scanner={Scanner} onLookupIsbn={onLookupIsbn} onQueueIsbn={queueIsbn} onQueueNew={queueNew} onClose={()=>setSheet(null)}/>}
     {sheet?.kind==='picture'&&<ReadingPictureSheet books={clean} year={sheet.year} onClose={()=>setSheet(null)}/>}
     {sheet?.kind==='start'&&<ReadingStartSheet books={clean} Scanner={Scanner} onStart={start} onStartNew={startNew} onStartIsbn={startIsbn} onClose={()=>setSheet(null)}/>}
     {sheet?.kind==='queue'&&<ReadingStartSheet queue={true} books={clean} Scanner={Scanner} onStart={queue} onStartNew={queueNew} onStartIsbn={queueIsbn} onClose={()=>setSheet(null)}/>}
