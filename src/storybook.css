@@ -1,0 +1,120 @@
+/* Storybook skin of the catalogue. It only changes how things look: grainy paper, ink lines, flat soft colours, heavy lettering. */
+/* The colours of styles.css are the same palette; this file adds the lines, the frames, the lettering and the drawings. */
+:root{--sb-ink:#3a3f5c;--sb-text:#33385a;--sb-slate:#60668a;--sb-edge:#3a3f5c;--sb-soft-line:rgba(58,63,92,.46);--sb-hair:rgba(58,63,92,.22);--sb-wash:rgba(58,63,92,.07);--sb-coral:#e7a08e;--sb-mustard:#ebc65a;--sb-teal:#74a3a1;--sb-mint:#bfdccb;--sb-lilac:#c9cae2;--sb-grain-mix:multiply;--sb-grain-opacity:.5}
+body.theme-dark{--blue:#aab0d6;--blue2:#c3c8e6;--ink:#efe9dc;--muted:#b6bad6;--line:rgba(214,208,195,.34);--panel:#2b3048;--soft:#1c1f33;--bg:#22263a;--good:#8fc7b5;--warn:#e0bb52;--bad:#f0a391;--paper:#2b3048;--blue-pale:#343a5c;--tint:#30354f;--on-slate:#1a1d2f;--warn-ink:#e0bb52;--good-ink:#8fc7b5;--ink-rgb:214,208,195;--panel-rgb:43,48,72;--good-rgb:143,199,181;--warn-rgb:224,187,82;--bad-rgb:240,163,145;
+  --sb-ink:#d6d0c3;--sb-text:#efe9dc;--sb-slate:#aab0d6;--sb-edge:#10122a;--sb-soft-line:rgba(214,208,195,.5);--sb-hair:rgba(214,208,195,.22);--sb-wash:rgba(214,208,195,.08);--sb-coral:#cf8d7c;--sb-mustard:#e0bb52;--sb-teal:#5f8f8d;--sb-mint:#a8c7b5;--sb-lilac:#565c82;--sb-grain-mix:screen;--sb-grain-opacity:.18}
+
+/* Paper grain over the whole catalogue. It takes no clicks. */
+body:not(.reading-mode)::after{content:"";position:fixed;inset:0;z-index:400;pointer-events:none;mix-blend-mode:var(--sb-grain-mix);opacity:var(--sb-grain-opacity);background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='p' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .4 0 0 0 0 .4 0 0 0 -1.7 1.02'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23p)'/%3E%3C/svg%3E")}
+@media print{body::after{display:none !important}}
+::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:var(--sb-soft-line);border-radius:6px}::-webkit-scrollbar-thumb:hover{background:var(--sb-ink)}
+::selection{background:var(--sb-mustard);color:#33385a}
+
+/* Lettering */
+[style*="var(--heavy)"]{font-stretch:112%;font-variation-settings:'wdth' 112;font-weight:800 !important;letter-spacing:0}
+.title,.logo,.library-home-section h2,.calm-section-title h2,.shelf-section-title,.balanced-shelf-section h2{font-family:var(--heavy);font-stretch:125%;font-variation-settings:'wdth' 125;font-weight:900;text-transform:uppercase;letter-spacing:.015em;color:var(--sb-slate)}
+.title{font-size:29px;line-height:1.08;text-shadow:1px 1px 0 var(--sb-edge),2px 2px 0 var(--sb-edge);padding:0 4px 3px 0;overflow-wrap:break-word}
+.library-home-section h2,.calm-section-title h2{font-size:16px;text-shadow:none}
+.overline,.side-heading,.nav-group-title,.label{font-weight:700;color:var(--muted)}
+.overline{letter-spacing:.2em;font-size:10px}
+.subtitle{color:var(--muted)}
+
+/* Sidebar */
+.sidebar{background:var(--soft);border-right:1.3px solid var(--sb-ink);box-shadow:inset -3.6px 0 0 var(--soft),inset -4.9px 0 0 var(--sb-ink)}
+.main{background:var(--bg)}
+.brand,.simple-nav,.sidebar-primary-action,.sidebar-search,.sidebar-tools{border-bottom:1px solid var(--sb-hair)}
+.brand{padding-right:24px}
+.logo{font-size:20px;line-height:1.1;white-space:nowrap;text-shadow:1px 1px 0 var(--sb-edge);margin-top:6px}
+.simple-nav button{border-radius:8px;border:1.3px solid transparent;font-weight:700;color:var(--sb-text)}
+.simple-nav button:hover{background:var(--sb-wash)}
+.simple-nav button.active{background:var(--sb-slate);color:var(--on-slate);border-color:var(--sb-ink);box-shadow:0 0 0 2.4px var(--soft),0 0 0 3.7px var(--sb-ink)}
+.sidebar-footer{border-top:1.3px solid var(--sb-ink);margin-top:0}
+.sidebar-art{margin-top:auto;padding:14px 16px 0;flex:0 0 auto}
+.sidebar-art .rd-vignette{max-height:none;margin:0}
+.sidebar-search .searchbox{display:flex;align-items:center;gap:8px;padding:8px 10px}
+.sidebar-search .searchbox svg{flex:0 0 auto}
+.sidebar-settings{border-radius:50%}
+
+/* Buttons: slate plates with an ink edge, flat at the top and round at the bottom. */
+.btn{background:var(--sb-slate);color:var(--on-slate);border:1.3px solid var(--sb-ink);border-radius:4px 4px 13px 13px;font-weight:700;font-size:12px;letter-spacing:.07em;text-transform:uppercase;padding:8px 14px}
+.btn:hover{background:var(--blue2)}
+.sidebar-primary-action .btn{border-radius:5px 5px 16px 16px;box-sizing:border-box;font-size:13px;padding:11px 12px;box-shadow:0 0 0 2.4px var(--soft),0 0 0 3.7px var(--sb-ink)}
+.ghost{background:var(--panel);color:var(--sb-text);border:1.3px solid var(--sb-ink);border-radius:4px 4px 11px 11px;font-weight:700}
+.ghost:hover{background:var(--sb-wash)}
+.btn:disabled,.ghost:disabled,.btn[disabled],.ghost[disabled]{opacity:.5}
+.danger{color:var(--bad) !important}
+.mini-action{border:1.3px solid var(--sb-soft-line);background:var(--panel);color:var(--sb-text);font-weight:700}
+.quiet-link{color:var(--muted)}
+
+/* Fields */
+.select,.field,.searchbox,.scanbox{background:var(--panel);border:1.3px solid var(--sb-ink);border-radius:6px;color:var(--ink)}
+.field:focus,.select:focus,.searchbox:focus-within,.scanbox:focus-within{border-color:var(--sb-ink);background:var(--panel);box-shadow:0 0 0 2.4px var(--bg),0 0 0 3.7px var(--sb-ink)}
+.sidebar .searchbox:focus-within{box-shadow:0 0 0 2.4px var(--soft),0 0 0 3.7px var(--sb-ink)}
+body:not(.reading-mode) input[type=checkbox],body:not(.reading-mode) input[type=radio]{accent-color:var(--sb-slate)}
+body:not(.reading-mode) :is(button,input,select,textarea,summary,[tabindex]):focus-visible{outline:3px solid var(--sb-slate) !important;outline-offset:2px !important;box-shadow:none !important}
+
+/* Panels, cards and rows: paper tablets with ink lines instead of soft shadows. */
+.panel{background:var(--panel);border:1.3px solid var(--sb-ink);border-radius:12px;box-shadow:none}
+.panel.panel-pad{box-shadow:inset 0 0 0 3px var(--bg),inset 0 0 0 4.3px var(--sb-ink)}
+.table{background:var(--panel);border:1.3px solid var(--sb-ink);border-radius:10px}
+.th{background:var(--soft);font-weight:700;color:var(--sb-text);border-bottom:1.3px solid var(--sb-ink)}
+.tr{border-top:1px solid var(--sb-hair)}
+.clean-row,.dash-card,.report-card,.cleanup-step,.backup-card,.next-action-card,.primary-action-card,.starter-panel,.starter-step,.stat,.add-books-choice button,.location-tree-row,.location-candidate,.safety-strip,.guided-step-row,.edit-model-card,.safety-fact{border:1.3px solid var(--sb-soft-line);box-shadow:none}
+.clean-row{border-radius:10px;background:var(--panel)}
+.clean-row:hover,.dash-card:hover,.add-books-choice button:hover{border-color:var(--sb-ink);box-shadow:3px 3px 0 var(--sb-hair);transform:none}
+.add-books-choice button.primary{background:var(--soft);border-color:var(--sb-ink);box-shadow:inset 0 0 0 3px var(--panel),inset 0 0 0 4.3px var(--sb-ink)}
+.backup-card,.next-action-card,.starter-panel{background:var(--soft)}
+.clean-empty,.empty{border-color:var(--sb-soft-line)}
+.chip,.badge{border:1.3px solid var(--sb-soft-line);background:var(--bg);color:var(--sb-text);font-weight:700}
+.chip.good,.badge.good{color:var(--good-ink)}.chip.warn,.badge.warn{color:var(--warn-ink)}.chip.bad,.badge.bad{color:var(--bad)}
+.organize-flow-empty{opacity:.88}
+.kbd{border:1.3px solid var(--sb-soft-line);background:var(--panel)}
+.home-glance,.home-attention-list,.quiet-shelf-list,.quiet-settings-menu,.quiet-advanced-links{border-top:1.3px solid var(--sb-ink)}
+.home-glance{border-bottom:1.3px solid var(--sb-ink)}
+.home-glance-item b,.organize-flow-count strong,.home-attention-row strong{font-family:var(--heavy);font-stretch:112%;font-variation-settings:'wdth' 112;font-weight:800;color:var(--sb-slate)}
+.home-glance-item b{font-size:22px}
+
+/* Covers are drawn like the books of the phone view: an ink outline and a flat band for the spine. */
+.cover,.cover-mini{border:1.3px solid var(--sb-ink);box-shadow:3px 3px 0 var(--sb-hair);background:var(--sb-lilac)}
+.cover-mini{border-radius:2px 4px 4px 2px;box-shadow:none}
+.cover::before{width:7px;background:rgba(20,23,48,.16);border-right:1.3px solid var(--sb-ink)}
+.read-badge{border:1.3px solid var(--sb-ink);background:var(--sb-mint);color:#33385a}
+.read-badge svg{stroke:#33385a}
+
+/* Dialogs and toasts */
+.modal-back,.quick-drawer-back{background:rgba(42,46,70,.5)}
+.modal{background:var(--bg);border:1.3px solid var(--sb-ink);border-radius:12px;box-shadow:0 0 0 3px var(--bg),0 0 0 4.3px var(--sb-ink),0 26px 60px rgba(20,23,48,.34)}
+.modal-head{background:var(--soft);border-bottom:1.3px solid var(--sb-ink)}
+.modal-foot,.quick-drawer-foot{border-top:1.3px solid var(--sb-ink)}
+.quick-drawer{background:var(--bg);border-left:1.3px solid var(--sb-ink);box-shadow:-4px 0 0 var(--bg),-5.3px 0 0 var(--sb-ink),-20px 0 60px rgba(20,23,48,.3)}
+.quick-drawer-head{border-bottom:1.3px solid var(--sb-ink)}
+.toast{background:var(--panel);border:1.3px solid var(--sb-ink);border-radius:5px 5px 14px 14px;box-shadow:0 0 0 2.4px var(--bg),0 0 0 3.7px var(--sb-ink);color:var(--ink);font-weight:600}
+
+/* Drawings. They are the drawings of the phone view, with their colours named here. */
+.sb-art{--rd-draw:#3a3f5c;--rd-line:#3a3f5c;--rd-bg:var(--bg);--rd-muted:#565c82;--rd-sky:#f2dcd5;--rd-cloud:#fcf6ee;--rd-sun:#fcf6ee;--rd-sea:#60668a;--rd-foam:#fcf6ee;--rd-rock:#7d83a6;--rd-back:#60668a;--rd-coral:#e7a08e;--rd-must:#ebc65a;--rd-teal:#74a3a1;--rd-teal2:#a3c8c0;--rd-mint:#bfdccb;--rd-blue2:#8aa8d3;line-height:0}
+.sidebar .sb-art{--rd-bg:var(--soft)}
+body.theme-dark .sb-art{--rd-draw:#141730;--rd-line:#d6d0c3;--rd-muted:#b6bad6;--rd-sky:#3b4168;--rd-cloud:#b9bdd9;--rd-sun:#f6ecc9;--rd-sea:#181b2e;--rd-foam:#b9bdd9;--rd-rock:#565c82;--rd-back:#181b2e;--rd-coral:#cf8d7c;--rd-must:#e0bb52;--rd-teal:#5f8f8d;--rd-teal2:#8fb5ad;--rd-mint:#a8c7b5;--rd-blue2:#7895c2}
+.sb-art .rd-hero{width:100%;max-width:none;margin:0}
+.library-home-head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:20px}
+.home-art{width:178px;flex:0 0 auto;margin:4px 0 0 -6px}
+.library-home-empty .home-art{width:230px;margin:0 0 18px -10px}
+@media (max-width:900px){.sidebar{border-right:0;border-bottom:1.3px solid var(--sb-ink);box-shadow:none}.sidebar-art{display:none}.library-home-head{grid-template-columns:minmax(0,1fr)}.home-art{width:170px;margin:0 auto}}
+
+/* Shelf boards: a flat slate board with an ink line, like the bookcase of the phone view. */
+.shelf-plank{height:13px;border:1.3px solid var(--sb-ink);border-radius:2px;background:var(--sb-slate);box-shadow:3px 3px 0 var(--sb-hair)}
+.visual-shelf-board,body.theme-dark .visual-shelf-board{border:1.3px solid var(--sb-ink);background:var(--sb-slate);box-shadow:none}
+.book-card>.small{padding-right:24px}
+
+/* Night colours: the older dark rules gave the frame its own shades; these bring it back to the night palette. */
+body.theme-dark{background:var(--bg);color:var(--ink)}
+body.theme-dark .main{background:var(--bg)}
+body.theme-dark .sidebar{background:var(--soft);border-color:var(--sb-ink)}
+body.theme-dark .simple-nav button.active{background:var(--sb-slate);color:var(--on-slate);border-color:var(--sb-ink)}
+body.theme-dark .btn{background:var(--sb-slate);color:var(--on-slate);border-color:var(--sb-ink)}
+body.theme-dark .ghost{background:var(--panel);color:var(--sb-text);border-color:var(--sb-ink)}
+body.theme-dark .title,body.theme-dark .logo,body.theme-dark .library-home-section h2,body.theme-dark .calm-section-title h2{color:var(--sb-slate)}
+.library-browse-row .library-browse-row-copy{text-align:left}
+/* Buttons that the older styles left in the browser's own grey or black. */
+button.tr{background:transparent;color:var(--ink)}
+.sort-shelf-card{color:var(--ink)}
+@media (max-width:520px){.title{font-size:23px}}

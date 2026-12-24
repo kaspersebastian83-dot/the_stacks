@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>The Stacks &middot; Book Catalog v3.16.1</title>
+    <title>The Stacks &middot; Book Catalog v3.17.0</title>
     <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/icons/favicon-32.png" sizes="32x32" type="image/png" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
@@ -11,18 +11,18 @@
     <meta name="apple-mobile-web-app-title" content="Stacks" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Archivo:wdth,wght@125,900&family=Montserrat:wght@500;600;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,800;125,900&family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to catalog</a>
-    <div id="root"><div style="padding:24px;font-family:system-ui,sans-serif;color:#14324a;background:#f6fbff;min-height:100vh"><h1 style="margin:0 0 8px;font-size:24px">Loading The Stacks...</h1><p style="margin:0;color:#516b80">If this message remains, the app may have hit a startup error.</p></div></div>
+    <div id="root"><div style="padding:24px;font-family:system-ui,sans-serif;color:#33385a;background:#f1ece2;min-height:100vh"><h1 style="margin:0 0 8px;font-size:24px">Loading The Stacks...</h1><p style="margin:0;color:#60668a">If this message remains, the app may have hit a startup error.</p></div></div>
     <script>
       (function(){
         function showStartupError(message){
           if(window.__stacksStarted)return;
           var root=document.getElementById('root');
           if(!root)return;
-          root.innerHTML='<div style="padding:24px;font-family:system-ui,sans-serif;color:#14324a;background:#f6fbff;min-height:100vh"><h1 style="margin:0 0 8px;font-size:24px;color:#dc5252">The Stacks could not start</h1><p style="max-width:720px;line-height:1.5">'+String(message).replace(/[<>&]/g,function(c){return {'<':'&lt;','>':'&gt;','&':'&amp;'}[c]})+'</p><p style="color:#516b80">Your catalog data is still in your browser storage. Try the previous stable version or send this error message for debugging.</p></div>';
+          root.innerHTML='<div style="padding:24px;font-family:system-ui,sans-serif;color:#33385a;background:#f1ece2;min-height:100vh"><h1 style="margin:0 0 8px;font-size:24px;color:#bd4f37">The Stacks could not start</h1><p style="max-width:720px;line-height:1.5">'+String(message).replace(/[<>&]/g,function(c){return {'<':'&lt;','>':'&gt;','&':'&amp;'}[c]})+'</p><p style="color:#60668a">Your catalog data is still in your browser storage. Try the previous stable version or send this error message for debugging.</p></div>';
         }
         window.addEventListener('error',function(e){showStartupError(e.message||'Unexpected startup error');});
         window.addEventListener('unhandledrejection',function(e){showStartupError((e.reason&&e.reason.message)||e.reason||'Unexpected async startup error');});
