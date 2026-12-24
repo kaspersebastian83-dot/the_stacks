@@ -186,8 +186,9 @@ const CONDITION_OPTIONS=['','New','Very good','Good','Acceptable','Damaged','Nee
 function todayISO(){return new Date().toISOString().slice(0,10);}
 // Which face of the app this device shows: the reading tracker on a phone, the full catalogue elsewhere, or whatever was chosen last.
 // The public key of the Dropbox app this catalogue signs in with. It is an app name, not a password:
-// the sign-in needs no secret. Without a key the sync controls are not shown.
-const DROPBOX_APP_KEY=String(import.meta.env?.VITE_DROPBOX_APP_KEY||'').trim();
+// the sign-in needs no secret. Without a key the sync controls are not shown. A build can use another
+// Dropbox app by setting VITE_DROPBOX_APP_KEY.
+const DROPBOX_APP_KEY=String(import.meta.env?.VITE_DROPBOX_APP_KEY||'qvuhy1yvka6bnz8').trim();
 function preferredDeviceView(){let stored='';try{stored=localStorage.getItem(DEVICE_VIEW_KEY)||'';}catch{/* Private mode: fall back to the screen size. */}if(stored==='reading'||stored==='catalog')return stored;return typeof window!=='undefined'&&window.matchMedia?.('(max-width:700px)').matches?'reading':'catalog';}
 function blankLocation(){return {room:'',bookcase:'',shelf:'',box:'',position:''};}
 function normalizeLocation(loc){if(!loc)return blankLocation();if(typeof loc==='string')return {room:loc,bookcase:'',shelf:'',box:'',position:''};return {...blankLocation(),...loc};}
