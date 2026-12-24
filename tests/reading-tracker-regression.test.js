@@ -247,6 +247,7 @@ const root=path.join(__dirname,'..');
     const light=hex=>{const [r,g,b]=[1,3,5].map(at=>parseInt(hex.slice(at,at+2),16)/255).map(v=>v<=.03928?v/12.92:((v+.055)/1.055)**2.4);return .2126*r+.7152*g+.0722*b;};
     pairs.forEach(([background,ink])=>{const [high,low]=[light(background),light(ink)].sort((x,y)=>y-x);assert.ok((high+.05)/(low+.05)>=4.5,`A title on ${background} stays readable`);});
     ['ReadingHero','ReadingCrown','ReadingPlant','ReadingLandscape','ReadingVignette','ReadingSpineStar'].forEach(name=>assert.ok(drawings.includes(`export function ${name}(`)&&app.includes(`<${name}`),`${name} is drawn in the phone view`));
+    assert.ok(/<div className="rd-head">[\s\S]*<ReadingHero[\s\S]*className="rd-yearline"[\s\S]*<\/div>\s*<h1 className="rd-h1 rd-hero-title">/.test(app)&&/\.rd-hero\{[^}]*max-width:min\(330px,32vh,/.test(css),'The first screen keeps the drawing, the year plate and the heading together and the drawing never takes more than a third of the height');
     assert.ok(!/Math\.random/.test(drawings)&&!/Math\.random/.test(picture),'The drawings look the same on every visit');
     assert.ok(css.includes('@media (prefers-color-scheme:dark)')&&css.includes('body.theme-dark .rd-root'),'The night colours follow the device and the catalogue setting');
     assert.ok(picture.includes("PAPER='#f1ece2'")&&/--rd-bg:#f1ece2/.test(css),'The picture to share is drawn on the same paper as the page');
