@@ -235,6 +235,14 @@ const root=path.join(__dirname,'..');
   assert.ok(flood.left>0&&flood.rows.length*reading.SHELF_ROW*flood.scale<=room.height);
   assert.deepEqual(reading.yearPictureLayout([],room),{scale:3,rows:[],left:0});
   const picture=fs.readFileSync(path.join(root,'src/mobile/yearPicture.js'),'utf8');
+  assert.ok(/post:\{width:1080,height:1350,/.test(picture)&&/story:\{width:1080,height:1920,head:270,foot:330,/.test(picture),'The picture comes as a 4:5 post and as a 9:16 story that leaves the head and foot free');
+  const factsOf=review=>reading.yearPictureFacts(review).map(fact=>`${fact.value} ${fact.label}`);
+  assert.deepEqual(factsOf({year:2026,count:24,previousCount:18,pages:9100,fiveStars:[{},{}],topAuthor:{name:'Thomas Mann',books:[{},{}]}}),['9.100 Seiten','2 mit fünf Sternen','6 mehr als 2025']);
+  assert.deepEqual(factsOf({year:2026,count:5,previousCount:9,pages:0,fiveStars:[],topAuthor:{name:'Thomas Mann',books:[{},{},{}]}}),['3 von Thomas Mann'],'Fewer books than last year is not put on the picture');
+  assert.deepEqual(factsOf({year:2026,count:1,previousCount:0,pages:0,fiveStars:[],topAuthor:null}),[]);
+  const pictureMonths=reading.yearPictureMonths([{id:'a',status:'read',finishedAt:'2026-02-03'},{id:'b',status:'read',finishedAt:'2026-02-20'},{id:'c',status:'read',finishedAt:'2026-12-01'},{id:'d',status:'read',finishedAt:'2025-02-01'},{id:'e',status:'reading',finishedAt:''}],2026);
+  assert.deepEqual(pictureMonths.map(month=>month.books.map(book=>book.id).join('')),['','ab','','','','','','','','','','c']);
+  assert.equal(pictureMonths[1].label,'F');
   assert.ok(picture.includes('yearPictureLayout(books,room)')&&picture.includes('SPINE_LEAN_DEGREES'),'The picture is drawn from the same layout as the shelves');
 
   // Books that can be started.
@@ -310,7 +318,7 @@ const root=path.join(__dirname,'..');
   assert.ok(phone.includes("onOpenShop={onLookupIsbn?()=>setSheet({kind:'shop'}):undefined}")&&app.includes('onLookupIsbn={resolveFindMetadata}'),'The Jetzt tab opens the bookshop check, which looks a book up without adding it');
   assert.ok(/if\(first\.same\.length\)\{setChecked\([^}]*looked:false\}\);return;\}/.test(phone),'A book with a known ISBN is answered without the network');
   assert.ok(/onShare=\{year=>setSheet\(\{kind:'picture',year\}\)\}/.test(phone)&&phone.includes('Als Bild teilen'),'The year review offers the picture');
-  assert.ok(phone.includes("navigator.canShare({files:[file]})")&&phone.includes('download={`lesejahr-${year}.png`}'),'The picture can be shared where the phone allows it and saved everywhere');
+  assert.ok(phone.includes("navigator.canShare({files:[file]})")&&phone.includes('download={picture.name}')&&phone.includes("canvas.toBlob(resolve,'image/jpeg',.92)")&&phone.includes("${shape==='story'?'-story':''}.jpg"),'The picture can be shared where the phone allows it and saved everywhere');
   assert.match(phone,/const pace=goal\?goalProgress\(\{goal,done:mine\.length,year,today\}\)\.plan:'';/,'The Jetzt tab shows the pace of this year\'s goal');
   assert.match(phone,/if\(next\)setSheet\(\{kind:'offer',id:next\.id,done:readingTitle\(book\)\}\);/,'Finishing a book offers the first book of the list');
   assert.match(phone,/className="rd-cover-button" onClick=\{\(\)=>onOpenQueued\(head\)\}/,'The first book of the list can still be taken off when it is shown as a card');
