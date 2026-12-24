@@ -11,7 +11,7 @@ body.theme-dark .rd-root{--rd-bg:#101923;--rd-ink:#eef7ff;--rd-muted:#9bbde0;--r
 
 .rd-root *,.rd-root *::before,.rd-root *::after{box-sizing:border-box}
 .rd-root button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
-.rd-root button:disabled{cursor:default;opacity:.45}
+.rd-root button:disabled,.rd-root button[aria-disabled="true"]{cursor:default;opacity:.45}
 .rd-root :focus-visible{outline:3px solid var(--rd-link);outline-offset:2px}
 .rd-root h1,.rd-root h2,.rd-root p{margin:0}
 .rd-main{flex:1 1 0;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;outline:none}
@@ -63,6 +63,9 @@ body.theme-dark .rd-root{--rd-bg:#101923;--rd-ink:#eef7ff;--rd-muted:#9bbde0;--r
 .rd-mini-slot>span{display:block;width:100%;border-radius:1.5px 1.5px 0 0}
 .rd-empty-slot{display:block;background:transparent;border:1.5px dashed var(--rd-edge);border-radius:2px 2px 0 0}
 .rd-goalhint{margin-top:-16px}
+.rd-sync{margin-top:-20px;font-weight:500 !important;color:var(--rd-muted) !important;font-size:15px}
+.rd-sync-problem{color:var(--rd-ink) !important;font-weight:600 !important}
+.rd-confirm{display:flex;flex-direction:column;gap:10px}
 .rd-catalog{margin-top:-12px;font-weight:500 !important;color:var(--rd-muted) !important;text-decoration:underline;text-underline-offset:3px}
 
 /* Regale */
@@ -143,7 +146,7 @@ body.theme-dark .rd-root{--rd-bg:#101923;--rd-ink:#eef7ff;--rd-muted:#9bbde0;--r
 .rd-root .toast button{flex:none;min-height:44px;padding:0 12px;border:0;background:transparent;color:var(--rd-toast-link) !important;font-weight:600 !important;font-size:15px}
 
 /* Way from the full catalogue to the phone view, next to the settings gear. */
-.sidebar-reading{all:unset;cursor:pointer;position:absolute;right:48px;top:16px;display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:0 10px;border:1px solid var(--line);border-radius:999px;color:var(--blue);font-size:12px;font-weight:700}
+.sidebar-reading{all:unset;cursor:pointer;position:absolute;right:14px;top:62px;display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:0 10px;border:1px solid var(--line);border-radius:999px;color:var(--blue);font-size:12px;font-weight:700}
 .sidebar-reading:hover{background:rgba(47,128,209,.08)}
 .sidebar-reading:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 body.theme-dark .sidebar-reading{color:#8cc4f5;border-color:rgba(90,167,232,.35)}

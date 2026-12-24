@@ -131,7 +131,38 @@ function ReadingStartSheet({books,Scanner,onStart,onStartNew,onStartIsbn,onClose
   </ReadingSheet>;
 }
 
-function ReadingNow({books,settings,periods,onFinish,onEdit,onOpenStart,onGoRead,onGoGoal,onOpenCatalog}){
+const READING_SYNC_SHORT={offline:'Abgleich wartet auf Verbindung',busy:'Abgleich wird gleich wiederholt',unsaved:'Abgleich wartet',auth:'Dropbox neu verbinden',scope:'Dropbox-Berechtigung fehlt'};
+function readingSyncTime(iso,today){
+  const at=iso?new Date(iso):null;
+  if(!at||Number.isNaN(at.getTime()))return '';
+  const clock=`${String(at.getHours()).padStart(2,'0')}:${String(at.getMinutes()).padStart(2,'0')}`;
+  return localISODate(at)===today?`heute um ${clock}`:`am ${formatReadingDay(localISODate(at))} um ${clock}`;
+}
+function readingSyncLine(sync,today){
+  if(!sync.connected)return 'Mit Dropbox abgleichen';
+  if(sync.phase==='syncing')return 'Gleiche mit Dropbox ab …';
+  if(sync.phase==='error')return READING_SYNC_SHORT[sync.error]||'Abgleich hat nicht geklappt';
+  const when=readingSyncTime(sync.syncedAt,today);
+  return when?`Mit Dropbox abgeglichen, ${when}`:'Mit Dropbox verbunden';
+}
+function ReadingSyncSheet({sync,message,today,onClose}){
+  const [leaving,setLeaving]=useState(false);
+  const when=readingSyncTime(sync.syncedAt,today);
+  if(!sync.connected)return <ReadingSheet title="Abgleich mit Dropbox" onClose={onClose}>
+    <p className="rd-quiet">Dein Katalog und diese Ansicht zeigen dann auf allen Geräten dieselben Bücher. Die Bibliothek liegt als eine Datei in deiner Dropbox, im eigenen Ordner dieser App. Auf andere Dateien hat die App keinen Zugriff.</p>
+    <p className="rd-quiet">Du meldest dich einmal bei Dropbox an und kommst danach hierher zurück.</p>
+    <button type="button" className="rd-primary" onClick={()=>sync.connect()}>Mit Dropbox verbinden</button>
+  </ReadingSheet>;
+  const needsSignIn=sync.phase==='error'&&(sync.error==='auth'||sync.error==='scope');
+  return <ReadingSheet title="Abgleich mit Dropbox" onClose={onClose}>
+    <p className="rd-quiet" role="status">{sync.phase==='syncing'?'Gleiche gerade ab …':sync.phase==='error'?message(sync.error):when?`Alles abgeglichen, zuletzt ${when}.`:'Verbunden. Der erste Abgleich steht noch aus.'}</p>
+    {sync.phase==='error'&&when&&<p className="rd-quiet">Zuletzt abgeglichen {when}.</p>}
+    {needsSignIn&&sync.error==='auth'?<button type="button" className="rd-primary" onClick={()=>sync.connect()}>Dropbox neu verbinden</button>:<button type="button" className="rd-primary" aria-disabled={sync.phase==='syncing'} onClick={()=>{if(sync.phase!=='syncing')sync.syncNow();}}>Jetzt abgleichen</button>}
+    {leaving?<div className="rd-confirm"><p className="rd-quiet">Die Bücher bleiben auf diesem Gerät und in Dropbox. Sie werden nur nicht mehr abgeglichen.</p><button type="button" className="rd-secondary" onClick={()=>{sync.disconnect();onClose();}}>Wirklich trennen</button></div>:<button type="button" className="rd-link rd-center" onClick={()=>setLeaving(true)}>Dropbox trennen</button>}
+  </ReadingSheet>;
+}
+
+function ReadingNow({books,settings,periods,sync,onFinish,onEdit,onOpenStart,onGoRead,onGoGoal,onOpenCatalog,onOpenSync}){
   const {today,year,isDecember,goalYear}=periods;
   const reading=currentlyReading(books);
   const mine=readInYear(books,year);
@@ -161,6 +192,7 @@ function ReadingNow({books,settings,periods,onFinish,onEdit,onOpenStart,onGoRead
     </button>
     {isDecember&&<button type="button" className="rd-link rd-goalhint" onClick={onGoGoal}>{nextGoal?`Ziel für ${goalYear}: ${booksLabel(nextGoal)}`:`Ziel für ${goalYear} festlegen`}</button>}
     <button type="button" className="rd-link rd-catalog" onClick={onOpenCatalog}>Ganzen Katalog öffnen</button>
+    {sync?.available&&<button type="button" className={'rd-link rd-sync'+(sync.phase==='error'?' rd-sync-problem':'')} onClick={onOpenSync}>{readingSyncLine(sync,today)}</button>}
   </div>;
 }
 
@@ -251,7 +283,7 @@ const READING_TABS=[
   ['jahr','Jahr',<path key="p" d="M4 6h16v14H4zM4 10.5h16M8 3.5V7M16 3.5V7"/>]
 ];
 
-function ReadingApp({books,settings,onChangeBook,onSetGoal,onStartNew,onRemoveNew,onStartIsbn,onOpenCatalog,notify,Scanner,children}){
+function ReadingApp({books,settings,sync,syncMessage,onChangeBook,onSetGoal,onStartNew,onRemoveNew,onStartIsbn,onOpenCatalog,notify,Scanner,children}){
   const today=useReadingToday();
   const periods=useMemo(()=>readingPeriods(today),[today]);
   const [tab,setTab]=useState('jetzt');
@@ -317,12 +349,13 @@ function ReadingApp({books,settings,onChangeBook,onSetGoal,onStartNew,onRemoveNe
 
   return <div className="rd-root" lang="de" ref={rootRef}>
     <main className="rd-main" ref={mainRef} id="main-content" tabIndex={-1}>
-      {tab==='jetzt'&&<ReadingNow books={clean} settings={settings} periods={periods} onFinish={book=>setSheet({kind:'finish',id:book.id})} onEdit={book=>setSheet({kind:'edit',id:book.id})} onOpenStart={()=>setSheet({kind:'start'})} onGoRead={()=>go('gelesen')} onGoGoal={()=>{setSegment('ziel');go('jahr');}} onOpenCatalog={onOpenCatalog}/>}
+      {tab==='jetzt'&&<ReadingNow books={clean} settings={settings} periods={periods} onFinish={book=>setSheet({kind:'finish',id:book.id})} onEdit={book=>setSheet({kind:'edit',id:book.id})} onOpenStart={()=>setSheet({kind:'start'})} onGoRead={()=>go('gelesen')} onGoGoal={()=>{setSegment('ziel');go('jahr');}} onOpenCatalog={onOpenCatalog} sync={sync} onOpenSync={()=>setSheet({kind:'sync'})}/>}
       {tab==='gelesen'&&<ReadingRead books={clean} onOpen={book=>setSheet({kind:'book',id:book.id})}/>}
       {tab==='jahr'&&<ReadingYear books={clean} settings={settings} periods={periods} segment={activeSegment} onSegment={setSegment} onOpen={book=>setSheet({kind:'book',id:book.id})} onSetGoal={(year,goal)=>{onSetGoal(year,goal);notify(`Ziel für ${year}: ${booksLabel(goal)}`);}}/>}
     </main>
     <nav className="rd-nav" aria-label="Bereiche">{READING_TABS.map(([id,label,icon])=><button key={id} type="button" aria-current={tab===id?'page':undefined} onClick={()=>go(id)}><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" strokeLinecap="round">{icon}</svg>{label}</button>)}</nav>
     {children}
+    {sheet?.kind==='sync'&&sync?.available&&<ReadingSyncSheet sync={sync} message={syncMessage} today={today} onClose={()=>setSheet(null)}/>}
     {sheet?.kind==='start'&&<ReadingStartSheet books={clean} Scanner={Scanner} onStart={start} onStartNew={startNew} onStartIsbn={startIsbn} onClose={()=>setSheet(null)}/>}
     {sheetBook&&(sheet.kind==='finish'||sheet.kind==='book')&&<ReadingFinishSheet key={sheet.kind+sheetBook.id} book={sheetBook} today={today} finishing={sheet.kind==='finish'} onSave={finish} onClose={()=>setSheet(null)}/>}
     {sheetBook&&sheet.kind==='edit'&&<ReadingEditSheet key={sheetBook.id} book={sheetBook} today={today} onSave={(book,date)=>{change(book,{startedAt:date},'Gespeichert');setSheet(null);}} onPutAside={book=>{change(book,putAsidePatch(),'Weggelegt. Zählt nicht als gelesen.');setSheet(null);}} onClose={()=>setSheet(null)}/>}
