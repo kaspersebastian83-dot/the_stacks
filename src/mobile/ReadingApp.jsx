@@ -196,7 +196,7 @@ function ReadingSyncSheet({sync,message,today,onClose}){
   </ReadingSheet>;
 }
 
-const READING_NEXT_SHOWN=5;
+const READING_NEXT_SHOWN=4;
 // Where a book stands at home, as far as the catalogue knows.
 function readingPlace(book){
   const place=book?.location;
@@ -335,11 +335,17 @@ function ReadingNow({books,settings,periods,sync,onFinish,onEdit,onStart,onOpenS
   const mine=readInYear(books,year);
   const goal=readingGoalFor(settings,year);
   const nextGoal=isDecember?readingGoalFor(settings,goalYear):0;
-  const emptySlots=goal?Math.max(0,goal-mine.length):0;
   const pace=goal?goalProgress({goal,done:mine.length,year,today}).plan:'';
-  return <div className="rd-page">
+  return <div className="rd-page rd-page-now">
+    <div className="rd-head">
     <div className="rd-top"><span className="rd-brand">The Stacks</span>{onOpenShop&&<button type="button" className="rd-round rd-shop" onClick={onOpenShop} aria-label="Im Buchladen prüfen, ob du ein Buch schon hast"><svg aria-hidden="true" width="24" height="20" viewBox="0 0 24 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M3 3v14M7 3v14M10.5 3v14M14 3v6M17.5 3v4M21 3v3"/><circle cx="17.5" cy="14" r="3.6"/><path d="m20.2 16.8 2.3 2.3"/></svg></button>}</div>
     <ReadingHero colours={mine.map(book=>readingColours(book).background)} open={reading.length>0}/>
+    {/* The drawing shows the books of this year, the plate under it says how many they are. */}
+    <button type="button" className="rd-yearline" onClick={onGoRead}>
+      <span>{year} gelesen: <strong>{goal?`${formatReadingNumber(mine.length)} von ${goal===1?'1 Buch':`${formatReadingNumber(goal)} Büchern`}`:booksLabel(mine.length)}</strong></span>
+      {pace&&<span className="rd-quiet rd-pace">{pace}</span>}
+    </button>
+    </div>
     <h1 className="rd-h1 rd-hero-title">Ich lese gerade</h1>
     {!reading.length&&!free&&<p className="rd-empty rd-centered">Kein Buch angefangen. Such dir eins aus deinem Katalog aus.</p>}
     {free&&<div className="rd-stack rd-stack-free">
@@ -376,17 +382,11 @@ function ReadingNow({books,settings,periods,sync,onFinish,onEdit,onStart,onOpenS
         {rest.length>shown.length&&<button type="button" className="rd-link rd-next-all" onClick={()=>setAllNext(true)}>Alle {formatReadingNumber(rest.length)} zeigen</button>}
       </div>
     </section>
-    <button type="button" className="rd-yearline" onClick={onGoRead}>
-      <span>{year} gelesen: <strong>{goal?`${formatReadingNumber(mine.length)} von ${goal===1?'1 Buch':`${formatReadingNumber(goal)} Büchern`}`:booksLabel(mine.length)}</strong></span>
-      {pace&&<span className="rd-quiet rd-pace">{pace}</span>}
-      {(mine.length>0||emptySlots>0)&&<span className="rd-mini" aria-hidden="true">
-        {mine.map(book=>{const size=spineSize(book);return <span key={book.id} className="rd-mini-slot" style={{flexBasis:size.miniWidth}}><span style={{height:size.miniHeight,background:readingColours(book).background}}/></span>;})}
-        {Array.from({length:emptySlots},(_,index)=><span key={'empty'+index} className="rd-mini-slot" style={{flexBasis:13}}><span className="rd-empty-slot" style={{height:48+(index*5)%9}}/></span>)}
-      </span>}
-    </button>
+    <div className="rd-foot">
     {isDecember&&<button type="button" className="rd-link rd-goalhint" onClick={onGoGoal}>{nextGoal?`Ziel für ${goalYear}: ${booksLabel(nextGoal)}`:`Ziel für ${goalYear} festlegen`}</button>}
     <button type="button" className="rd-link rd-catalog" onClick={onOpenCatalog}>Ganzen Katalog öffnen</button>
     {sync?.available&&<button type="button" className={'rd-link rd-sync'+(sync.phase==='error'?' rd-sync-problem':'')} onClick={onOpenSync}>{readingSyncLine(sync,today)}</button>}
+    </div>
     <ReadingVignette/>
   </div>;
 }
