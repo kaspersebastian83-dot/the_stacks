@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from "react";
-import {advanceTimer,creditTimer,holdTimer,isTimerForgotten,isTimerRunning,nextRoundTimer,readOnTimer,restTimer,restoreTimer,resumeTimer,startTimer,stopTimer,timerChoice,timerClock,timerDue,timerLeft,timerLengths,timerWords} from "../core/reading-timer.mjs";
+import {advanceTimer,creditTimer,holdTimer,isTimerForgotten,isTimerRunning,nextRoundTimer,readOnTimer,restTimer,restoreTimer,resumeTimer,setRoundTimer,setRoundWords,startTimer,stopTimer,timerChoice,timerClock,timerDue,timerLeft,timerLengths,timerWords} from "../core/reading-timer.mjs";
 import {createMinutesLedger} from "../core/reading-minutes.mjs";
 import {ReadingClock} from "./ReadingClock.jsx";
 
@@ -51,7 +51,7 @@ function useScreenAwake(active){
 export function useReadingTimer({library,onForgotten}){
   const [choice,setChoice]=useState(()=>timerChoice(loadStored().choice));
   const [timer,setTimer]=useState(()=>restoreTimer(loadStored().timer));
-  const timerRef=useRef(timer),choiceRef=useRef(choice);
+  const timerRef=useRef(timer),choiceRef=useRef(choice),holding=useRef(false);
   const callbacks=useRef(null);callbacks.current={library,onForgotten};
   const [ledger]=useState(()=>createMinutesLedger({read:readNotes,write:writeNotes,lock:oneTab,ready:()=>callbacks.current.library.ready(),minutesOf:id=>callbacks.current.library.minutesOf(id),add:(id,minutes)=>callbacks.current.library.add(id,minutes)}));
   useEffect(()=>{ledger.settle();},[ledger]);
@@ -70,7 +70,8 @@ export function useReadingTimer({library,onForgotten}){
   }
   function close(){timerRef.current=null;saveStored(choiceRef.current,null);setTimer(null);}
   function look(){
-    const current=timerRef.current;if(!current)return;
+    // While the hand is held the round does not end: whoever wants five more minutes may take them in the last second.
+    const current=timerRef.current;if(!current||holding.current)return;
     const now=Date.now(),next=advanceTimer(current,now);
     if(isTimerForgotten(next,now)){
       const minutes=commit(next,now);close();
@@ -103,6 +104,8 @@ export function useReadingTimer({library,onForgotten}){
     timer,choice,close,
     choose:next=>{const value=timerChoice(next);choiceRef.current=value;setChoice(value);saveStored(value,timerRef.current);},
     start:book=>{unlockSound();const now=Date.now();commit(startTimer({id:`${now}-${Math.random().toString(36).slice(2,8)}`,bookId:book.id,title:book.title,sound:choiceRef.current.sound,...timerLengths(choiceRef.current)},now),now);},
+    keepOpen:on=>{holding.current=on;if(!on)look();},
+    setRound:minutes=>{holding.current=false;unlockSound();const now=Date.now(),current=timerRef.current;if(current)commit(setRoundTimer(current,minutes,now),now);},
     hold:step(holdTimer),resume:step(resumeTimer),rest:step(restTimer),next:step(nextRoundTimer),more:step(readOnTimer),stop:step(stopTimer)
   };
 }
@@ -114,7 +117,11 @@ export function ReadingTimerScreen({session}){
   const running=isTimerRunning(timer);
   useEffect(()=>{setNow(Date.now());if(!running)return undefined;const tick=setInterval(()=>setNow(Date.now()),250);return()=>clearInterval(tick);},[running,timer]);
   useEffect(()=>{ref.current?.focus();},[]);
-  const left=timerLeft(timer,now),words=timerWords(timer,now),all=timer.phase==='done'&&timer.finished>=4;
+  // The length the hand is dragged to, and for a moment after letting go what that means for the next rounds.
+  const [aim,setAim]=useState(null),[told,setTold]=useState(false);
+  useEffect(()=>{if(!told)return undefined;const quiet=setTimeout(()=>setTold(false),4000);return()=>clearTimeout(quiet);},[told,timer.focus,timer.total]);
+  const onSet=minutes=>{setAim(null);setTold(true);setNow(Date.now());session.setRound(minutes);};
+  const left=aim?aim*60000:timerLeft(timer,now),words=timerWords(timer,now),all=timer.phase==='done'&&timer.finished>=4;
   const [main,second]={
     focus:[running?session.hold:session.resume,session.stop],
     done:[all?session.stop:session.rest,session.more],
@@ -122,13 +129,14 @@ export function ReadingTimerScreen({session}){
     ready:[session.next,session.stop],
     summary:[session.close,session.next]
   }[timer.phase];
-  const counting=words.number!==undefined,number=seconds||left<60000?timerClock(left):String(words.number);
+  const counting=words.number!==undefined,number=seconds||left<60000?timerClock(left):String(aim||words.number);
+  const setting=timer.phase==='focus'&&(aim||told),line=setting?setRoundWords(aim?setRoundTimer(timer,aim,now):timer):words.line;
   return <main className="rd-timer" id="main-content" ref={ref} tabIndex={-1} aria-label="Lesezeit">
-    <ReadingClock timer={timer}/>
+    <ReadingClock timer={timer} now={now} aim={aim} onHold={session.keepOpen} onAim={setAim} onSet={onSet}/>
     <div className="rd-timer-plate"><strong>{timer.title}</strong><span>{words.plate}</span></div>
     <div className="rd-timer-face">
-      {counting?<button type="button" className="rd-number rd-timer-number" onClick={()=>setSeconds(value=>!value)} aria-label={`Noch ${number}${number.includes(':')?'':words.number===1?' Minute':' Minuten'}. Antippen für ${seconds?'Minuten':'Sekunden'}`}>{number}</button>:<h1 className="rd-h1 rd-big">{words.head}</h1>}
-      <p aria-live="polite">{words.line}</p>
+      {counting?<button type="button" className="rd-number rd-timer-number" onClick={()=>setSeconds(value=>!value)} aria-label={`Noch ${number}${number.includes(':')?'':number==='1'?' Minute':' Minuten'}. Antippen für ${seconds?'Minuten':'Sekunden'}`}>{number}</button>:<h1 className="rd-h1 rd-big">{words.head}</h1>}
+      <p aria-live="polite">{line}</p>
     </div>
     <div className="rd-timer-do"><button type="button" className="rd-primary" onClick={main}>{words.main}</button><button type="button" className="rd-link" onClick={second}>{words.second}</button></div>
   </main>;

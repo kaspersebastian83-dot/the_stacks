@@ -5,7 +5,7 @@ const {pathToFileURL}=require('node:url');
 const root=path.resolve(__dirname,'..');
 
 (async()=>{
-  const {CLOCK_ARBORS:A,CLOCK_TURNS:T,CLOCK_WHEELS:W,CENTRE_TOOTH,TRAIN_TOOTH,meshError,dialBands,dialSeconds,easeClock,handAngle,windOffset}=await import(pathToFileURL(path.join(root,'src/core/clockwork.mjs')).href);
+  const {CLOCK_ARBORS:A,CLOCK_TURNS:T,CLOCK_WHEELS:W,CENTRE_TOOTH,TRAIN_TOOTH,meshError,dialBands,dialSeconds,dragSeconds,easeClock,handAngle,isOnHand,turnBetween,windOffset}=await import(pathToFileURL(path.join(root,'src/core/clockwork.mjs')).href);
 
   // The gears: every pinion sits at the right distance and its teeth stay in the gaps, however long the clock runs.
   const pairs=[['centre',W.centre,'second'],['centre',W.centre,'secondRight'],['second',W.second,'third'],['secondRight',W.second,'thirdRight'],['third',W.third,'escape'],['thirdRight',W.third,'escape']];
@@ -44,9 +44,19 @@ const root=path.resolve(__dirname,'..');
     assert.equal(Math.abs(offset%2),0);assert.ok(Math.abs(seconds+offset-train-60)<=1);
   }
 
+  // Dragging the hand: the way around the dial is added up, and the hand waits at both ends of its range.
+  const range={min:5,max:90},turn=(seconds,degrees)=>{for(let i=0;i<Math.abs(degrees)/5;i++)seconds=dragSeconds(seconds,Math.sign(degrees)*5,range);return seconds;};
+  assert.equal(turnBetween(170,-170),20);assert.equal(turnBetween(-170,170),-20);
+  assert.equal(turn(1500,-60),2100,'Against the clock: ten minutes more');
+  assert.equal(turn(3000,-180),4800,'Beyond the hour it goes on');
+  assert.ok(turn(1500,200)<300);assert.equal(turn(turn(1500,200),-200),1500,'Past the end and back is where it was');
+  assert.ok(turn(1500,5000)>=300-3600&&turn(1500,-5000)<=5400+3600,'Many turns too far do not have to be turned back');
+  assert.ok(isOnHand(-90,0,900,28)&&isOnHand(-90,20,900,28)&&!isOnHand(-90,40,900,28)&&!isOnHand(90,0,900,28),'Only the hand itself can be taken');
+
   const clock=fs.readFileSync(path.join(root,'src/mobile/ReadingClock.jsx'),'utf8'),screen=fs.readFileSync(path.join(root,'src/mobile/ReadingTimer.jsx'),'utf8');
-  assert.ok(screen.includes('<ReadingClock timer={timer}/>'),'The clock is the picture of the timer');
+  assert.ok(screen.includes('<ReadingClock timer={timer} '),'The clock is the picture of the timer');
   assert.ok(clock.includes('prefers-reduced-motion: reduce'),'The motion respects the setting for less motion');
-  assert.ok(clock.includes('if(isTimerRunning(timer)||wind||swing||struck)frame=requestAnimationFrame(step);'),'When nothing moves, nothing runs');
+  assert.ok(clock.includes('if(isTimerRunning(timer)||wind||swing||struck||aim!==null)frame=requestAnimationFrame(step);'),'When nothing moves, nothing runs');
+  assert.ok(clock.includes('latest.current.onHold(true);')&&clock.includes('latest.current.onHold(false);')&&screen.includes('!current||holding.current'),'A round does not end from the moment the hand is touched until it is let go');
   console.log('Clockwork regression checks passed: gears, dial, long rounds, winding.');
 })().catch(error=>{console.error(error);process.exit(1);});
