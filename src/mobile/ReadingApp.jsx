@@ -4,7 +4,7 @@ import {READING_GOAL_MAX,READING_GOAL_MIN,booksLabel,clampReadingGoal,currentlyR
 import {YEAR_PICTURE_FORMATS,drawYearPicture,loadPictureFonts} from "./yearPicture.js";
 import {ReadingCrown,ReadingHero,ReadingLandscape,ReadingMonthStack,ReadingPickScene,ReadingPlant,ReadingSpineStar,ReadingVignette} from "./drawings.jsx";
 import {TIMER_FOCUS,TIMER_REST,TIMER_RHYTHMS,readMinutesOf,readingTimeLabel} from "../core/reading-timer.mjs";
-import {ReadingTimerIcon,ReadingTimerScreen,useReadingTimer} from "./ReadingTimer.jsx";
+import {ReadingTimerScreen,useReadingTimer} from "./ReadingTimer.jsx";
 import "./reading.css";
 
 // Phone view of The Stacks: what I am reading now, what I have read, the year review and the reading goal.
@@ -399,11 +399,15 @@ function ReadingNow({books,settings,periods,sync,onFinish,onEdit,onStart,onOpenS
   const nextGoal=isDecember?readingGoalFor(settings,goalYear):0;
   const canPick=pickPool(books).length>1;
   const lookBack=lookBackMonth(books,today),month=lookBack?monthReview(books,lookBack,today):null;
+  const hero=<ReadingHero colours={mine.map(book=>readingColours(book).background)} open={reading.length>0}/>;
   const pace=goal?goalProgress({goal,done:mine.length,year,today}).plan:'';
   return <div className="rd-page rd-page-now">
     <div className="rd-head">
     <div className="rd-top"><span className="rd-brand">The Stacks</span>{onOpenShop&&<button type="button" className="rd-round rd-shop" onClick={onOpenShop} aria-label="Im Buchladen prüfen, ob du ein Buch schon hast"><svg aria-hidden="true" width="24" height="20" viewBox="0 0 24 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M3 3v14M7 3v14M10.5 3v14M14 3v6M17.5 3v4M21 3v3"/><circle cx="17.5" cy="14" r="3.6"/><path d="m20.2 16.8 2.3 2.3"/></svg></button>}</div>
-    <ReadingHero colours={mine.map(book=>readingColours(book).background)} open={reading.length>0}/>
+    {/* With a book in progress the window is the way into the reading timer; the little sign hanging in it says so. */}
+    {onOpenTimer&&reading.length>0
+      ?<button type="button" className="rd-hero rd-hero-button" onClick={onOpenTimer} aria-label="Lesezeit starten">{hero}<span className="rd-hero-sign" aria-hidden="true">Lesezeit</span></button>
+      :hero}
     {/* The drawing shows the books of this year, the plate under it says how many they are. */}
     <button type="button" className="rd-yearline" onClick={onGoRead}>
       <span>{year} gelesen: <strong>{goal?`${formatReadingNumber(mine.length)} von ${goal===1?'1 Buch':`${formatReadingNumber(goal)} Büchern`}`:booksLabel(mine.length)}</strong></span>
@@ -427,8 +431,7 @@ function ReadingNow({books,settings,periods,sync,onFinish,onEdit,onStart,onOpenS
     {readingRows(reading).map(row=>row.length===2
       ?<div key={row[0].id} className="rd-pair">{row.map(book=><ReadingNowCard key={book.id} book={book} today={today} stand onFinish={onFinish} onEdit={onEdit}/>)}</div>
       :<ReadingNowCard key={row[0].id} book={row[0]} today={today} onFinish={onFinish} onEdit={onEdit}/>)}
-    {!free&&<div className={onOpenTimer&&reading.length>0?'rd-start-row':'rd-stack'}>
-      {onOpenTimer&&reading.length>0&&<button type="button" className="rd-secondary" onClick={onOpenTimer}><ReadingTimerIcon/>Lesezeit</button>}
+    {!free&&<div className="rd-stack">
       <button type="button" className="rd-add" onClick={onOpenStart}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 3v12M3 9h12"/></svg>Buch anfangen</button>
     </div>}
     <section className="rd-next" aria-label={free?'Danach':'Als Nächstes'}>
