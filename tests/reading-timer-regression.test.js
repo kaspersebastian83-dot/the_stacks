@@ -118,6 +118,7 @@ const root=path.join(__dirname,'..');
   assert.ok(app.includes("finishedAt:'',readMinutes:0,readCount:0"),'A second physical copy starts without reading time');
   const phone=fs.readFileSync(path.join(root,'src/mobile/ReadingApp.jsx'),'utf8');
   assert.ok(phone.includes('onOpenTimer&&reading.length>0'),'Without a book in progress there is nothing to time');
+  assert.ok(/onOpenTimer&&reading\.length>0\s*\?<button type="button" className="rd-hero rd-hero-button" onClick=\{onOpenTimer\} aria-label="Lesezeit starten">/.test(phone),'The picture on the Jetzt page opens the timer');
   const hook=fs.readFileSync(path.join(root,'src/mobile/ReadingTimer.jsx'),'utf8');
   assert.ok(hook.includes("navigator.wakeLock.request('screen')")&&hook.includes("addEventListener('visibilitychange'"),'The screen stays awake while the timer runs, also after coming back to the app');
 

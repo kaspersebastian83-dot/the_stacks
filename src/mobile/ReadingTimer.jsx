@@ -107,7 +107,6 @@ export function useReadingTimer({library,onForgotten}){
   };
 }
 
-export function ReadingTimerIcon(){return <svg aria-hidden="true" width="22" height="18" viewBox="0 0 22 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M1.5 15.5h19M5 15.5a6 6 0 0 1 12 0M11 2.5v3M3.6 6l1.9 2M18.4 6l-1.9 2"/></svg>;}
 
 export function ReadingTimerScreen({session}){
   const {timer}=session,ref=useRef(null);
