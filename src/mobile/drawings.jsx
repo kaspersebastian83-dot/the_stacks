@@ -232,3 +232,64 @@ export function ReadingVignette(){
 }
 // The star at the head of a five-star spine.
 export function ReadingSpineStar(){return <svg className="rd-spine-star rd-draw" viewBox="0 0 13 13" aria-hidden="true" focusable="false"><Star x={6.5} y={6.9} size={5.6}/></svg>;}
+
+// The reading timer. The window is the clock: the sun runs down the dotted path and sets when the round is over, a dot for every
+// fifth of it. Every finished round lays a book on the pile; the break is a night with a rising moon and a cup of tea.
+const TIMER_SUN={a:[104,132],b:[232,6],c:[286,330]};
+const TIMER_BOOKS=[['#8aa8d3',112,24,0,false],['#ebc65a',98,22,-5,true],['#e7a08e',106,24,4,false],['#bfdccb',90,21,-2,true]];
+const TIMER_STARS=[[96,120,6],[132,70,4.8],[178,46,6.6],[226,84,4.5],[262,60,5.4],[306,128,5.1],[70,190,4.5],[212,140,3.9],[322,196,4.5],[150,150,3.9]];
+function sunAt(share){const {a,b,c}=TIMER_SUN,u=1-share;return [0,1].map(i=>round(u*u*a[i]+2*u*share*b[i]+share*share*c[i]));}
+export function ReadingTimerScene({phase,share,finished}){
+  const clip='rd-timer-'+useId().replace(/[^a-zA-Z0-9]/g,''),night=phase==='break',reading=phase==='focus'||phase==='ready';
+  const x=40,y=16,w=310,h=374,r=w/2,sea=296,cx=x+r,cy=y+r,base=356,px=166,R=r+4;
+  const arch=`M${x} ${y+h} V${y+r} A${r} ${r} 0 0 1 ${x+w} ${y+r} V${y+h} Z`;
+  const on=degrees=>[cx+R*Math.cos(degrees*Math.PI/180),cy+R*Math.sin(degrees*Math.PI/180)].map(round),[p1x,p1y]=on(188),[p2x,p2y]=on(259);
+  const corner=<g>
+    <path d={`M${x-8} ${y-8} L${p2x} ${y-8} L${p2x} ${p2y} A${R} ${R} 0 0 0 ${p1x} ${p1y} L${x-8} ${p1y} Z`} style={fill('coral')}/>
+    <path strokeWidth="1" d={[16,32,48,64,80,96].map(s=>`M${x-8} ${y-8+s} L${x-8+s} ${y-8}`).join('')}/>
+    <circle cx={x} cy={y} r="4" style={fill('bg')}/>
+    <rect x={x-8} y={p1y} width="4.6" height={round(y+h-p1y)} strokeWidth="1" style={fill('sea')}/>
+  </g>;
+  const done=phase==='focus'?share:phase==='done'?1:.12,sun=sunAt(done);
+  const moon=[round(286-60*share),round(250-130*Math.sin(share*Math.PI/2))];
+  const dusk=phase==='done'?.7:Math.max(0,done-.45);
+  let top=base;
+  const pile=TIMER_BOOKS.map(([colour,width,height,dx,flip])=>{top-=height;return {colour,width,height,x:px-width/2+dx,y:top,flip,middle:px+dx};});
+  const last=pile[finished-1],seat=last?[last.middle,last.y]:[px,344];
+  return <svg className={'rd-timer-scene rd-draw'+(night?' rd-night':'')} viewBox="0 0 390 424" aria-hidden="true" focusable="false">
+    <defs><clipPath id={clip}><path d={arch}/></clipPath></defs>
+    <g clipPath={`url(#${clip})`}>
+      <rect x={x-2} y={y-2} width={w+4} height={h+4} stroke="none" style={fill('sky')}/>
+      {night?<>
+        {TIMER_STARS.map(([a,b,size],index)=><Star key={index} x={a} y={b} size={size}/>)}
+        <g transform={`translate(${moon})`}><path d="M8 -25 A26 26 0 1 0 25 8 A21 21 0 0 1 8 -25Z" style={fill('sun')}/></g>
+      </>:<>
+        <rect x={x-2} y={y-2} width={w+4} height={h+4} stroke="none" style={fill('coral')} opacity={round(dusk*10)/10}/>
+        <path strokeWidth="1.4" strokeDasharray="1.5 6" d={`M${TIMER_SUN.a} Q${TIMER_SUN.b} ${TIMER_SUN.c}`}/>
+        {[1,2,3,4].map(part=>{const [a,b]=sunAt(part/5);return <circle key={part} cx={a} cy={b} r="2.6" strokeWidth="1" style={fill('bg')}/>;})}
+        <g transform={`translate(${sun})`}><circle r="27" style={fill('sun')}/><path strokeWidth=".9" d="M-14 -8 q11 -10 23 -1"/></g>
+      </>}
+      <path d={`M40 ${sea} L66 ${sea-30} L80 ${sea-18} L98 ${sea-26} L118 ${sea}Z`} style={fill('coral')}/><path strokeWidth=".8" d={`M66 ${sea-30} l6 17 M98 ${sea-26} l-2 15`}/>
+      <Cloud x={172} y={sea} size={1.35}/><Cloud x={92} y={sea} size={.72}/><Cloud x={338} y={sea} size={.6}/>
+      {!night&&<Birds d="M78 226 q5 -5 9 0 q4 -5 9 0 M104 244 q4 -4 7 0 q3 -4 7 0"/>}
+      <rect x={x-2} y={sea} width={w+4} height={y+h-sea+2} stroke="none" style={fill('sea')}/><path d={`M${x} ${sea} H${x+w}`}/>
+      <path strokeWidth="1" opacity=".55" style={{stroke:'var(--rd-foam)'}} d={`M62 ${sea+18} h18 M86 ${sea+58} h14 M306 ${sea+66} h20 M54 ${sea+80} h12`}/>
+      <g transform={`translate(${night?moon[0]:sun[0]} 0)`}><path strokeWidth="1.6" style={{stroke:'var(--rd-sun)'}} d={`M-17 ${sea+9} h34 M-11 ${sea+18} h26 M-16 ${sea+27} h22 M-5 ${sea+36} h14`}/></g>
+      <path strokeWidth="1.1" d={`M${px-74} ${base+3} q4 -17 24 -14 q22 -9 48 -3 q36 -7 50 4 q18 1 22 13Z`} style={fill('rock')}/>
+      <Ripple x={px} y={base+3} size={80}/>
+      {pile.map((book,index)=>index<finished
+        ?<Lying key={index} x={book.x} y={book.y} width={book.width} height={book.height} colour={book.colour} flip={book.flip}/>
+        :<rect key={index} x={book.x} y={book.y} width={book.width} height={book.height} rx="2" strokeDasharray="4 4" strokeWidth="1.2" opacity=".75" style={{stroke:'var(--rd-dash)'}}/>)}
+      <g transform={`translate(${seat})`}>{reading
+        ?<><path d="M0 0 l-29 -12 v-17 l29 12 l29 -12 v17 Z" style={fill('cloud')}/><path strokeWidth="1.1" d="M0 0 v-17"/><path strokeWidth=".8" d="M-23 -21.5 l17 7 M-23 -16.5 l17 7 M6 -14.5 l17 -7 M6 -9.5 l17 -7"/></>
+        :<><path d="M13 -18 q15 -2 12 8 q-3 7 -15 5" strokeWidth="3.6"/><path d="M13 -18 q15 -2 12 8 q-3 7 -15 5" strokeWidth="1.6" style={{stroke:'var(--rd-coral)'}}/><path d="M-17 -22 h32 q0 21 -10 21 h-12 q-10 0 -10 -21Z" style={fill('coral')}/><ellipse cx="-1" cy="-22" rx="16" ry="3.4" style={fill('cloud')}/><path strokeWidth="1.5" style={{stroke:'var(--rd-foam)'}} d="M-7 -31 q-5 -6 0 -11 q5 -6 0 -12 M4 -31 q-5 -6 0 -11 q5 -6 0 -12"/></>}
+      </g>
+    </g>
+    {corner}<g transform={`translate(${2*cx} 0) scale(-1 1)`}>{corner}</g>
+    <Frame d={arch}/>
+    <rect x={x-9} y={y+h} width={w+18} height="12" rx="2" style={fill('sea')}/>
+    <path strokeWidth=".9" opacity=".7" style={{stroke:'var(--rd-foam)'}} d={hatch(x-9,y+h,28,12,4)+hatch(x+w-19,y+h,28,12,4)}/>
+    <Branch x={24} y={424} height={196} pairs={7} turn={-3} colour="blue2" length={33} width={9}/><Grass x={48} y={424} blades={5} length={50}/><Mushroom x={66} y={423} size={1.3}/><Mushroom x={83} y={424} size={.9}/>
+    <Leaf x={342} y={424} length={84} width={19} turn={-18} colour="teal2"/><Leaf x={372} y={424} length={64} width={16} turn={10} colour="teal"/><Bud from={[352,424]} to={[338,226]} bend={28} size={10}/><Bud from={[366,424]} to={[375,300]} bend={-20} size={8}/>
+  </svg>;
+}

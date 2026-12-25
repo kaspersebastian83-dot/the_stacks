@@ -73,6 +73,16 @@ const root=path.join(__dirname,'..');
   assert.equal(copyOf(sync.mergeLibraries({base,local:desk,remote:phone}),'c1').status,'dnf');
   assert.deepEqual(sync.mergeLibraries({base,local:phone,remote:desk}).report.conflicts,['c1']);
 
+  // Minutes read with the timer arrive on the other device, and they survive a change made to the same book elsewhere.
+  phone=change(library([1,2,3]),'c1',{readMinutes:25},'2026-12-25T10:00:00.000Z');
+  assert.equal(copyOf(sync.mergeLibraries({base,local:library([1,2,3]),remote:phone}),'c1').readMinutes,25);
+  desk=change(library([1,2,3]),'c1',{rating:4},'2026-12-25T11:00:00.000Z');
+  for(const [local,remote] of [[phone,desk],[desk,phone]]){
+    const both=copyOf(sync.mergeLibraries({base,local,remote}),'c1');
+    assert.equal(both.rating,4);assert.equal(both.readMinutes,25,'The later change of the book does not wipe out the minutes');
+  }
+  assert.ok(!('readMinutes' in copyOf(sync.mergeLibraries({base,local:library([1,2,3]),remote:desk}),'c1')),'A book without minutes gets no field from a merge');
+
   // Deleted on one side and untouched on the other: it goes. Its work and edition go with it.
   merged=sync.mergeLibraries({base,local:remove(library([1,2,3]),2),remote:library([1,2,3])});
   assert.deepEqual(ids(merged),['c1','c3']);assert.deepEqual(merged.report.removedThere,['c2']);
