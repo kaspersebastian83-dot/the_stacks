@@ -65,6 +65,19 @@ function ring(outer,inner,degrees){
 }
 export function dialBands(seconds){return {band:ring(142.6,114,Math.min(3600,seconds)/10),lap:ring(120,114,Math.max(0,seconds-3600)/10)};}
 
+// Dragging the hand. A finger goes round in a circle, the time does not: the turns are added up, so the hand stops at both
+// ends of its range and waits there until the finger comes back. A whole turn too far is taken off again.
+export function turnBetween(from,to){return ((to-from)%360+540)%360-180;}
+export function dragSeconds(seconds,turned,{min,max}){
+  const next=seconds-turned*10;
+  return next<min*60-3600?next+3600:next>max*60+3600?next-3600:next;
+}
+// Whether a finger at x, y (from the middle of the dial) is on the hand. `reach` is how far beside it still counts.
+export function isOnHand(x,y,seconds,reach){
+  const angle=(handAngle(seconds)-90)*RAD,along=x*Math.cos(angle)+y*Math.sin(angle),beside=Math.abs(y*Math.cos(angle)-x*Math.sin(angle));
+  return along>30&&along<150&&beside<=reach;
+}
+
 // What the train has to be ahead of the dial by, so that a wound clock ticks on in step: always an even number of seconds,
-// as every second beat finds the escape wheel in the same place.
-export function windOffset(train,seconds){return 2*Math.round((train+60-seconds)/2);}
+// as every second beat finds the escape wheel in the same place. `more` is how far the wheels turn on the way.
+export function windOffset(train,seconds,more=60){return 2*Math.round((train+more-seconds)/2);}

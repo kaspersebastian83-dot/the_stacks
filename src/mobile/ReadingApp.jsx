@@ -566,7 +566,7 @@ function ReadingTimerSheet({books,choice,onChoose,onStart,onClose}){
     </div>}
     <button type="button" className="rd-timer-switch" role="switch" aria-checked={choice.sound} onClick={()=>onChoose({...choice,sound:!choice.sound})}>Leiser Gong am Ende der Runde<i aria-hidden="true"/></button>
     <button type="button" className="rd-primary" onClick={()=>onStart(book)}>Anfangen zu lesen</button>
-    <p className="rd-quiet rd-small rd-centered">Vier Runden, dann eine lange Pause. Aufhören geht jederzeit.</p>
+    <p className="rd-quiet rd-small rd-centered">Vier Runden, dann eine lange Pause. Am Zeiger der Uhr stellst du die Länge nach.</p>
   </ReadingSheet>;
 }
 

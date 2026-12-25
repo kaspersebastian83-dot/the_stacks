@@ -1,6 +1,6 @@
-import React,{memo,useId,useLayoutEffect,useRef} from "react";
-import {CENTRE_TOOTH,CLOCK_ARBORS,CLOCK_TURNS,CLOCK_WHEELS,TRAIN_TOOTH,clockPoint,dialBands,dialSeconds,easeClock,handAngle,windOffset} from "../core/clockwork.mjs";
-import {isTimerRunning,timerLeft} from "../core/reading-timer.mjs";
+import React,{memo,useEffect,useId,useLayoutEffect,useRef} from "react";
+import {CENTRE_TOOTH,CLOCK_ARBORS,CLOCK_TURNS,CLOCK_WHEELS,TRAIN_TOOTH,clockPoint,dialBands,dialSeconds,dragSeconds,easeClock,handAngle,isOnHand,turnBetween,windOffset} from "../core/clockwork.mjs";
+import {isTimerRunning,roundLimits,timerLeft} from "../core/reading-timer.mjs";
 import {Birds,Branch,Bud,Cloud,Frame,Grass,Leaf,Lying,Mushroom,Ripple,Star,fill,hatch} from "./drawings.jsx";
 
 // The face of the reading timer: a clock in the arched window. The hand runs towards the bell at the top, the band shows the
@@ -73,7 +73,7 @@ const Dial=memo(function Dial({struck}){
     <path strokeWidth="1" d={minor}/><path strokeWidth="2.2" d={major}/>
     {DIAL.map(minutes=>{const [x,y]=clockPoint(127,-90-minutes*6).split(' ').map(Number);return <text key={minutes} x={x} y={y} dy=".36em" textAnchor="middle" className={minutes%10?'rd-dial-number rd-dial-five':'rd-dial-number'}>{minutes}</text>;})}
     <g transform="translate(0 -127)"><g data-part="bell"><path strokeWidth="1.2" d="M-9.5 6.5 Q-6.5 3.5 -6.5 -1.5 Q-6 -8 0 -8.5 Q6 -8 6.5 -1.5 Q6.5 3.5 9.5 6.5Z" style={fill('must')}/><path strokeWidth="1.2" d="M-2.5 6.5 a2.5 2.5 0 0 0 5 0Z" style={fill('coral')}/></g>{struck&&<path strokeWidth="1.5" d="M-14 -6 q-4 5 -1 10 M14 -6 q4 5 1 10"/>}</g>
-    <g data-part="hand"><path strokeWidth="1.2" d="M-3.6 26 Q0 31 3.6 26 L2.8 0 L2.2 -78 L4.8 -92 L0 -117 L-4.8 -92 L-2.2 -78 L-2.8 0Z" style={fill('hand')}/><circle cy="-71" r="6.5" strokeWidth="1.2" style={fill('hand')}/><circle cy="-71" r="3" strokeWidth="1" style={fill('cloud')}/></g>
+    <g data-part="hand"><path strokeWidth="1.2" d="M-3.6 26 Q0 31 3.6 26 L2.8 0 L2.2 -78 L4.8 -92 L0 -117 L-4.8 -92 L-2.2 -78 L-2.8 0Z" style={fill('hand')}/><g className="rd-grip"><circle cy="-71" r="6.5" strokeWidth="1.2"/><circle cy="-71" r="3" strokeWidth="1" style={fill('cloud')}/></g></g>
     <circle r="8" style={fill('hand')}/><circle r="3.4" strokeWidth="1" style={fill('must')}/>
   </>;
 });
@@ -130,11 +130,13 @@ const ClockScene=memo(function ClockScene({phase,finished}){
 });
 
 const WIND=1500,SWING=5,FRAME=32;
+// While the hand is dragged, a minute moves the train by two beats: every step clicks, and nothing spins.
+const CLICK=2/60;
 // The motion is drawn straight into the picture; React only draws it again when the phase or the pile changes. The time always
 // comes from the timer itself, so the clock is right again after the phone slept. When nothing moves, nothing runs.
 function createClockMotion(){
   const calm=window.matchMedia?.('(prefers-reduced-motion: reduce)');
-  let timer=null,parts=[],drawn={},shown=null,train=0,offset=0,wind=null,phase=0,slip=0,swing=0,struck=0,last=0,frame=0;
+  let timer=null,parts=[],drawn={},shown=null,train=0,offset=0,wind=null,phase=0,slip=0,swing=0,struck=0,last=0,frame=0,aim=null,grabbed=null,released=0;
   const seconds=now=>timer.phase==='focus'||timer.phase==='break'?dialSeconds(timerLeft(timer,now)/1000,timer.total/1000,isTimerRunning(timer)&&!calm?.matches):0;
   function put(name,attribute,value){if(drawn[name]===value)return;drawn[name]=value;parts.forEach(part=>{if(part.dataset.part===name)part.setAttribute(attribute,value);});}
   function paint(now){
@@ -145,14 +147,20 @@ function createClockMotion(){
     const {band,lap}=dialBands(shown);put('band','d',band);put('lap','d',lap);
     put('dusk','opacity',(timer.phase==='done'?.6:timer.phase==='focus'?Math.max(0,.6-shown*1000/timer.total):0).toFixed(2));
   }
+  function run(now){if(!frame){last=now;frame=requestAnimationFrame(step);}}
+  // Takes the hand to its place and the wheels along with it, so that both are in step again.
+  function settle(target,now,length,more){offset=windOffset(train,target,more);wind={from:shown,train,at:now,length};}
   function step(){
     frame=0;
     const now=Date.now(),wait=now-last;
-    if(wait>=0&&wait<FRAME-4&&!wind){frame=requestAnimationFrame(step);return;}
+    if(wait>=0&&wait<FRAME-4&&!wind&&aim===null){frame=requestAnimationFrame(step);return;}
     const time=Math.min(.1,Math.max(0,wait/1000)),running=isTimerRunning(timer)&&!calm?.matches,target=seconds(now);
     last=now;
-    if(wind){
-      const share=calm?.matches?1:Math.min(1,Math.max(0,(now-wind.at)/WIND)),done=easeClock(share);
+    if(aim!==null){
+      shown=calm?.matches||Math.abs(aim-shown)<.5?aim:shown+(aim-shown)*(1-Math.exp(-22*time));
+      train=grabbed.train+(shown-grabbed.shown)*CLICK;
+    }else if(wind){
+      const share=calm?.matches?1:Math.min(1,Math.max(0,(now-wind.at)/wind.length)),done=easeClock(share);
       shown=wind.from+(target-wind.from)*done;train=wind.train+(target+offset-wind.train)*done;
       if(share===1)wind=null;
     }else{shown=target;train=shown+offset;}
@@ -161,7 +169,7 @@ function createClockMotion(){
     if(struck&&now-struck>4000)struck=0;
     if(!running&&swing<.03)swing=0;
     paint(now);
-    if(isTimerRunning(timer)||wind||swing||struck)frame=requestAnimationFrame(step);
+    if(isTimerRunning(timer)||wind||swing||struck||aim!==null)frame=requestAnimationFrame(step);
   }
   return {
     // Called after every drawing of the scene: the parts may be new ones, and the timer may have taken a step.
@@ -172,22 +180,80 @@ function createClockMotion(){
         const target=seconds(now),fresh=!before&&next.phase==='focus'&&isTimerRunning(next)&&next.left===next.total&&now-next.since<WIND;
         if(!before){shown=fresh?0:target;train=shown;swing=isTimerRunning(next)&&!fresh?SWING:0;}
         // Setting the clock: the hand runs to its new place and the wheels turn along with it.
-        if(!calm?.matches&&Math.abs(target-shown)>2){offset=windOffset(train,target);wind={from:shown,train,at:now};}
+        if(!calm?.matches&&now-released<500)settle(target,now,260,0);
+        else if(!calm?.matches&&Math.abs(target-shown)>2)settle(target,now,WIND,60);
         else if(wind)wind=null;
-        if(isTimerRunning(next)&&!(before&&isTimerRunning(before)))slip=((phase-timerLeft(next,now)/1000)%2+3)%2-1;
+        if(isTimerRunning(next))slip=((phase-timerLeft(next,now)/1000)%2+3)%2-1;
         if(before&&isTimerRunning(before)&&(next.phase==='done'||next.phase==='ready')&&now-next.since<4000&&!calm?.matches)struck=now;
-        if(!wind){shown=target;train=shown+offset;}
+        if(!wind&&aim===null){shown=target;train=shown+offset;}
       }
-      paint(now);
-      if(!frame){last=now;frame=requestAnimationFrame(step);}
+      paint(now);run(now);
+    },
+    seconds:()=>shown,
+    aim(value){if(aim===null){grabbed={shown,train};wind=null;}aim=value;run(Date.now());},
+    release(){
+      if(aim===null)return;
+      const now=Date.now();
+      aim=null;released=now;if(!calm?.matches)settle(seconds(now),now,400,0);run(now);
     },
     stop(){cancelAnimationFrame(frame);frame=0;}
   };
 }
 
-export function ReadingClock({timer}){
+// Dragging the hand with a finger or the mouse. The hand has to be touched itself, so that a tap on the dial changes nothing.
+// `onAim(minutes)` follows the finger, `onAim(null)` is a drag that was broken off, `onSet(minutes)` is the length it was left at.
+const DIAL_RADIUS=150,FINGER=28;
+function ClockHand({timer,motion,onAim,onSet}){
+  const drag=useRef(null),latest=useRef(null);latest.current={timer,onAim,onSet};
+  function place(event){
+    const box=event.currentTarget.getBoundingClientRect(),scale=box.width/(2*DIAL_RADIUS)||1,x=(event.clientX-box.left)/scale-DIAL_RADIUS,y=(event.clientY-box.top)/scale-DIAL_RADIUS;
+    return {x,y,scale,angle:Math.atan2(y,x)*180/Math.PI};
+  }
+  function begin(event){
+    if(drag.current||!event.isPrimary||event.button>0)return;
+    const {x,y,scale,angle}=place(event),seconds=motion.current.seconds();
+    if(!isOnHand(x,y,seconds,FINGER/scale))return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    drag.current={id:event.pointerId,angle,seconds,from:seconds,limits:roundLimits(timer,Date.now()),minutes:null};
+  }
+  function move(event){
+    const held=drag.current;if(held?.id!==event.pointerId)return;
+    const {x,y,angle}=place(event);
+    // Close to the middle a small step is a wild turn.
+    if(Math.hypot(x,y)<24)return;
+    held.seconds=dragSeconds(held.seconds,turnBetween(held.angle,angle),held.limits);held.angle=angle;
+    if(held.minutes===null&&Math.abs(held.seconds-held.from)<20)return;
+    const minutes=Math.min(held.limits.max,Math.max(held.limits.min,Math.round(held.seconds/60)));
+    if(minutes===held.minutes)return;
+    held.minutes=minutes;motion.current.aim(minutes*60);latest.current.onAim(minutes);
+  }
+  function end(keep){
+    const held=drag.current;drag.current=null;
+    if(!held||held.minutes===null)return;
+    motion.current?.release();
+    if(keep)latest.current.onSet(held.minutes);else latest.current.onAim(null);
+  }
+  const endRef=useRef(end);endRef.current=end;
+  useEffect(()=>{
+    const hidden=()=>{if(document.visibilityState!=='visible')endRef.current(false);};
+    document.addEventListener('visibilitychange',hidden);
+    return()=>{document.removeEventListener('visibilitychange',hidden);endRef.current(false);};
+  },[]);
+  const mine=keep=>event=>{if(drag.current?.id===event.pointerId)end(keep);};
+  return <div className="rd-timer-dial" onPointerDown={begin} onPointerMove={move} onPointerUp={mine(true)} onPointerCancel={mine(false)} onLostPointerCapture={mine(false)}/>;
+}
+
+// `aim` is the number of minutes the hand is being dragged to. The slider does the same for VoiceOver and the keyboard.
+export function ReadingClock({timer,now,aim,onAim,onSet}){
+  const reading=timer.phase==='focus',limits=reading?roundLimits(timer,now):null,minutes=aim??Math.max(1,Math.ceil(timerLeft(timer,now)/60000));
   const box=useRef(null),motion=useRef(null);
   useLayoutEffect(()=>{if(!motion.current)motion.current=createClockMotion();motion.current.follow(box.current,timer);},[timer]);
   useLayoutEffect(()=>()=>{motion.current?.stop();},[]);
-  return <div className="rd-timer-clock" ref={box}><ClockScene phase={timer.phase} finished={timer.finished}/></div>;
+  return <div className={'rd-timer-clock'+(reading?' rd-can-drag':'')+(aim==null?'':' rd-aiming')} ref={box}>
+    <ClockScene phase={timer.phase} finished={timer.finished}/>
+    {reading&&<>
+      <input type="range" className="rd-timer-range" min={Math.min(limits.min,minutes)} max={Math.max(limits.max,minutes)} step="1" value={minutes} onChange={event=>onSet(Number(event.target.value))} aria-label="Zeit bis zur Pause" aria-valuetext={minutes===1?'1 Minute':`${minutes} Minuten`}/>
+      <ClockHand timer={timer} motion={motion} onAim={onAim} onSet={onSet}/>
+    </>}
+  </div>;
 }

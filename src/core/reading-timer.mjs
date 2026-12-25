@@ -53,6 +53,24 @@ export function nextRoundTimer(timer,now){
   return stretch({...timer,round:timer.finished+1},'focus',timer.focus,now);
 }
 export function readOnTimer(timer,now){return stretch(timer,'focus',TIMER_MORE_MINUTES*MINUTE,now);}
+// The hand of the clock can be set while a round runs or is held. What was read stays counted: only the time that is left
+// changes, and the length this gives the round holds for the rounds after it. The extra minutes after a finished round
+// are only longer or shorter themselves.
+const isExtra=timer=>timer.finished>=timer.round;
+export function roundLimits(timer,now){
+  const gone=(timer.total-timerLeft(timer,now))/MINUTE,min=isExtra(timer)?1:Math.max(1,Math.ceil(TIMER_FOCUS.min-gone));
+  return {min,max:Math.max(min,TIMER_FOCUS.max-Math.floor(gone))};
+}
+export function setRoundTimer(timer,minutes,now){
+  if(timer.phase!=='focus')return timer;
+  const held=settle(timer,now),left=clampTimerMinutes(minutes,roundLimits(timer,now))*MINUTE,total=timer.total-held.left+left;
+  return {...held,left,total,endAt:timer.endAt?now+left:0,focus:isExtra(timer)?timer.focus:clampTimerMinutes(total/MINUTE,TIMER_FOCUS)*MINUTE};
+}
+export function setRoundWords(timer){
+  const minutes=timer.focus/MINUTE,after=TIMER_ROUNDS-timer.round;
+  if(isExtra(timer))return 'Gilt nur für diese Verlängerung.';
+  return `Diese Runde dauert ${minutes} Minuten${after>1?', die nächsten auch':after?', die nächste auch':''}.`;
+}
 // Stopping shows what was read. Less than a minute is nothing to look back on.
 export function stopTimer(timer,now){const held=settle(timer,now);return held.read>=MINUTE?{...held,phase:'summary'}:null;}
 export function isTimerForgotten(timer,now){return now-(timer.endAt||timer.since)>TIMER_FORGOTTEN;}

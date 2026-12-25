@@ -74,6 +74,26 @@ const root=path.join(__dirname,'..');
   assert.equal(t.nextRoundTimer(rest,T0+26*MIN).round,2);
   assert.equal(t.timerRead(t.stopTimer(rest,T0+27*MIN),T0+27*MIN),25*MIN);
 
+  // Setting the hand: what was read stays counted, only the time that is left changes, and the later rounds take the new length.
+  let set=t.setRoundTimer(timer,20,T0+10*MIN);
+  assert.deepEqual([t.timerLeft(set,T0+10*MIN),t.timerRead(set,T0+10*MIN),set.total,set.focus,set.rest],[20*MIN,10*MIN,30*MIN,30*MIN,5*MIN]);
+  let after=t.advanceTimer(set,T0+30*MIN);
+  assert.deepEqual([after.phase,t.timerRead(after,T0+30*MIN)],['done',30*MIN]);
+  after=t.nextRoundTimer(t.restTimer(after,T0+30*MIN),T0+35*MIN);
+  assert.deepEqual([after.round,t.timerLeft(after,T0+35*MIN)],[2,30*MIN],'The next round has the new length');
+  after=t.setRoundTimer(after,15,T0+35*MIN);assert.equal(after.focus,15*MIN,'A later change replaces it');
+  assert.deepEqual(t.restoreTimer(JSON.parse(JSON.stringify(set))),set,'A set round comes back after closing');
+  set=t.setRoundTimer(timer,18,T0+7*MIN+20000);assert.deepEqual([set.left,set.focus],[18*MIN,25*MIN],'Later rounds are whole minutes');
+  set=t.setRoundTimer(held,30,T0+20*MIN);assert.ok(!t.isTimerRunning(set),'A held round stays held');assert.equal(t.timerRead(set,T0+60*MIN),10*MIN+500);
+  assert.deepEqual([t.roundLimits(timer,T0),t.roundLimits(timer,T0+20*MIN)],[{min:5,max:90},{min:1,max:70}]);
+  assert.equal(t.setRoundTimer(timer,0,T0).focus,5*MIN);assert.equal(t.setRoundTimer(timer,500,T0+20*MIN).focus,90*MIN);
+  assert.equal(t.timerLeft(t.setRoundTimer(timer,5,T0+26*MIN),T0+26*MIN),5*MIN,'A hand held past the end still gives more minutes');
+  assert.equal(t.timerRead(t.setRoundTimer(timer,5,T0+26*MIN),T0+26*MIN),25*MIN);
+  const extra=t.setRoundTimer(t.readOnTimer(t.advanceTimer(begin(),T0+25*MIN),T0+25*MIN),8,T0+25*MIN);
+  assert.deepEqual([extra.left,extra.focus],[8*MIN,25*MIN],'Extra minutes do not change the rounds');
+  const pause=t.restTimer(t.advanceTimer(begin(),T0+25*MIN),T0+25*MIN);assert.equal(t.setRoundTimer(pause,9,T0+26*MIN),pause,'The break stays as it is');
+  assert.deepEqual([1,3,4].map(round=>t.setRoundWords({...timer,round,finished:round-1})),['Diese Runde dauert 25 Minuten, die nächsten auch.','Diese Runde dauert 25 Minuten, die nächste auch.','Diese Runde dauert 25 Minuten.']);
+
   // Words and numbers.
   assert.deepEqual([t.timerWords(begin(),T0+24*MIN).number,t.timerWords(begin(),T0+24*MIN).line],[1,'Minute bis zur Pause']);
   assert.equal(t.timerWords(begin(),T0+24*MIN+1).line,'Gleich ist Pause.','The last minute is counted in seconds');
