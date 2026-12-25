@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from "react";
 import {advanceTimer,creditTimer,holdTimer,isTimerForgotten,isTimerRunning,nextRoundTimer,readOnTimer,restTimer,restoreTimer,resumeTimer,startTimer,stopTimer,timerChoice,timerClock,timerDue,timerLeft,timerLengths,timerWords} from "../core/reading-timer.mjs";
 import {createMinutesLedger} from "../core/reading-minutes.mjs";
-import {ReadingTimerScene} from "./drawings.jsx";
+import {ReadingClock} from "./ReadingClock.jsx";
 
 // The reading timer ("Lesezeit"): the sitting in progress, the screen that shows it, the gong and keeping the phone awake.
 // A sitting belongs to this device. Only its minutes go to the book, and from there to the other devices.
@@ -124,7 +124,7 @@ export function ReadingTimerScreen({session}){
   }[timer.phase];
   const counting=words.number!==undefined,number=seconds||left<60000?timerClock(left):String(words.number);
   return <main className="rd-timer" id="main-content" ref={ref} tabIndex={-1} aria-label="Lesezeit">
-    <ReadingTimerScene phase={timer.phase} share={timer.total?1-left/timer.total:0} finished={timer.finished}/>
+    <ReadingClock timer={timer}/>
     <div className="rd-timer-plate"><strong>{timer.title}</strong><span>{words.plate}</span></div>
     <div className="rd-timer-face">
       {counting?<button type="button" className="rd-number rd-timer-number" onClick={()=>setSeconds(value=>!value)} aria-label={`Noch ${number}${number.includes(':')?'':words.number===1?' Minute':' Minuten'}. Antippen für ${seconds?'Minuten':'Sekunden'}`}>{number}</button>:<h1 className="rd-h1 rd-big">{words.head}</h1>}
