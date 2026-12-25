@@ -1,8 +1,8 @@
 import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {isValidISBN,normalizeISBN} from "../core/isbn.mjs";
-import {READING_GOAL_MAX,READING_GOAL_MIN,booksLabel,clampReadingGoal,currentlyReading,emptySlotSize,finishReadingPatch,formatReadingDay,formatReadingNumber,goalPace,goalProgress,localISODate,putAsidePatch,queueCandidates,queueFirstPatch,queuePatch,readInYear,readingBookPages,readingDate,readingDays,readingGoalFor,readingPeriods,readingShelves,shelfLayout,shopCheck,shopHeadline,shopSearch,shopStatus,spineColourIndex,spineSize,startBookPatch,startCandidates,suggestedReadingGoal,unqueuePatch,upNext,yearPictureFacts,yearPictureMonths,yearReview} from "../core/reading.mjs";
+import {READING_GOAL_MAX,READING_GOAL_MIN,booksLabel,clampReadingGoal,currentlyReading,emptySlotSize,finishReadingPatch,formatReadingDay,formatReadingNumber,goalPace,goalProgress,localISODate,lookBackMonth,monthReview,nextPicks,pickPool,putAsidePatch,queueCandidates,queueFirstPatch,queuePatch,readInYear,readingBookPages,readingDate,readingGoalFor,readingMonths,readingPeriods,readingShelves,shelfLayout,shopCheck,shopHeadline,shopSearch,shopStatus,spineColourIndex,spineSize,startBookPatch,startCandidates,startedAgo,suggestedReadingGoal,unqueuePatch,upNext,yearPictureFacts,yearPictureMonths,yearReview} from "../core/reading.mjs";
 import {YEAR_PICTURE_FORMATS,drawYearPicture,loadPictureFonts} from "./yearPicture.js";
-import {ReadingCrown,ReadingHero,ReadingLandscape,ReadingPlant,ReadingSpineStar,ReadingVignette} from "./drawings.jsx";
+import {ReadingCrown,ReadingHero,ReadingLandscape,ReadingMonthStack,ReadingPickScene,ReadingPlant,ReadingSpineStar,ReadingVignette} from "./drawings.jsx";
 import {TIMER_FOCUS,TIMER_REST,TIMER_RHYTHMS,addMinutesPatch,readMinutesOf,readingTimeLabel} from "../core/reading-timer.mjs";
 import {ReadingTimerIcon,ReadingTimerScreen,useReadingTimer} from "./ReadingTimer.jsx";
 import "./reading.css";
@@ -169,6 +169,51 @@ function ReadingOfferSheet({book,done,onStart,onClose}){
   </ReadingSheet>;
 }
 
+// "Such eins aus": one suggestion at a time, with its reason. The order is drawn once when the sheet opens.
+function ReadingPickSheet({books,onStart,onFirst,onClose}){
+  const [draw]=useState(()=>nextPicks(books,Math.random()).map(pick=>({id:pick.book.id,reason:pick.reason})));
+  const [turn,setTurn]=useState(0);
+  // A book that was started or removed on another device in the meantime is no longer offered.
+  const picks=draw.map(pick=>({...pick,book:books.find(book=>book.id===pick.id)})).filter(pick=>pick.book&&(pick.book.status==='want'||pick.book.status==='unread'));
+  const pick=picks.length?picks[turn%picks.length]:null;
+  const listed=upNext(books),place=pick?listed.indexOf(pick.book)+1:0;
+  return <ReadingSheet title="Wie wäre es damit?" onClose={onClose}>
+    {!pick&&<p className="rd-empty">Es gibt gerade kein Buch, das ich vorschlagen kann.</p>}
+    {pick&&<>
+      <div className="rd-pick" role="status">
+        <div className="rd-pick-stage"><ReadingPickScene/><div key={pick.id} className="rd-pick-book"><ReadingCover book={pick.book}/></div></div>
+        <span className="rd-offer-title">{readingTitle(pick.book)}</span>
+        <span className="rd-quiet">{[readingAuthor(pick.book),readingPages(pick.book)].filter(Boolean).join(', ')}</span>
+        <span className="rd-pick-why">{pick.reason}</span>
+      </div>
+      <div className="rd-pick-actions">
+        <button type="button" className="rd-primary" onClick={()=>onStart(pick.book)}>Jetzt anfangen</button>
+        {picks.length>1&&<button type="button" className="rd-secondary" onClick={()=>setTurn(turn+1)}>Anderer Vorschlag</button>}
+        {place!==1&&<button type="button" className="rd-link rd-center" onClick={()=>onFirst(pick.book)}>{place?'An den Anfang der Liste':'Auf die Liste setzen'}</button>}
+      </div>
+    </>}
+  </ReadingSheet>;
+}
+// The look back at one month: its books on the shelf, a few facts, and a way to the months before.
+function ReadingMonthSheet({books,month,today,onMonth,onOpen,onClose}){
+  const review=useMemo(()=>monthReview(books,month,today),[books,month,today]);
+  const months=useMemo(()=>readingMonths(books,today),[books,today]);
+  const at=months.indexOf(month),older=months[at+1],newer=at>0?months[at-1]:'';
+  const name=key=>monthReview(books,key,today).label;
+  const facts=[];
+  if(review.favourite)facts.push({key:'Am besten gefallen',book:review.favourite,detail:`${formatReadingNumber(review.favourite.rating)} Sterne`});
+  if(review.fastest)facts.push({key:'Am schnellsten gelesen',book:review.fastest.book,detail:review.fastest.days===1?'An einem Tag':`In ${formatReadingNumber(review.fastest.days)} Tagen`});
+  return <ReadingSheet title={`Dein ${review.label}`} onClose={onClose}>
+    <div className="rd-month-sum"><strong>{booksLabel(review.count)}{review.running?' bisher':''}{review.pages>0?`, ${formatReadingNumber(review.pages)} Seiten`:''}</strong>{review.comparison&&<span className="rd-quiet">{review.comparison}</span>}</div>
+    <div className="rd-case rd-month-case"><ReadingCrown/><ReadingShelf books={review.books} onOpen={onOpen}/></div>
+    {facts.length>0&&<section className="rd-facts">{facts.map(fact=><div key={fact.key} className="rd-fact"><span className="rd-fact-spine" aria-hidden="true" style={{background:readingColours(fact.book).background}}/><div className="rd-fact-text"><span className="rd-quiet rd-small">{fact.key}</span><span className="rd-fact-value">{readingTitle(fact.book)}</span><span className="rd-quiet">{fact.detail}</span></div></div>)}</section>}
+    {(older||newer)&&<div className="rd-month-nav">
+      {older?<button type="button" className="rd-link" onClick={()=>onMonth(older)}>‹ {name(older)}</button>:<span/>}
+      {newer&&<button type="button" className="rd-link" onClick={()=>onMonth(newer)}>{name(newer)} ›</button>}
+    </div>}
+  </ReadingSheet>;
+}
+
 const READING_SYNC_SHORT={offline:'Abgleich wartet auf Verbindung',busy:'Abgleich wird gleich wiederholt',unsaved:'Abgleich wartet',auth:'Dropbox neu verbinden',scope:'Dropbox-Berechtigung fehlt'};
 function readingSyncTime(iso,today){
   const at=iso?new Date(iso):null;
@@ -331,19 +376,18 @@ function ReadingPictureSheet({books,year,onClose}){
 
 // Books in progress, two to a shelf. An odd last book gets a row of its own.
 function readingRows(books){const rows=[];for(let index=0;index<books.length;index+=2)rows.push(books.slice(index,index+2));return rows;}
-// One book in progress. Standing on the shared shelf (stand) the column is narrow, so the start date is written in numbers.
+// One book in progress. Standing on the shared shelf (stand) the column is narrow, so the time since the start is written shorter.
 function ReadingNowCard({book,today,stand=false,onFinish,onEdit}){
-  const started=readingDate(book.startedAt);const day=readingDays(started,today);
-  const since=started?(stand?`Seit ${Number(started.slice(8,10))}.${Number(started.slice(5,7))}.`:`Seit ${formatReadingDay(started)}`)+(day?`, Tag ${formatReadingNumber(day)}`:''):'';
+  const since=startedAgo(book.startedAt,today,stand);
   return <article className={'rd-now'+(stand?' rd-now-stand':'')}>
     <ReadingCover book={book}/>
     <div className="rd-now-side">
-      <div className="rd-now-text"><h2>{readingTitle(book)}</h2><span className="rd-quiet">{readingAuthor(book)}</span>{since&&<span className="rd-quiet">{since}</span>}{readMinutesOf(book)>0&&<span className="rd-quiet">{readingTimeLabel(readMinutesOf(book))} gelesen</span>}</div>
+      <div className="rd-now-text"><h2>{readingTitle(book)}</h2><span className="rd-quiet">{readingAuthor(book)}</span>{since&&<span className="rd-since">{since}</span>}{readMinutesOf(book)>0&&<span className="rd-quiet">{readingTimeLabel(readMinutesOf(book))} gelesen</span>}</div>
       <div className="rd-now-actions"><button type="button" className="rd-primary rd-compact" onClick={()=>onFinish(book)}>Fertig gelesen</button><button type="button" className="rd-link rd-center" onClick={()=>onEdit(book)} aria-label={`${readingTitle(book)} ändern`}>Ändern</button></div>
     </div>
   </article>;
 }
-function ReadingNow({books,settings,periods,sync,onFinish,onEdit,onStart,onOpenStart,onOpenTimer,onOpenQueue,onOpenQueued,onOpenShop,onGoRead,onGoGoal,onOpenCatalog,onOpenSync}){
+function ReadingNow({books,settings,periods,sync,onFinish,onEdit,onStart,onOpenStart,onOpenTimer,onOpenQueue,onOpenQueued,onOpenPick,onOpenMonth,onOpenShop,onGoRead,onGoGoal,onOpenCatalog,onOpenSync}){
   const {today,year,isDecember,goalYear}=periods;
   const reading=currentlyReading(books);
   const [allNext,setAllNext]=useState(false);
@@ -353,6 +397,8 @@ function ReadingNow({books,settings,periods,sync,onFinish,onEdit,onStart,onOpenS
   const mine=readInYear(books,year);
   const goal=readingGoalFor(settings,year);
   const nextGoal=isDecember?readingGoalFor(settings,goalYear):0;
+  const canPick=pickPool(books).length>1;
+  const lookBack=lookBackMonth(books,today),month=lookBack?monthReview(books,lookBack,today):null;
   const pace=goal?goalProgress({goal,done:mine.length,year,today}).plan:'';
   return <div className="rd-page rd-page-now">
     <div className="rd-head">
@@ -386,7 +432,7 @@ function ReadingNow({books,settings,periods,sync,onFinish,onEdit,onStart,onOpenS
       <button type="button" className="rd-add" onClick={onOpenStart}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 3v12M3 9h12"/></svg>Buch anfangen</button>
     </div>}
     <section className="rd-next" aria-label={free?'Danach':'Als Nächstes'}>
-      <div className="rd-headrow rd-next-head"><h2 className="rd-h2 rd-next-title">{free?'Danach':'Als Nächstes'}</h2>{rest.length>0&&<span className="rd-quiet">{booksLabel(rest.length)}</span>}</div>
+      <div className="rd-headrow rd-next-head"><h2 className="rd-h2 rd-next-title">{free?'Danach':'Als Nächstes'}</h2>{canPick?<button type="button" className="rd-pickme" onClick={onOpenPick}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path d="M8 1.2l1.7 4.6 4.9.2-3.8 3 1.3 4.8L8 11.1l-4.1 2.7L5.2 9 1.4 6l4.9-.2z"/></svg>Such eins aus</button>:rest.length>0&&<span className="rd-quiet">{booksLabel(rest.length)}</span>}</div>
       {!rest.length&&<p className="rd-quiet rd-next-empty">{free?'Sonst steht nichts auf der Liste.':'Noch nichts vorgemerkt.'}</p>}
       {rest.length>0&&<ol className="rd-next-list">{shown.map(book=><li key={book.id} className="rd-next-row">
         <button type="button" className="rd-list-row rd-next-book" onClick={()=>onOpenQueued(book)}><span className="rd-list-spine" aria-hidden="true" style={{background:readingColours(book).background}}/><span className="rd-list-text"><span className="rd-list-title">{readingTitle(book)}</span><span className="rd-quiet">{readingAuthor(book)}</span></span></button>
@@ -397,6 +443,11 @@ function ReadingNow({books,settings,periods,sync,onFinish,onEdit,onStart,onOpenS
         {rest.length>shown.length&&<button type="button" className="rd-link rd-next-all" onClick={()=>setAllNext(true)}>Alle {formatReadingNumber(rest.length)} zeigen</button>}
       </div>
     </section>
+    {month&&<button type="button" className="rd-month" onClick={()=>onOpenMonth(lookBack)}>
+      <ReadingMonthStack colours={month.books.map(book=>readingColours(book).background)}/>
+      <span className="rd-month-text"><span className="rd-month-name">{month.label}</span><strong>{booksLabel(month.count)}{month.running?' bisher':''}</strong><span className="rd-quiet">{month.comparison||(month.pages>0?`${formatReadingNumber(month.pages)} Seiten`:'Monat ansehen')}</span></span>
+      <svg aria-hidden="true" width="12" height="20" viewBox="0 0 12 20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 3l7 7-7 7"/></svg>
+    </button>}
     <div className="rd-foot">
     {isDecember&&<button type="button" className="rd-link rd-goalhint" onClick={onGoGoal}>{nextGoal?`Ziel für ${goalYear}: ${booksLabel(nextGoal)}`:`Ziel für ${goalYear} festlegen`}</button>}
     <button type="button" className="rd-link rd-catalog" onClick={onOpenCatalog}>Ganzen Katalog öffnen</button>
@@ -605,7 +656,7 @@ function ReadingApp({books,settings,sync,syncMessage,onChangeBook,onSetGoal,onSt
 
   return <div className="rd-root" lang="de" ref={rootRef}>
     {session.timer?<ReadingTimerScreen session={session}/>:<><main className="rd-main" ref={mainRef} id="main-content" tabIndex={-1}>
-      {tab==='jetzt'&&<ReadingNow books={clean} settings={settings} periods={periods} onFinish={book=>setSheet({kind:'finish',id:book.id})} onEdit={book=>setSheet({kind:'edit',id:book.id})} onStart={start} onOpenStart={()=>setSheet({kind:'start'})} onOpenTimer={()=>setSheet({kind:'timer'})} onOpenShop={onLookupIsbn?()=>setSheet({kind:'shop'}):undefined} onOpenQueue={()=>setSheet({kind:'queue'})} onOpenQueued={book=>setSheet({kind:'queued',id:book.id})} onGoRead={()=>go('gelesen')} onGoGoal={()=>{setSegment('ziel');go('jahr');}} onOpenCatalog={onOpenCatalog} sync={sync} onOpenSync={()=>setSheet({kind:'sync'})}/>}
+      {tab==='jetzt'&&<ReadingNow books={clean} settings={settings} periods={periods} onFinish={book=>setSheet({kind:'finish',id:book.id})} onEdit={book=>setSheet({kind:'edit',id:book.id})} onStart={start} onOpenStart={()=>setSheet({kind:'start'})} onOpenTimer={()=>setSheet({kind:'timer'})} onOpenShop={onLookupIsbn?()=>setSheet({kind:'shop'}):undefined} onOpenQueue={()=>setSheet({kind:'queue'})} onOpenQueued={book=>setSheet({kind:'queued',id:book.id})} onOpenPick={()=>setSheet({kind:'pick'})} onOpenMonth={month=>setSheet({kind:'month',month})} onGoRead={()=>go('gelesen')} onGoGoal={()=>{setSegment('ziel');go('jahr');}} onOpenCatalog={onOpenCatalog} sync={sync} onOpenSync={()=>setSheet({kind:'sync'})}/>}
       {tab==='gelesen'&&<ReadingRead books={clean} onOpen={book=>setSheet({kind:'book',id:book.id})}/>}
       {tab==='jahr'&&<ReadingYear books={clean} settings={settings} periods={periods} segment={activeSegment} onSegment={setSegment} onOpen={book=>setSheet({kind:'book',id:book.id})} onShare={year=>setSheet({kind:'picture',year})} onSetGoal={(year,goal)=>{onSetGoal(year,goal);notify(`Ziel für ${year}: ${booksLabel(goal)}`);}}/>}
     </main>
@@ -614,6 +665,8 @@ function ReadingApp({books,settings,sync,syncMessage,onChangeBook,onSetGoal,onSt
     {sheet?.kind==='sync'&&sync?.available&&<ReadingSyncSheet sync={sync} message={syncMessage} today={today} onClose={()=>setSheet(null)}/>}
     {sheet?.kind==='timer'&&!session.timer&&reading.length>0&&<ReadingTimerSheet books={reading} choice={session.choice} onChoose={session.choose} onStart={book=>{session.choose({...session.choice,bookId:book.id});setSheet(null);session.start({id:book.id,title:readingTitle(book)});}} onClose={()=>setSheet(null)}/>}
     {sheet?.kind==='shop'&&<ReadingShopSheet books={clean} Scanner={Scanner} onLookupIsbn={onLookupIsbn} onQueueIsbn={queueIsbn} onQueueNew={queueNew} onClose={()=>setSheet(null)}/>}
+    {sheet?.kind==='pick'&&<ReadingPickSheet books={clean} onStart={start} onFirst={book=>{change(book,queueFirstPatch(clean,book),book.status==='want'?'Steht jetzt oben auf der Liste':`Vorgemerkt: ${readingTitle(book)}`);setSheet(null);}} onClose={()=>setSheet(null)}/>}
+    {sheet?.kind==='month'&&<ReadingMonthSheet books={clean} month={sheet.month} today={today} onMonth={month=>setSheet({kind:'month',month})} onOpen={book=>setSheet({kind:'book',id:book.id})} onClose={()=>setSheet(null)}/>}
     {sheet?.kind==='picture'&&<ReadingPictureSheet books={clean} year={sheet.year} onClose={()=>setSheet(null)}/>}
     {sheet?.kind==='start'&&<ReadingStartSheet books={clean} Scanner={Scanner} onStart={start} onStartNew={startNew} onStartIsbn={startIsbn} onClose={()=>setSheet(null)}/>}
     {sheet?.kind==='queue'&&<ReadingStartSheet queue={true} books={clean} Scanner={Scanner} onStart={queue} onStartNew={queueNew} onStartIsbn={queueIsbn} onClose={()=>setSheet(null)}/>}

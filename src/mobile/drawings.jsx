@@ -191,6 +191,37 @@ export function ReadingLandscape({months,label}){
   </svg>;
 }
 
+// The month in a small picture: its books as one stack in the sea. Eight books fit, a fuller month shows its first eight.
+export function ReadingMonthStack({colours}){
+  const clip='rd-month-'+useId().replace(/[^a-zA-Z0-9]/g,''),arch='M4 78 V40 A36 36 0 0 1 76 40 V78 Z';
+  const shown=colours.slice(0,8),stack=tower({x:40,base:72,colours:shown,width:34,height:Math.min(11,46/Math.max(1,shown.length)),loose:2,salt:4});
+  return <svg className="rd-month-art rd-draw" viewBox="0 0 80 82" aria-hidden="true" focusable="false">
+    <defs><clipPath id={clip}><path d={arch}/></clipPath></defs>
+    <g clipPath={`url(#${clip})`}>
+      <rect x="2" y="2" width="76" height="78" stroke="none" style={fill('sky')}/><Sun x={59} y={27} size={7}/><Cloud x={26} y={56} size={.4}/><Cloud x={62} y={56} size={.34}/>
+      <rect x="2" y="56" width="76" height="24" stroke="none" style={fill('sea')}/><path d="M4 56 H76"/><Ripple x={40} y={72} size={20}/>{stack.books}
+    </g>
+    <Frame d={arch}/>
+  </svg>;
+}
+// The stage for a suggested book: an arched window on the sea with a shelf board in front. The cover stands on the board at y=170.
+export function ReadingPickScene(){
+  const clip='rd-pick-'+useId().replace(/[^a-zA-Z0-9]/g,''),arch='M65 170 V118 A110 110 0 0 1 285 118 V170 Z';
+  return <svg className="rd-pick-scene rd-draw" viewBox="0 0 350 190" aria-hidden="true" focusable="false">
+    <defs><clipPath id={clip}><path d={arch}/></clipPath></defs>
+    <g clipPath={`url(#${clip})`}>
+      <rect x="60" y="4" width="230" height="170" stroke="none" style={fill('sky')}/><Sun x={246} y={74} size={17}/>
+      <Cloud x={112} y={136} size={.8}/><Cloud x={246} y={136} size={.75}/><Birds d="M92 82 q5 -5 9 0 q4 -5 9 0 M106 98 q4 -4 7 0 q3 -4 7 0"/>
+      <rect x="60" y="136" width="230" height="38" stroke="none" style={fill('sea')}/><path d="M65 136 H285"/>
+      <path strokeWidth="1" opacity=".55" style={{stroke:'var(--rd-foam)'}} d="M76 150 h16 M252 148 h18 M92 162 h12 M240 161 h12"/>
+    </g>
+    <Frame d={arch}/>
+    <Branch x={32} y={172} height={104} pairs={5} turn={-4} colour="blue2" length={24} width={7}/><Grass x={52} y={172} blades={5} length={34}/>
+    <Leaf x={302} y={172} length={48} width={12} turn={-14} colour="teal2"/><Bud from={[312,172]} to={[322,72]} bend={-18} size={8}/><Mushroom x={334} y={172} size={1.1}/>
+    <rect x="14" y="170" width="322" height="11" rx="2" style={fill('primary')}/>
+  </svg>;
+}
+
 // A strip of plants to end a page with.
 export function ReadingVignette(){
   return <svg className="rd-vignette rd-draw" viewBox="0 0 350 150" aria-hidden="true" focusable="false">

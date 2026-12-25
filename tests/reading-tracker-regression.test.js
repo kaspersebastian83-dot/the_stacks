@@ -354,5 +354,51 @@ const root=path.join(__dirname,'..');
     assert.ok(/\.rd-pair::before\{[^}]*top:142px/.test(css)&&/\.rd-pair\{[^}]*padding:16px /.test(css)&&/\.rd-now-stand \.rd-cover\{width:84px;height:126px\}/.test(css),'The shelf board sits right under the two covers');
   }
 
+  // How long a book has been in progress.
+  assert.deepEqual(['2026-12-13','2026-12-24','2026-12-25','2026-12-26','','2023-12-25'].map(day=>reading.startedAgo(day,'2026-12-25')),['Vor 12 Tagen angefangen','Gestern angefangen','Heute angefangen','','','Vor 1.096 Tagen angefangen']);
+  assert.deepEqual(['2026-12-13','2026-12-24','2026-12-25'].map(day=>reading.startedAgo(day,'2026-12-25',true)),['Seit 12 Tagen','Seit gestern','Seit heute']);
+  assert.equal(reading.startedAgo('2026-12-31','2027-01-02'),'Vor 2 Tagen angefangen','Counts across the turn of the year');
+
+  // The monthly look back.
+  {
+    const done=(id,finishedAt,rating=0,pages=100,startedAt='')=>({id,title:id,authors:'Autor '+id,status:'read',finishedAt,rating,pages,startedAt});
+    const shelf=[done('n1','2026-11-10'),done('n2','2026-11-20'),done('d1','2026-12-02',5,300,'2026-11-30'),done('d2','2026-12-10',3,200,'2026-12-01'),done('d3','2026-12-20',4,0),done('u',''),done('future','2027-06-01'),{...done('r','2026-10-01'),status:'reading'}];
+    assert.deepEqual(reading.readingMonths(shelf,'2026-12-25'),['2026-12','2026-11'],'Only months with a finished book, newest first, nothing from the future');
+    assert.equal(reading.lookBackMonth(shelf,'2026-12-25'),'2026-12');
+    assert.equal(reading.lookBackMonth(shelf,'2026-12-03'),'2026-11','In the first week the month before gets its look back');
+    assert.equal(reading.lookBackMonth(shelf,'2027-01-01'),'2026-12','December gets it in January');
+    assert.equal(reading.lookBackMonth(shelf,'2027-03-20'),'2026-12','A month without a book shows the last one that has some');
+    assert.equal(reading.lookBackMonth([],'2026-12-25'),'');
+    const december=reading.monthReview(shelf,'2026-12','2027-01-02');
+    assert.deepEqual([december.label,december.count,december.pages,december.comparison,december.favourite.id,december.fastest.book.id,december.fastest.days,december.running],['Dezember 2026',3,500,'1 Buch mehr als im November.','d1','d1',3,false]);
+    assert.equal(reading.monthReview(shelf,'2026-12','2026-12-25').label,'Dezember');
+    const behind=[...shelf.slice(0,2),done('d1','2026-12-02')];
+    assert.equal(reading.monthReview(behind,'2026-12','2026-12-05').comparison,'','A running month is not told that it is behind');
+    assert.equal(reading.monthReview(behind,'2026-12','2027-01-01').comparison,'1 Buch weniger als im November.');
+    assert.equal(reading.monthReview(behind,'2026-12','2027-01-01').favourite,null);
+    assert.equal(reading.monthReview([done('j','2027-01-05'),done('d','2026-12-05')],'2027-01','2027-02-01').comparison,'Genauso viele wie im Dezember.');
+  }
+
+  // Suggestions for the next book.
+  {
+    const entry=(id,authors,pages,status='want',extra={})=>({id,title:'Titel '+id,authors,pages,status,...extra});
+    const wishes=[entry('w1','Christa Wolf',300),entry('w2','Neu Hier',150),entry('w3','Andere Person',900),entry('w4','Noch Jemand',''),entry('x1','Ungelesen',100,'unread'),entry('r1','Wolf, Christa',200,'read',{rating:5}),entry('r2','Andere Person',200,'read',{rating:2})];
+    for(const seed of [0,.2,.5,.77,.999]){
+      const picks=reading.nextPicks(wishes,seed);
+      assert.deepEqual(picks.map(pick=>pick.book.id).sort(),['w1','w2','w3','w4'],'Every listed book comes up once; unread books stay out while the list offers a choice');
+      const why=Object.fromEntries(picks.map(pick=>[pick.book.id,pick.reason]));
+      assert.equal(why.w1,'Von Christa Wolf hat dir schon „Titel r1“ gefallen.');
+      assert.match(why.w2,/^Schnell gelesen/);assert.match(why.w3,/^Ein dickes Buch/);assert.equal(why.w4,'Zufällig gezogen.');
+      assert.equal(picks[3].book.id,'w4','Suggestions with a reason come first');
+      assert.deepEqual(reading.nextPicks(wishes,seed),picks,'The same seed draws the same order');
+    }
+    assert.ok(new Set(Array.from({length:20},(_,index)=>reading.nextPicks(wishes,index/20)[0].book.id)).size>1,'The first suggestion is not always the same');
+    assert.deepEqual(reading.pickPool([wishes[0],wishes[4],wishes[5],entry('d','A',1,'dnf'),{id:'no',title:'Unidentified book',status:'unread'}]).map(b=>b.id),['w1','x1'],'With one book on the list the unread ones join in, but nothing put aside, read or unidentified');
+    assert.deepEqual(reading.nextPicks(null,.5),[]);
+  }
+  assert.ok(phone.includes('startedAgo(book.startedAt,today,stand)'),'A book in progress says how long ago it was started');
+  assert.ok(/pickPool\(books\)\.length>1/.test(phone)&&phone.includes('nextPicks(books,Math.random())'),'The button is there when there is something to choose from');
+  assert.ok(phone.includes('lookBackMonth(books,today)')&&phone.includes("setSheet({kind:'month',month})"),'The Jetzt tab shows the look back card');
+
   console.log('Reading tracker regression checks passed: dates, shelves per year, year review, goals, spines, start list, the "Als Nächstes" list, and patches.');
 })().catch(error=>{console.error(error);process.exit(1);});

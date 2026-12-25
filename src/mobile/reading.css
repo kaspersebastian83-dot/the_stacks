@@ -113,7 +113,7 @@ body.theme-dark .rd-root{--rd-bg:#22263a;--rd-ink:#efe9dc;--rd-muted:#b6bad6;--r
 .rd-over{font-weight:700}
 /* Als Nächstes */
 .rd-next{display:flex;flex-direction:column}
-.rd-next-head{padding-bottom:8px}
+.rd-next-head{align-items:center;padding-bottom:8px}
 .rd-next-title{font-size:17px;line-height:1.15}
 .rd-next-empty{padding:14px 0;border-top:1px solid var(--rd-hair)}
 .rd-next-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
@@ -325,3 +325,37 @@ a.rd-primary,a.rd-secondary{text-decoration:none}
 .rd-night{--rd-draw:#141730;--rd-sky:#3b4168;--rd-cloud:#b9bdd9;--rd-sun:#f6ecc9;--rd-sea:#22263f;--rd-foam:#d9dbec;--rd-rock:#565c82;--rd-coral:#cf8d7c;--rd-must:#e0bb52;--rd-teal:#5f8f8d;--rd-teal2:#8fb5ad;--rd-mint:#a8c7b5;--rd-blue2:#7895c2}
 @media (prefers-color-scheme:dark){.rd-night{--rd-sky:#1c2036;--rd-cloud:#7d83a6;--rd-sea:#12152a;--rd-rock:#474d72}}
 body.theme-dark .rd-night{--rd-sky:#1c2036;--rd-cloud:#7d83a6;--rd-sea:#12152a;--rd-rock:#474d72}
+
+/* How long a book has been in progress */
+.rd-since{align-self:flex-start;max-width:100%;margin-top:4px;padding:1px 9px;border:1.3px solid var(--rd-line);border-radius:999px;background:var(--rd-bg);font-weight:700;font-size:12px;line-height:1.5;white-space:nowrap}
+.rd-now-stand .rd-since{align-self:center}
+
+/* Such eins aus */
+.rd-pickme{position:relative;flex:none;align-self:center;display:flex;align-items:center;gap:6px;min-height:34px;padding:0 12px 0 9px;border:1.3px solid var(--rd-line);border-radius:999px;background:var(--rd-surface);color:var(--rd-ink) !important;font-weight:700 !important;font-size:13px !important;white-space:nowrap}
+.rd-pickme::after{content:"";position:absolute;inset:-6px 0}
+.rd-pickme svg{fill:var(--rd-must);stroke:var(--rd-draw);stroke-width:1.1;stroke-linejoin:round}
+.rd-pick{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}
+.rd-pick-stage{position:relative;width:100%;max-width:350px;margin-bottom:8px}
+.rd-pick-scene{display:block;width:100%;height:auto}
+/* The board of the drawing starts at 170 of 190. */
+.rd-pick-book{position:absolute;left:50%;bottom:calc(100%*20/190);margin-left:-42px;animation:rdPickIn .32s cubic-bezier(.3,.9,.4,1)}
+.rd-pick-book .rd-cover{width:84px;height:126px}
+.rd-pick-book .rd-cover-drawn{padding:10px 6px 8px 14px}
+.rd-pick-book .rd-cover-title{font-size:11px;text-align:left}
+.rd-pick-book .rd-cover-author{text-align:left}
+@keyframes rdPickIn{from{transform:translateY(-26px);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.rd-pick-book{animation:none}}
+.rd-pick-why{margin-top:6px;font-weight:600;font-size:14.5px;line-height:1.35;text-wrap:balance}
+.rd-pick-actions{display:flex;flex-direction:column;gap:10px}
+
+/* Der Monat */
+.rd-month{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:14px;align-items:center;padding:9px 18px 9px 12px;border:1.3px solid var(--rd-line);border-radius:12px;background:var(--rd-surface);box-shadow:inset 0 0 0 3px var(--rd-bg),inset 0 0 0 4.3px var(--rd-line);color:var(--rd-ink);text-align:left}
+.rd-month-art{display:block;width:64px;height:auto}
+.rd-month-text{display:flex;flex-direction:column;min-width:0}
+.rd-month-name{font-family:var(--rd-heavy);font-stretch:125%;font-variation-settings:'wdth' 125;font-weight:900;font-size:13px;letter-spacing:.02em;text-transform:uppercase;color:var(--rd-title)}
+.rd-month-text strong{font-weight:700;font-size:17px;line-height:1.25}
+.rd-month-text .rd-quiet{font-size:13px}
+.rd-month-sum{display:flex;flex-direction:column;gap:2px;margin-top:-10px}
+.rd-month-sum strong{font-weight:700;font-size:17px}
+.rd-month-case{padding-bottom:0}
+.rd-month-nav{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--rd-hair)}
