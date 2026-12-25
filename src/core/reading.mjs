@@ -33,6 +33,15 @@ export function readingDays(from,to){
   const days=dayNumber(b)-dayNumber(a)+1;
   return days>0?days:0;
 }
+// How long a book has been in progress, in words: "Vor 12 Tagen angefangen", or "Seit 12 Tagen" where there is little room.
+// A start date in the future (a clock that is wrong, a trip across time zones) says nothing.
+export function startedAgo(startedAt,today,short=false){
+  const days=readingDays(startedAt,today)-1;
+  if(days<0)return '';
+  const when=days===0?'heute':days===1?'gestern':'';
+  if(short)return `Seit ${when||`${formatReadingNumber(days)} Tagen`}`;
+  return `${when?when[0].toUpperCase()+when.slice(1):`Vor ${formatReadingNumber(days)} Tagen`} angefangen`;
+}
 export function daysInYear(year){return (year%4===0&&year%100!==0)||year%400===0?366:365;}
 export function dayOfYear(iso){const date=readingDate(iso);return date?dayNumber(date)-dayNumber(`${date.slice(0,4)}-01-01`)+1:0;}
 
@@ -169,6 +178,35 @@ export function yearPictureMonths(books,year){
   return READING_MONTH_INITIALS.map((label,index)=>({label,name:READING_MONTHS[index],books:read.filter(book=>Number(readingDate(book.finishedAt).slice(5,7))===index+1)}));
 }
 
+// The monthly look back. A month is written as "2026-12"; only months with a finished book exist, the newest first.
+export function readingMonths(books,today){
+  const now=(readingDate(today)||localISODate()).slice(0,7);
+  return [...new Set(readBooks(books).map(book=>readingDate(book.finishedAt).slice(0,7)).filter(month=>month&&month<=now))].sort().reverse();
+}
+export const LOOK_BACK_DAYS=7;
+// The month shown on the Jetzt tab: in the first week of a month still the month before, so that it gets its look back;
+// after that the running month, or the last one with a book. '' while no book has a finish date.
+export function lookBackMonth(books,today){
+  const iso=readingDate(today)||localISODate(),months=readingMonths(books,iso),now=iso.slice(0,7);
+  if(Number(iso.slice(8,10))<=LOOK_BACK_DAYS&&months.includes(monthBefore(now)))return monthBefore(now);
+  return months[0]||'';
+}
+function monthBefore(month){const [year,index]=month.split('-').map(Number);return index===1?`${year-1}-12`:`${year}-${String(index-1).padStart(2,'0')}`;}
+export function monthReview(books,month,today){
+  const inMonth=key=>readBooks(books).filter(book=>readingDate(book.finishedAt).slice(0,7)===key).sort(byDate('finishedAt'));
+  const iso=readingDate(today)||localISODate(),year=Number(month.slice(0,4)),name=READING_MONTHS[Number(month.slice(5,7))-1];
+  const read=inMonth(month),before=monthBefore(month),previousCount=inMonth(before).length,running=month===iso.slice(0,7);
+  const difference=read.length-previousCount,beforeName=READING_MONTHS[Number(before.slice(5,7))-1];
+  // A month that is still running is never told that it is behind.
+  const comparison=!previousCount||!read.length||(running&&difference<=0)?'':difference===0?`Genauso viele wie im ${beforeName}.`:`${booksLabel(Math.abs(difference))} ${difference>0?'mehr':'weniger'} als im ${beforeName}.`;
+  const timed=read.map(book=>({book,days:readingDays(book.startedAt,book.finishedAt)})).filter(entry=>entry.days>0);
+  const top=Math.max(0,...read.map(book=>clampRating(book.rating)));
+  return {month,year,name,running,label:year===Number(iso.slice(0,4))?name:`${name} ${year}`,books:read,count:read.length,pages:read.reduce((sum,book)=>sum+pageCount(book),0),comparison,
+    // With one book there is nothing to compare, and a best book needs at least four stars.
+    favourite:read.length>1&&top>=4&&read.filter(book=>clampRating(book.rating)===top).length===1?read.find(book=>clampRating(book.rating)===top):null,
+    fastest:timed.length>1?timed.reduce((best,entry)=>entry.days<best.days?entry:best):null};
+}
+
 // 0 means no goal. Anything above the maximum is capped.
 export function clampReadingGoal(value){const goal=Math.round(Number(value));return Number.isFinite(goal)&&goal>=READING_GOAL_MIN?Math.min(READING_GOAL_MAX,goal):0;}
 // Goals live in the settings as {"2027":24}, so they travel with backups like every other setting.
@@ -240,6 +278,37 @@ export function queueFirstPatch(books,book,now=new Date()){
   return {status:'want',queuedAt:new Date(Math.min(Date.parse(queueKey(first)),Date.parse(queuePatch(now).queuedAt))-1000).toISOString()};
 }
 export function unqueuePatch(){return {status:'unread',queuedAt:''};}
+
+// "Such eins aus": suggestions for the next book, each with its reason, in the order they are offered.
+// They come from the "Als Nächstes" list; with fewer than two books on it there is nothing to choose from, so the unread books join in.
+// `seed` (0 to 1) shuffles them: the same seed gives the same order, so the draw can be tested.
+export const PICK_SHORT_PAGES=220;
+export const PICK_LONG_PAGES=600;
+export function pickPool(books){
+  const listed=upNext(books);
+  if(listed.length>1)return listed;
+  return [...listed,...(books||[]).filter(book=>book&&book.status==='unread'&&!NO_TITLE.has(searchText(book.title).trim()))];
+}
+export function nextPicks(books,seed=0){
+  const pool=shuffled(pickPool(books),seed),liked=readBooks(books).filter(book=>clampRating(book.rating)>=4);
+  const picks=[],take=(book,reason)=>{if(book&&!picks.some(pick=>pick.book===book))picks.push({book,reason});};
+  const byPages=order=>(a,b)=>order*(pageCount(a)-pageCount(b));
+  const reasons=[
+    ()=>{for(const book of pool){const other=likedBefore(liked,book);if(other)return take(book,`Von ${String(book.authors).trim()} hat dir schon „${titleOf(other)}“ gefallen.`);}},
+    ()=>{const book=pool.filter(entry=>pageCount(entry)>0&&pageCount(entry)<=PICK_SHORT_PAGES).sort(byPages(1))[0];take(book,'Schnell gelesen, wenn du wenig Zeit hast.');},
+    ()=>{const book=pool.filter(entry=>pageCount(entry)>=PICK_LONG_PAGES).sort(byPages(-1))[0];take(book,'Ein dickes Buch für lange Abende.');}
+  ];
+  shuffled(reasons,seed).forEach(reason=>reason());
+  pool.forEach(book=>take(book,'Zufällig gezogen.'));
+  return picks;
+}
+function likedBefore(liked,book){return nameWords(book.authors).length?liked.find(other=>nameWords(other.authors).length&&workKey(other.title)!==workKey(book.title)&&authorsAgree(other.authors,book.authors)):undefined;}
+function shuffled(list,seed){
+  const result=[...list];let state=Math.floor((Number(seed)||0)*4294967296)>>>0;
+  const next=()=>{state=(state+0x6D2B79F5)>>>0;let t=state;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296;};
+  for(let index=result.length-1;index>0;index--){const other=Math.floor(next()*(index+1));[result[index],result[other]]=[result[other],result[index]];}
+  return result;
+}
 
 // Changes are small patches on top of the saved book, so nothing else about the copy is touched.
 export function startReadingPatch(today){return {status:'reading',startedAt:readingDate(today)||localISODate()};}

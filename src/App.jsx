@@ -24,13 +24,14 @@ const STORAGE_MODE_KEY='bookCatalog:storageMode:v1';
 const IDB_NAME='the-stacks-catalog-db';
 const IDB_VERSION=1;
 const IDB_STORE='kv';
-const APP_VERSION='3.17.1';
+const APP_VERSION='3.18.0';
 const DEFAULT_SETTINGS={theme:'light',defaultStatus:'unread',defaultCollection:'',defaultLocation:blankLocation(),confirmDestructive:true,autoJsonSnapshot:true,backupReminderDays:14,compactMobile:false,showShortcutHints:true,preferGoogleBooksFallback:true};
 const STATUS=[
   ['unread','Unread'],['want','Want to read'],['reading','Currently reading'],['read','Read'],['dnf','Did not finish'],['reference','Reference only']
 ];
 const STATUS_LABEL=Object.fromEntries(STATUS);
 const CHANGELOG=[
+  {version:'3.18.0',date:'2026-12-25',items:['Phone view: every book you are reading now says how long ago you started it, for example "Vor 12 Tagen angefangen".','Phone view: "Such eins aus" next to "Als Nächstes" suggests a book when you cannot decide and says why. You can start it, ask for another one or move it to the top of the list. With fewer than two books on the list it also picks from your unread books.','Phone view: a small card looks back at the month, with its books on a shelf, pages, your favourite and a way to earlier months. In the first week of a month it still shows the month before.']},
   {version:'3.17.1',date:'2026-12-24',items:['Phone view: two books you are reading at the same time now stand side by side on one shelf, each with its own "Fertig gelesen" and "Ändern". A third book gets a wide card below, a fourth starts a second shelf.']},
   {version:'3.17.0',date:'2026-12-24',items:['The catalogue now has the storybook look of the phone view: grainy paper, ink lines, flat soft colours and heavy headings. Buttons, fields, panels, rows, covers, shelf boards, dialogs and messages are redrawn in it.','The drawing of your book towers stands on the Home page, and a small meadow at the foot of the sidebar.','Dark mode has its own night colours, and a few places that were hard to read in dark mode are fixed. The theme setting now reads Paper (light) and Night (dark).','Only the look changed. Every screen, button and setting does what it did before.']},
   {version:'3.16.1',date:'2026-12-24',items:['Phone view: the first screen needs much less scrolling. The drawing sits at the top beside the name and the bookshop button, the books of the year are counted on a small plate under it, the cards of the books you are reading are flatter, the list shows three books before "Alle zeigen" and the links at the end share one row.']},
