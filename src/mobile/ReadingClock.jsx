@@ -201,10 +201,11 @@ function createClockMotion(){
 }
 
 // Dragging the hand with a finger or the mouse. The hand has to be touched itself, so that a tap on the dial changes nothing.
-// `onAim(minutes)` follows the finger, `onAim(null)` is a drag that was broken off, `onSet(minutes)` is the length it was left at.
+// `onHold` tells when a finger takes the hand and when it lets go without setting it. `onAim(minutes)` follows the finger,
+// `onAim(null)` is a drag that was broken off, `onSet(minutes)` is the length it was left at.
 const DIAL_RADIUS=150,FINGER=28;
-function ClockHand({timer,motion,onAim,onSet}){
-  const drag=useRef(null),latest=useRef(null);latest.current={timer,onAim,onSet};
+function ClockHand({timer,motion,onHold,onAim,onSet}){
+  const drag=useRef(null),latest=useRef(null);latest.current={onHold,onAim,onSet};
   function place(event){
     const box=event.currentTarget.getBoundingClientRect(),scale=box.width/(2*DIAL_RADIUS)||1,x=(event.clientX-box.left)/scale-DIAL_RADIUS,y=(event.clientY-box.top)/scale-DIAL_RADIUS;
     return {x,y,scale,angle:Math.atan2(y,x)*180/Math.PI};
@@ -215,6 +216,7 @@ function ClockHand({timer,motion,onAim,onSet}){
     if(!isOnHand(x,y,seconds,FINGER/scale))return;
     event.currentTarget.setPointerCapture(event.pointerId);
     drag.current={id:event.pointerId,angle,seconds,from:seconds,limits:roundLimits(timer,Date.now()),minutes:null};
+    latest.current.onHold(true);
   }
   function move(event){
     const held=drag.current;if(held?.id!==event.pointerId)return;
@@ -229,9 +231,11 @@ function ClockHand({timer,motion,onAim,onSet}){
   }
   function end(keep){
     const held=drag.current;drag.current=null;
-    if(!held||held.minutes===null)return;
+    if(!held)return;
     motion.current?.release();
-    if(keep)latest.current.onSet(held.minutes);else latest.current.onAim(null);
+    if(keep&&held.minutes!==null){latest.current.onSet(held.minutes);return;}
+    if(held.minutes!==null)latest.current.onAim(null);
+    latest.current.onHold(false);
   }
   const endRef=useRef(end);endRef.current=end;
   useEffect(()=>{
@@ -244,7 +248,7 @@ function ClockHand({timer,motion,onAim,onSet}){
 }
 
 // `aim` is the number of minutes the hand is being dragged to. The slider does the same for VoiceOver and the keyboard.
-export function ReadingClock({timer,now,aim,onAim,onSet}){
+export function ReadingClock({timer,now,aim,onHold,onAim,onSet}){
   const reading=timer.phase==='focus',limits=reading?roundLimits(timer,now):null,minutes=aim??Math.max(1,Math.ceil(timerLeft(timer,now)/60000));
   const box=useRef(null),motion=useRef(null);
   useLayoutEffect(()=>{if(!motion.current)motion.current=createClockMotion();motion.current.follow(box.current,timer);},[timer]);
@@ -253,7 +257,7 @@ export function ReadingClock({timer,now,aim,onAim,onSet}){
     <ClockScene phase={timer.phase} finished={timer.finished}/>
     {reading&&<>
       <input type="range" className="rd-timer-range" min={Math.min(limits.min,minutes)} max={Math.max(limits.max,minutes)} step="1" value={minutes} onChange={event=>onSet(Number(event.target.value))} aria-label="Zeit bis zur Pause" aria-valuetext={minutes===1?'1 Minute':`${minutes} Minuten`}/>
-      <ClockHand timer={timer} motion={motion} onAim={onAim} onSet={onSet}/>
+      <ClockHand timer={timer} motion={motion} onHold={onHold} onAim={onAim} onSet={onSet}/>
     </>}
   </div>;
 }

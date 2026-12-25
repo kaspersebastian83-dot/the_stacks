@@ -57,5 +57,6 @@ const root=path.resolve(__dirname,'..');
   assert.ok(screen.includes('<ReadingClock timer={timer} '),'The clock is the picture of the timer');
   assert.ok(clock.includes('prefers-reduced-motion: reduce'),'The motion respects the setting for less motion');
   assert.ok(clock.includes('if(isTimerRunning(timer)||wind||swing||struck||aim!==null)frame=requestAnimationFrame(step);'),'When nothing moves, nothing runs');
+  assert.ok(clock.includes('latest.current.onHold(true);')&&clock.includes('latest.current.onHold(false);')&&screen.includes('!current||holding.current'),'A round does not end from the moment the hand is touched until it is let go');
   console.log('Clockwork regression checks passed: gears, dial, long rounds, winding.');
 })().catch(error=>{console.error(error);process.exit(1);});
