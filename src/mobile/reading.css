@@ -302,11 +302,15 @@ a.rd-primary,a.rd-secondary{text-decoration:none}
 .rd-hero-button:active .rd-hero-sign{background:var(--rd-sky)}
 .rd-timer{--rd-dash:#a9aecb;flex:1 1 0;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;outline:none;display:flex;flex-direction:column;align-items:center;padding:max(14px,env(safe-area-inset-top)) 20px max(22px,env(safe-area-inset-bottom));text-align:center}
 /* The window takes what the words and buttons leave; on a short phone it gets smaller instead of pushing them out. */
-.rd-timer-scene{display:block;flex:0 1 auto;min-height:170px;width:calc(100% + 40px);aspect-ratio:390/424}
+.rd-timer-clock{flex:0 1 auto;min-height:200px;width:calc(100% + 40px);aspect-ratio:390/506;margin-top:-6px}
+.rd-timer-scene{--rd-dial:#fcf6ee;--rd-hand:#60668a;--rd-band:#e7a08e;display:block;width:100%;height:100%}
+.rd-dial-number{font:700 13px Montserrat,'DM Sans',system-ui,sans-serif;fill:var(--rd-draw);stroke:none}
+/* On a short phone the clock is small: fewer and larger numbers stay readable. */
+@media (max-height:740px){.rd-dial-number{font-size:16px;transform:scale(.982)}.rd-dial-five{display:none}}
 .rd-timer-plate{position:relative;z-index:1;flex:none;margin-top:-16px;max-width:100%;padding:8px 22px 9px;border:1.3px solid var(--rd-line);border-radius:9px;background:var(--rd-surface);box-shadow:inset 0 0 0 3px var(--rd-bg),inset 0 0 0 4.3px var(--rd-line);font-size:14px;line-height:1.3;display:flex;flex-direction:column}
 .rd-timer-plate strong{font-weight:700;font-size:15px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .rd-timer-face{flex:1 0 auto;width:100%;padding:12px 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
-.rd-root button.rd-timer-number{border:0;background:transparent;padding:0 6px;font-family:var(--rd-heavy);font-weight:900;font-size:min(80px,20vw);line-height:1;color:var(--rd-title)}
+.rd-root button.rd-timer-number{border:0;background:transparent;padding:0 6px;font-family:var(--rd-heavy);font-weight:900;font-size:min(50px,14vw);line-height:1;color:var(--rd-title);-webkit-text-stroke-width:1.2px;text-shadow:1px 1px 0 var(--rd-title-edge),2px 2px 0 var(--rd-title-edge),3px 3px 0 var(--rd-title-edge)}
 .rd-timer-face p{min-height:2.7em;max-width:300px;color:var(--rd-muted);font-size:15.5px;text-wrap:balance}
 .rd-timer-do{flex:none;width:100%;display:flex;flex-direction:column;align-items:center;gap:6px}
 .rd-timer-do .rd-primary{width:250px;max-width:calc(100% - 8px)}
@@ -328,9 +332,10 @@ a.rd-primary,a.rd-secondary{text-decoration:none}
 .rd-timer-switch[aria-checked="true"] i{background:var(--rd-primary)}
 .rd-timer-switch[aria-checked="true"] i::after{left:25px}
 /* The break is a night, whatever the hour: the drawing takes the night colours, the page keeps its own. */
-.rd-night{--rd-draw:#141730;--rd-sky:#3b4168;--rd-cloud:#b9bdd9;--rd-sun:#f6ecc9;--rd-sea:#22263f;--rd-foam:#d9dbec;--rd-rock:#565c82;--rd-coral:#cf8d7c;--rd-must:#e0bb52;--rd-teal:#5f8f8d;--rd-teal2:#8fb5ad;--rd-mint:#a8c7b5;--rd-blue2:#7895c2}
-@media (prefers-color-scheme:dark){.rd-night{--rd-sky:#1c2036;--rd-cloud:#7d83a6;--rd-sea:#12152a;--rd-rock:#474d72}}
-body.theme-dark .rd-night{--rd-sky:#1c2036;--rd-cloud:#7d83a6;--rd-sea:#12152a;--rd-rock:#474d72}
+.rd-night{--rd-draw:#141730;--rd-sky:#3b4168;--rd-cloud:#b9bdd9;--rd-sun:#f6ecc9;--rd-sea:#22263f;--rd-foam:#d9dbec;--rd-rock:#565c82;--rd-coral:#cf8d7c;--rd-must:#e0bb52;--rd-teal:#5f8f8d;--rd-teal2:#8fb5ad;--rd-mint:#a8c7b5;--rd-blue2:#7895c2;--rd-dial:#b9bdd9;--rd-hand:#f6ecc9;--rd-band:#7895c2}
+@media (prefers-color-scheme:dark){.rd-timer-scene{--rd-dial:#b9bdd9;--rd-hand:#f6ecc9}.rd-night{--rd-sky:#1c2036;--rd-cloud:#9a9fc0;--rd-sea:#12152a;--rd-rock:#474d72;--rd-dial:#9a9fc0}}
+body.theme-dark .rd-timer-scene{--rd-dial:#b9bdd9;--rd-hand:#f6ecc9}
+body.theme-dark .rd-night{--rd-sky:#1c2036;--rd-cloud:#9a9fc0;--rd-sea:#12152a;--rd-rock:#474d72;--rd-dial:#9a9fc0}
 
 /* How long a book has been in progress */
 .rd-since{align-self:flex-start;max-width:100%;margin-top:4px;padding:1px 9px;border:1.3px solid var(--rd-line);border-radius:999px;background:var(--rd-bg);font-weight:700;font-size:12px;line-height:1.5;white-space:nowrap}

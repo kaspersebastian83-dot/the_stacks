@@ -25,13 +25,14 @@ const STORAGE_MODE_KEY='bookCatalog:storageMode:v1';
 const IDB_NAME='the-stacks-catalog-db';
 const IDB_VERSION=1;
 const IDB_STORE='kv';
-const APP_VERSION='3.19.1';
+const APP_VERSION='3.20.0';
 const DEFAULT_SETTINGS={theme:'light',defaultStatus:'unread',defaultCollection:'',defaultLocation:blankLocation(),confirmDestructive:true,autoJsonSnapshot:true,backupReminderDays:14,compactMobile:false,showShortcutHints:true,preferGoogleBooksFallback:true};
 const STATUS=[
   ['unread','Unread'],['want','Want to read'],['reading','Currently reading'],['read','Read'],['dnf','Did not finish'],['reference','Reference only']
 ];
 const STATUS_LABEL=Object.fromEntries(STATUS);
 const CHANGELOG=[
+  {version:'3.20.0',date:'2026-12-25',items:['Phone view: the reading timer is now a clock with a moving clockwork. The hand runs towards the bell, the coral band shows the time that is left, and the sun is the pendulum, which turns into the moon for the break.']},
   {version:'3.19.1',date:'2026-12-25',items:['Phone view: the big picture on the Jetzt page now opens the reading timer. The separate "Lesezeit" button is gone.']},
   {version:'3.19.0',date:'2026-12-25',items:['Phone view: a reading timer. "Lesezeit" on the Jetzt page starts rounds of 25 minutes with a short break (or 50 and 10, or your own lengths). The sun in the drawing sets as the round ends, and every finished round lays a book on the pile. After four rounds there is a long break.','Every book remembers how long you have read it with the timer, on all your devices. The time stands on its card in the phone view and under Reading in the catalogue.','The timer keeps the screen awake while it runs, and carries on correctly when the app was closed in between.']},
   {version:'3.18.0',date:'2026-12-25',items:['Phone view: every book you are reading now says how long ago you started it, for example "Vor 12 Tagen angefangen".','Phone view: "Such eins aus" next to "Als Nächstes" suggests a book when you cannot decide and says why. You can start it, ask for another one or move it to the top of the list. With fewer than two books on the list it also picks from your unread books.','Phone view: a small card looks back at the month, with its books on a shelf, pages, your favourite and a way to earlier months. In the first week of a month it still shows the month before.']},
