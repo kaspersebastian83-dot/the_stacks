@@ -1,0 +1,126 @@
+import React,{useEffect,useRef,useState} from "react";
+import {advanceTimer,creditTimer,holdTimer,isTimerForgotten,isTimerRunning,nextRoundTimer,readOnTimer,restTimer,restoreTimer,resumeTimer,startTimer,stopTimer,timerChoice,timerClock,timerDue,timerLeft,timerLengths,timerWords} from "../core/reading-timer.mjs";
+import {ReadingTimerScene} from "./drawings.jsx";
+
+// The reading timer ("Lesezeit"): the sitting in progress, the screen that shows it, the gong and keeping the phone awake.
+// A sitting belongs to this device. Only its minutes go to the book, and from there to the other devices.
+
+const TIMER_KEY='bookCatalog:readingTimer:v1';
+function loadStored(){try{const stored=JSON.parse(localStorage.getItem(TIMER_KEY)||'{}');return stored&&typeof stored==='object'?stored:{};}catch{return {};}}
+function saveStored(choice,timer){try{localStorage.setItem(TIMER_KEY,JSON.stringify({choice,timer}));}catch{/* Private mode or a full store: the sitting then lives only as long as the page. */}}
+
+// A soft gong from three sine tones. The phone only allows sound that a tap has unlocked, so every tap on the timer prepares it.
+let audio=null;
+function unlockSound(){try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();if(audio.state!=='running')audio.resume()?.catch?.(()=>{});}catch{audio=null;}}
+function gong(){
+  if(!audio)return;
+  try{
+    const at=audio.currentTime;
+    [[392,.16],[788,.06],[1180,.03]].forEach(([frequency,loud])=>{
+      const tone=audio.createOscillator(),level=audio.createGain();
+      tone.frequency.value=frequency;level.gain.setValueAtTime(loud,at);level.gain.exponentialRampToValueAtTime(.0001,at+2.6);
+      tone.connect(level);level.connect(audio.destination);tone.start(at);tone.stop(at+2.7);
+    });
+  }catch{/* Without sound the screen still shows that the round is over. */}
+}
+
+// While a round or a break runs the screen stays on, where the phone allows it. The lock ends when the app goes to the
+// background, so it is asked for again on the way back.
+function useScreenAwake(active){
+  useEffect(()=>{
+    if(!active||!navigator.wakeLock)return undefined;
+    let lock=null,over=false;
+    const ask=async()=>{
+      if(over||document.visibilityState!=='visible'||lock&&!lock.released)return;
+      try{const got=await navigator.wakeLock.request('screen');if(over)got.release().catch(()=>{});else lock=got;}catch{/* Low battery or not allowed: the phone sleeps as usual, the timer is still right. */}
+    };
+    ask();document.addEventListener('visibilitychange',ask);
+    return()=>{over=true;document.removeEventListener('visibilitychange',ask);lock?.release().catch(()=>{});};
+  },[active]);
+}
+
+// `onMinutes(bookId,minutes)` writes read minutes to the book. `onForgotten(minutes,title)` tells of a sitting that nobody came back to.
+export function useReadingTimer({onMinutes,onForgotten}){
+  const [choice,setChoice]=useState(()=>timerChoice(loadStored().choice));
+  const [timer,setTimer]=useState(()=>restoreTimer(loadStored().timer));
+  const timerRef=useRef(timer),choiceRef=useRef(choice);
+  const callbacks=useRef(null);callbacks.current={onMinutes,onForgotten};
+  // Every step goes through here: due minutes to the book first, then the sitting is stored and shown.
+  function commit(next,now){
+    let value=next,minutes=0;
+    if(value){
+      const stored=loadStored().timer;
+      // The app may be open twice; minutes that the other page has written are not written again.
+      if(stored?.id===value.id&&stored.read<=value.read&&stored.credited>value.credited)value={...value,credited:stored.credited};
+      minutes=timerDue(value,now);
+      if(minutes){callbacks.current.onMinutes(value.bookId,minutes);value=creditTimer(value,minutes);}
+    }
+    timerRef.current=value;saveStored(choiceRef.current,value);setTimer(value);
+    return minutes;
+  }
+  function close(){timerRef.current=null;saveStored(choiceRef.current,null);setTimer(null);}
+  function look(){
+    const current=timerRef.current;if(!current)return;
+    const now=Date.now(),next=advanceTimer(current,now);
+    if(isTimerForgotten(next,now)){
+      const minutes=commit(next,now);close();
+      if(minutes)callbacks.current.onForgotten(minutes,next.title);
+      return;
+    }
+    if(next===current)return;
+    commit(next,now);
+    // Whoever comes back later sees that the round is over; the gong is only for the moment itself.
+    if(next.sound&&now-next.since<4000)gong();
+  }
+  const lookRef=useRef(look);lookRef.current=look;
+  const open=Boolean(timer),running=isTimerRunning(timer);
+  useEffect(()=>{
+    if(!open)return undefined;
+    const check=()=>lookRef.current();
+    check();
+    const interval=setInterval(check,running?250:30000);
+    document.addEventListener('visibilitychange',check);window.addEventListener('pageshow',check);
+    return()=>{clearInterval(interval);document.removeEventListener('visibilitychange',check);window.removeEventListener('pageshow',check);};
+  },[open,running]);
+  useEffect(()=>{
+    const other=event=>{if(event.key===TIMER_KEY){const value=restoreTimer(loadStored().timer);timerRef.current=value;setTimer(value);}};
+    window.addEventListener('storage',other);return()=>window.removeEventListener('storage',other);
+  },[]);
+  useScreenAwake(running);
+  // A tap: the stretch may have ended a moment ago, so the step is taken from the state as it is now.
+  const step=change=>()=>{unlockSound();const now=Date.now(),current=timerRef.current;if(!current)return;const next=change(advanceTimer(current,now),now);if(next)commit(next,now);else close();};
+  return {
+    timer,choice,close,
+    choose:next=>{const value=timerChoice(next);choiceRef.current=value;setChoice(value);saveStored(value,timerRef.current);},
+    start:book=>{unlockSound();const now=Date.now();commit(startTimer({id:`${now}-${Math.random().toString(36).slice(2,8)}`,bookId:book.id,title:book.title,sound:choiceRef.current.sound,...timerLengths(choiceRef.current)},now),now);},
+    hold:step(holdTimer),resume:step(resumeTimer),rest:step(restTimer),next:step(nextRoundTimer),more:step(readOnTimer),stop:step(stopTimer)
+  };
+}
+
+export function ReadingTimerIcon(){return <svg aria-hidden="true" width="22" height="18" viewBox="0 0 22 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M1.5 15.5h19M5 15.5a6 6 0 0 1 12 0M11 2.5v3M3.6 6l1.9 2M18.4 6l-1.9 2"/></svg>;}
+
+export function ReadingTimerScreen({session}){
+  const {timer}=session,ref=useRef(null);
+  const [now,setNow]=useState(()=>Date.now()),[seconds,setSeconds]=useState(false);
+  const running=isTimerRunning(timer);
+  useEffect(()=>{setNow(Date.now());if(!running)return undefined;const tick=setInterval(()=>setNow(Date.now()),250);return()=>clearInterval(tick);},[running,timer]);
+  useEffect(()=>{ref.current?.focus();},[]);
+  const left=timerLeft(timer,now),words=timerWords(timer,now),all=timer.phase==='done'&&timer.finished>=4;
+  const [main,second]={
+    focus:[running?session.hold:session.resume,session.stop],
+    done:[all?session.stop:session.rest,session.more],
+    break:[session.next,session.stop],
+    ready:[session.next,session.stop],
+    summary:[session.close,session.next]
+  }[timer.phase];
+  const counting=words.number!==undefined,number=seconds||left<60000?timerClock(left):String(words.number);
+  return <main className="rd-timer" id="main-content" ref={ref} tabIndex={-1} aria-label="Lesezeit">
+    <ReadingTimerScene phase={timer.phase} share={timer.total?1-left/timer.total:0} finished={timer.finished}/>
+    <div className="rd-timer-plate"><strong>{timer.title}</strong><span>{words.plate}</span></div>
+    <div className="rd-timer-face">
+      {counting?<button type="button" className="rd-number rd-timer-number" onClick={()=>setSeconds(value=>!value)} aria-label={`Noch ${number}${number.includes(':')?'':words.number===1?' Minute':' Minuten'}. Antippen für ${seconds?'Minuten':'Sekunden'}`}>{number}</button>:<h1 className="rd-h1 rd-big">{words.head}</h1>}
+      <p aria-live="polite">{words.line}</p>
+    </div>
+    <div className="rd-timer-do"><button type="button" className="rd-primary" onClick={main}>{words.main}</button><button type="button" className="rd-link" onClick={second}>{words.second}</button></div>
+  </main>;
+}

@@ -1,0 +1,106 @@
+#!/usr/bin/env node
+'use strict';
+
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const root=path.join(__dirname,'..');
+
+(async()=>{
+  const t=await import('../src/core/reading-timer.mjs');
+  const MIN=60000,T0=Date.parse('2026-12-25T19:00:00.000Z');
+  const begin=(extra={})=>t.startTimer({id:'s1',bookId:'g',title:'Austerlitz',focus:25,rest:5,...extra},T0);
+
+  // The choice in the sheet: known rhythms, own lengths within their limits, and nothing odd from storage.
+  assert.deepEqual(t.timerChoice(null),{bookId:'',rhythm:'lesen',ownFocus:35,ownRest:7,sound:true});
+  assert.deepEqual(t.timerChoice({bookId:'g',rhythm:'eigene',ownFocus:500,ownRest:-3,sound:false}),{bookId:'g',rhythm:'eigene',ownFocus:90,ownRest:1,sound:false});
+  assert.equal(t.timerChoice({rhythm:'toString'}).rhythm,'lesen');
+  assert.deepEqual(t.timerLengths({rhythm:'lesen'}),{focus:25,rest:5});
+  assert.deepEqual(t.timerLengths({rhythm:'studieren'}),{focus:50,rest:10});
+  assert.deepEqual(t.timerLengths({rhythm:'eigene',ownFocus:40,ownRest:8}),{focus:40,rest:8});
+
+  // A round is counted by the time it ends, so it does not matter whether anyone looked at it in between.
+  let timer=begin();
+  assert.equal(t.timerLeft(timer,T0+10*MIN),15*MIN);
+  assert.equal(t.advanceTimer(timer,T0+25*MIN-1),timer,'Nothing happens before the end');
+  assert.equal(t.timerLeft(timer,T0-5*MIN),25*MIN,'A clock that was set back does not make the round longer');
+  let done=t.advanceTimer(timer,T0+90*MIN);
+  assert.equal(done.phase,'done');assert.equal(done.finished,1);assert.equal(t.timerRead(done,T0+90*MIN),25*MIN,'Only the round counts, not the time after it');
+  assert.ok(!t.isTimerRunning(done),'The break waits for a tap');
+
+  // Holding stops the clock and the count.
+  let held=t.holdTimer(timer,T0+10*MIN+500);
+  assert.equal(t.timerLeft(held,T0+60*MIN),15*MIN-500);assert.equal(t.timerRead(held,T0+60*MIN),10*MIN+500);
+  assert.equal(t.advanceTimer(held,T0+60*MIN),held);
+  let again=t.resumeTimer(held,T0+60*MIN);
+  assert.equal(t.advanceTimer(again,T0+75*MIN-501).phase,'focus');
+  assert.equal(t.timerRead(t.advanceTimer(again,T0+75*MIN),T0+75*MIN),25*MIN,'Held and resumed, a round is still exactly its length');
+
+  // Minutes go to the book once each, and seconds are not lost between rounds.
+  assert.equal(t.timerDue(done,T0+90*MIN),25);
+  assert.equal(t.timerDue(t.creditTimer(done,25),T0+90*MIN),0,'Written minutes are not written again');
+  let more=t.readOnTimer(t.creditTimer(done,25),T0+90*MIN);
+  assert.equal(t.timerLeft(more,T0+90*MIN),5*MIN);
+  let stopped=t.stopTimer(more,T0+92*MIN+40000);
+  assert.equal(stopped.phase,'summary');assert.equal(t.timerDue(stopped,T0+99*MIN),2);
+  let next=t.nextRoundTimer(t.creditTimer(stopped,2),T0+100*MIN);
+  assert.equal(next.round,2);assert.equal(t.timerDue(next,T0+100*MIN+20000),1,'40 seconds before and 20 after make a minute');
+  assert.equal(t.stopTimer(timer,T0+59000),null,'Less than a minute leaves nothing behind');
+
+  // A whole sitting: four rounds, three breaks, then the long one.
+  let now=T0,run=begin(),credited=0;
+  for(let round=1;round<=4;round++){
+    assert.equal(run.round,round);assert.equal(t.timerWords(run,now).plate,`Runde ${round} von 4`);
+    now+=25*MIN;run=t.advanceTimer(run,now);
+    credited+=t.timerDue(run,now);run=t.creditTimer(run,t.timerDue(run,now));
+    assert.equal(run.finished,round);
+    if(round<4){
+      run=t.restTimer(run,now);assert.equal(t.timerWords(run,now).plate,`Pause nach Runde ${round}`);
+      now+=5*MIN;run=t.advanceTimer(run,now);assert.equal(run.phase,'ready');assert.equal(t.timerWords(run,now).plate,`Runde ${round+1} von 4`);
+      assert.equal(t.timerDue(run,now),0,'A break is not reading time');
+      now+=3*MIN;run=t.nextRoundTimer(run,now);
+    }
+  }
+  assert.equal(credited,100);
+  assert.deepEqual([t.timerWords(run,now).head,t.timerWords(run,now).main],['Vier Runden geschafft','Abschließen']);
+  const longer=t.advanceTimer(t.readOnTimer(run,now),now+5*MIN);
+  assert.equal(longer.finished,4,'Reading on does not count as another round');
+  const end=t.stopTimer(run,now);
+  assert.deepEqual([t.timerWords(end,now).head,t.timerWords(end,now).plate,t.timerWords(end,now).line],['1 Std. 40 Min.','Vier Runden gelesen','Jetzt eine lange Pause.']);
+  const fresh=t.nextRoundTimer(end,now);
+  assert.deepEqual([fresh.round,fresh.finished,fresh.read,fresh.credited],[1,0,0,0],'After four rounds a new pile begins');
+  // Cutting a break short starts the next round.
+  const rest=t.restTimer(t.advanceTimer(begin(),T0+25*MIN),T0+25*MIN);
+  assert.equal(t.nextRoundTimer(rest,T0+26*MIN).round,2);
+  assert.equal(t.timerRead(t.stopTimer(rest,T0+27*MIN),T0+27*MIN),25*MIN);
+
+  // Words and numbers.
+  assert.deepEqual([t.timerWords(begin(),T0+24*MIN).number,t.timerWords(begin(),T0+24*MIN).line],[1,'Minute bis zur Pause']);
+  assert.equal(t.timerWords(begin(),T0+24*MIN+1).line,'Gleich ist Pause.','The last minute is counted in seconds');
+  assert.equal(t.timerWords(begin(),T0+MIN).number,24);
+  assert.equal(t.timerWords(held,T0).line,'Angehalten');
+  assert.equal(t.timerClock(61001),'1:02');assert.equal(t.timerClock(9000),'0:09');
+  assert.deepEqual([0,1,45,60,100,60*1234].map(t.readingTimeLabel),['0 Minuten','1 Minute','45 Minuten','1 Std.','1 Std. 40 Min.','1.234 Std.']);
+  assert.deepEqual(t.addMinutesPatch({readMinutes:30},25),{readMinutes:55});
+  assert.deepEqual(t.addMinutesPatch({},25),{readMinutes:25});
+  assert.equal(t.readMinutesOf({readMinutes:'x'}),0);
+
+  // Closed and opened again: the timer comes back as it was; a broken one does not come back at all.
+  const back=t.restoreTimer(JSON.parse(JSON.stringify(timer)));
+  assert.deepEqual(back,timer);assert.equal(t.advanceTimer(back,T0+26*MIN).phase,'done');
+  for(const broken of [null,'x',{},{...timer,phase:'nap'},{...timer,bookId:''},{...timer,focus:'NaN'},{...timer,round:9},{...timer,left:99*MIN}])assert.equal(t.restoreTimer(broken),null);
+  // Nobody came back for hours: over, but the minutes are still due.
+  assert.ok(!t.isTimerForgotten(timer,T0+25*MIN+3*60*MIN));assert.ok(t.isTimerForgotten(timer,T0+26*MIN+3*60*MIN));
+  assert.ok(t.isTimerForgotten(held,T0+10*MIN+3*60*MIN+501));
+
+  // The app: the field sits on the copy, only when there are minutes.
+  const app=fs.readFileSync(path.join(root,'src/App.jsx'),'utf8');
+  assert.ok(app.includes('if(readMinutes)copy.readMinutes=readMinutes;else delete copy.readMinutes;')&&app.includes('readMinutes:copy.readMinutes||0,'),'The minutes are part of the copy and of the book view');
+  assert.ok(app.includes("finishedAt:'',readMinutes:0,readCount:0"),'A second physical copy starts without reading time');
+  const phone=fs.readFileSync(path.join(root,'src/mobile/ReadingApp.jsx'),'utf8');
+  assert.ok(phone.includes('onOpenTimer&&reading.length>0'),'Without a book in progress there is nothing to time');
+  const hook=fs.readFileSync(path.join(root,'src/mobile/ReadingTimer.jsx'),'utf8');
+  assert.ok(hook.includes("navigator.wakeLock.request('screen')")&&hook.includes("addEventListener('visibilitychange'"),'The screen stays awake while the timer runs, also after coming back to the app');
+
+  console.log('Reading timer regression checks passed: rounds, holding, breaks, minutes per book, words, and coming back.');
+})().catch(error=>{console.error(error);process.exit(1);});

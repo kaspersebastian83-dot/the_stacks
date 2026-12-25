@@ -290,3 +290,38 @@ a.rd-primary,a.rd-secondary{text-decoration:none}
 .rd-shop-row-line{padding:12px 0;border-top:1px solid var(--rd-hair)}
 .rd-shop-cover{display:block;width:36px;height:52px;border:1.3px solid var(--rd-draw);border-radius:2px 4px 4px 2px;box-shadow:inset 5px 0 0 rgba(20,23,48,.2),inset 6.2px 0 0 var(--rd-draw)}
 .rd-shop-state{align-self:flex-start;margin-top:5px;padding:2px 10px;border:1.3px solid var(--rd-line);border-radius:999px;background:var(--rd-bg);font-weight:700;font-size:12.5px;line-height:1.45}
+
+/* Lesezeit */
+.rd-start-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:center}
+.rd-start-row button{padding:0 6px;gap:7px;font-size:13px;font-weight:700;letter-spacing:.03em;white-space:nowrap}
+.rd-timer{--rd-dash:#a9aecb;flex:1 1 0;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;outline:none;display:flex;flex-direction:column;align-items:center;padding:max(14px,env(safe-area-inset-top)) 20px max(22px,env(safe-area-inset-bottom));text-align:center}
+/* The window takes what the words and buttons leave; on a short phone it gets smaller instead of pushing them out. */
+.rd-timer-scene{display:block;flex:0 1 auto;min-height:170px;width:calc(100% + 40px);aspect-ratio:390/424}
+.rd-timer-plate{position:relative;z-index:1;flex:none;margin-top:-16px;max-width:100%;padding:8px 22px 9px;border:1.3px solid var(--rd-line);border-radius:9px;background:var(--rd-surface);box-shadow:inset 0 0 0 3px var(--rd-bg),inset 0 0 0 4.3px var(--rd-line);font-size:14px;line-height:1.3;display:flex;flex-direction:column}
+.rd-timer-plate strong{font-weight:700;font-size:15px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rd-timer-face{flex:1 0 auto;width:100%;padding:12px 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
+.rd-root button.rd-timer-number{border:0;background:transparent;padding:0 6px;font-family:var(--rd-heavy);font-weight:900;font-size:min(80px,20vw);line-height:1;color:var(--rd-title)}
+.rd-timer-face p{min-height:2.7em;max-width:300px;color:var(--rd-muted);font-size:15.5px;text-wrap:balance}
+.rd-timer-do{flex:none;width:100%;display:flex;flex-direction:column;align-items:center;gap:6px}
+.rd-timer-do .rd-primary{width:250px;max-width:calc(100% - 8px)}
+.rd-timer-do .rd-link{align-self:center;padding:0 12px;text-align:center}
+.rd-timer-books{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.rd-timer-book{min-height:76px;padding:8px 10px;border:1.3px dashed var(--rd-line);border-radius:8px;background:var(--rd-bg);display:grid;grid-template-columns:38px minmax(0,1fr);gap:10px;align-items:center;text-align:left}
+.rd-timer-book[aria-pressed="true"]{border-style:solid;background:var(--rd-surface);box-shadow:inset 0 0 0 3px var(--rd-bg),inset 0 0 0 4.3px var(--rd-line)}
+.rd-timer-book span{display:block;width:38px;height:56px;border:1.3px solid var(--rd-draw);border-radius:2px 4px 4px 2px;box-shadow:inset 5px 0 0 rgba(20,23,48,.2),inset 6.2px 0 0 var(--rd-draw)}
+.rd-timer-book b{font-weight:700;font-size:13.5px;line-height:1.2;overflow-wrap:anywhere;hyphens:auto;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.rd-timer-three{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.rd-timer-three button{padding:7px 2px;font-size:12px;letter-spacing:.03em;line-height:1.25}
+.rd-timer-three small{display:block;font-size:12.5px;font-weight:600;letter-spacing:0;text-transform:none}
+.rd-timer-own{display:grid;grid-template-columns:minmax(0,1fr) 44px 76px 44px;gap:8px;align-items:center;font-size:14.5px;font-weight:600}
+.rd-timer-own b{text-align:center;font-weight:700}
+.rd-timer-own .rd-round{width:44px;height:44px}
+.rd-root .rd-timer-switch{min-height:44px;width:100%;padding:0;border:0;background:transparent;display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;font-weight:600;font-size:14.5px}
+.rd-timer-switch i{position:relative;flex:none;width:52px;height:30px;border:1.3px solid var(--rd-line);border-radius:15px;background:var(--rd-bg)}
+.rd-timer-switch i::after{content:"";position:absolute;top:3px;left:3px;width:21px;height:21px;border:1.3px solid var(--rd-line);border-radius:50%;background:var(--rd-bg)}
+.rd-timer-switch[aria-checked="true"] i{background:var(--rd-primary)}
+.rd-timer-switch[aria-checked="true"] i::after{left:25px}
+/* The break is a night, whatever the hour: the drawing takes the night colours, the page keeps its own. */
+.rd-night{--rd-draw:#141730;--rd-sky:#3b4168;--rd-cloud:#b9bdd9;--rd-sun:#f6ecc9;--rd-sea:#22263f;--rd-foam:#d9dbec;--rd-rock:#565c82;--rd-coral:#cf8d7c;--rd-must:#e0bb52;--rd-teal:#5f8f8d;--rd-teal2:#8fb5ad;--rd-mint:#a8c7b5;--rd-blue2:#7895c2}
+@media (prefers-color-scheme:dark){.rd-night{--rd-sky:#1c2036;--rd-cloud:#7d83a6;--rd-sea:#12152a;--rd-rock:#474d72}}
+body.theme-dark .rd-night{--rd-sky:#1c2036;--rd-cloud:#7d83a6;--rd-sea:#12152a;--rd-rock:#474d72}

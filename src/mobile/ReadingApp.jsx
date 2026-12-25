@@ -3,6 +3,8 @@ import {isValidISBN,normalizeISBN} from "../core/isbn.mjs";
 import {READING_GOAL_MAX,READING_GOAL_MIN,booksLabel,clampReadingGoal,currentlyReading,emptySlotSize,finishReadingPatch,formatReadingDay,formatReadingNumber,goalPace,goalProgress,localISODate,putAsidePatch,queueCandidates,queueFirstPatch,queuePatch,readInYear,readingBookPages,readingDate,readingDays,readingGoalFor,readingPeriods,readingShelves,shelfLayout,shopCheck,shopHeadline,shopSearch,shopStatus,spineColourIndex,spineSize,startBookPatch,startCandidates,suggestedReadingGoal,unqueuePatch,upNext,yearPictureFacts,yearPictureMonths,yearReview} from "../core/reading.mjs";
 import {YEAR_PICTURE_FORMATS,drawYearPicture,loadPictureFonts} from "./yearPicture.js";
 import {ReadingCrown,ReadingHero,ReadingLandscape,ReadingPlant,ReadingSpineStar,ReadingVignette} from "./drawings.jsx";
+import {TIMER_FOCUS,TIMER_REST,TIMER_RHYTHMS,addMinutesPatch,readMinutesOf,readingTimeLabel} from "../core/reading-timer.mjs";
+import {ReadingTimerIcon,ReadingTimerScreen,useReadingTimer} from "./ReadingTimer.jsx";
 import "./reading.css";
 
 // Phone view of The Stacks: what I am reading now, what I have read, the year review and the reading goal.
@@ -91,7 +93,7 @@ function ReadingFinishSheet({book,today,finishing,onSave,onClose}){
   const [date,setDate]=useState(()=>finishing?today:readingDate(book.finishedAt));
   const [stars,setStars]=useState(()=>finishing?0:Math.max(0,Math.min(5,Number(book.rating)||0)));
   const pages=readingBookPages(book);
-  const info=[pages?`${formatReadingNumber(pages)} Seiten`:'',readingDate(book.startedAt)?`angefangen am ${formatReadingDay(book.startedAt)}`:''].filter(Boolean).join(', ');
+  const info=[pages?`${formatReadingNumber(pages)} Seiten`:'',readingDate(book.startedAt)?`angefangen am ${formatReadingDay(book.startedAt)}`:'',readMinutesOf(book)?`${readingTimeLabel(readMinutesOf(book))} gelesen`:''].filter(Boolean).join(', ');
   return <ReadingSheet title={finishing?'Fertig gelesen':'Gelesenes Buch'} onClose={onClose}>
     <ReadingBookLine book={book} info={info}/>
     <label className="rd-field"><span className="rd-label">Fertig gelesen am</span><input className="rd-input" type="date" value={date} max={today} onChange={event=>setDate(event.target.value)}/></label>
@@ -336,12 +338,12 @@ function ReadingNowCard({book,today,stand=false,onFinish,onEdit}){
   return <article className={'rd-now'+(stand?' rd-now-stand':'')}>
     <ReadingCover book={book}/>
     <div className="rd-now-side">
-      <div className="rd-now-text"><h2>{readingTitle(book)}</h2><span className="rd-quiet">{readingAuthor(book)}</span>{since&&<span className="rd-quiet">{since}</span>}</div>
+      <div className="rd-now-text"><h2>{readingTitle(book)}</h2><span className="rd-quiet">{readingAuthor(book)}</span>{since&&<span className="rd-quiet">{since}</span>}{readMinutesOf(book)>0&&<span className="rd-quiet">{readingTimeLabel(readMinutesOf(book))} gelesen</span>}</div>
       <div className="rd-now-actions"><button type="button" className="rd-primary rd-compact" onClick={()=>onFinish(book)}>Fertig gelesen</button><button type="button" className="rd-link rd-center" onClick={()=>onEdit(book)} aria-label={`${readingTitle(book)} ändern`}>Ändern</button></div>
     </div>
   </article>;
 }
-function ReadingNow({books,settings,periods,sync,onFinish,onEdit,onStart,onOpenStart,onOpenQueue,onOpenQueued,onOpenShop,onGoRead,onGoGoal,onOpenCatalog,onOpenSync}){
+function ReadingNow({books,settings,periods,sync,onFinish,onEdit,onStart,onOpenStart,onOpenTimer,onOpenQueue,onOpenQueued,onOpenShop,onGoRead,onGoGoal,onOpenCatalog,onOpenSync}){
   const {today,year,isDecember,goalYear}=periods;
   const reading=currentlyReading(books);
   const [allNext,setAllNext]=useState(false);
@@ -379,7 +381,10 @@ function ReadingNow({books,settings,periods,sync,onFinish,onEdit,onStart,onOpenS
     {readingRows(reading).map(row=>row.length===2
       ?<div key={row[0].id} className="rd-pair">{row.map(book=><ReadingNowCard key={book.id} book={book} today={today} stand onFinish={onFinish} onEdit={onEdit}/>)}</div>
       :<ReadingNowCard key={row[0].id} book={row[0]} today={today} onFinish={onFinish} onEdit={onEdit}/>)}
-    {!free&&<button type="button" className="rd-add" onClick={onOpenStart}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 3v12M3 9h12"/></svg>Buch anfangen</button>}
+    {!free&&<div className={onOpenTimer&&reading.length>0?'rd-start-row':'rd-stack'}>
+      {onOpenTimer&&reading.length>0&&<button type="button" className="rd-secondary" onClick={onOpenTimer}><ReadingTimerIcon/>Lesezeit</button>}
+      <button type="button" className="rd-add" onClick={onOpenStart}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 3v12M3 9h12"/></svg>Buch anfangen</button>
+    </div>}
     <section className="rd-next" aria-label={free?'Danach':'Als Nächstes'}>
       <div className="rd-headrow rd-next-head"><h2 className="rd-h2 rd-next-title">{free?'Danach':'Als Nächstes'}</h2>{rest.length>0&&<span className="rd-quiet">{booksLabel(rest.length)}</span>}</div>
       {!rest.length&&<p className="rd-quiet rd-next-empty">{free?'Sonst steht nichts auf der Liste.':'Noch nichts vorgemerkt.'}</p>}
@@ -488,6 +493,29 @@ const READING_TABS=[
   ['jahr','Jahr',<path key="p" d="M4 6h16v14H4zM4 10.5h16M8 3.5V7M16 3.5V7"/>]
 ];
 
+// Which book and which rhythm. The last choice is kept, so the next sitting is one tap away.
+const READING_RHYTHMS=[['lesen','Lesen'],['studieren','Studieren'],['eigene','Eigene']];
+function ReadingTimerSheet({books,choice,onChoose,onStart,onClose}){
+  const book=books.find(other=>other.id===choice.bookId)||books[0];
+  const stepper=(name,label,{min,max,step},less,more)=>{const value=choice[name],set=next=>onChoose({...choice,[name]:Math.min(max,Math.max(min,next))});return <>
+    <span>{label}</span><button type="button" className="rd-round" disabled={value<=min} onClick={()=>set(value-step)} aria-label={less}>−</button><b aria-live="polite">{value} Min.</b><button type="button" className="rd-round" disabled={value>=max} onClick={()=>set(value+step)} aria-label={more}>+</button>
+  </>;};
+  if(!book)return null;
+  return <ReadingSheet title="Lesezeit" onClose={onClose}>
+    {books.length===1?<ReadingBookLine book={book}/>:<div className="rd-field"><span className="rd-label" id="rd-timer-book">Welches Buch?</span>
+      <div className="rd-timer-books" role="group" aria-labelledby="rd-timer-book">{books.map(other=><button key={other.id} type="button" className="rd-timer-book" aria-pressed={other.id===book.id} onClick={()=>onChoose({...choice,bookId:other.id})}><span aria-hidden="true" style={{background:readingColours(other).background}}/><b>{readingTitle(other)}</b></button>)}</div></div>}
+    <div className="rd-field"><span className="rd-label" id="rd-timer-rhythm">Welcher Rhythmus?</span>
+      <div className="rd-seg rd-timer-three" role="group" aria-labelledby="rd-timer-rhythm">{READING_RHYTHMS.map(([id,label])=>{const {focus,rest}=TIMER_RHYTHMS[id]||{focus:choice.ownFocus,rest:choice.ownRest};return <button key={id} type="button" aria-pressed={choice.rhythm===id} onClick={()=>onChoose({...choice,rhythm:id})}>{label}<small>{focus} + {rest} Min.</small></button>;})}</div></div>
+    {choice.rhythm==='eigene'&&<div className="rd-timer-own">
+      {stepper('ownFocus','Lesen',TIMER_FOCUS,'Fünf Minuten weniger lesen','Fünf Minuten mehr lesen')}
+      {stepper('ownRest','Pause',TIMER_REST,'Eine Minute weniger Pause','Eine Minute mehr Pause')}
+    </div>}
+    <button type="button" className="rd-timer-switch" role="switch" aria-checked={choice.sound} onClick={()=>onChoose({...choice,sound:!choice.sound})}>Leiser Gong am Ende der Runde<i aria-hidden="true"/></button>
+    <button type="button" className="rd-primary" onClick={()=>onStart(book)}>Anfangen zu lesen</button>
+    <p className="rd-quiet rd-small rd-centered">Vier Runden, dann eine lange Pause. Aufhören geht jederzeit.</p>
+  </ReadingSheet>;
+}
+
 function ReadingApp({books,settings,sync,syncMessage,onChangeBook,onSetGoal,onStartNew,onRemoveNew,onStartIsbn,onLookupIsbn,onOpenCatalog,notify,Scanner,children}){
   const today=useReadingToday();
   const periods=useMemo(()=>readingPeriods(today),[today]);
@@ -499,6 +527,12 @@ function ReadingApp({books,settings,sync,syncMessage,onChangeBook,onSetGoal,onSt
   const clean=useMemo(()=>(books||[]).filter(book=>book&&typeof book==='object'),[books]);
   const sheetBook=sheet?.id?clean.find(book=>book.id===sheet.id):null;
   const queued=useMemo(()=>upNext(clean),[clean]);
+  const reading=useMemo(()=>currentlyReading(clean),[clean]);
+
+  const session=useReadingTimer({
+    onMinutes:(id,minutes)=>{const book=clean.find(other=>other.id===id);if(book)onChangeBook(id,addMinutesPatch(book,minutes));},
+    onForgotten:(minutes,title)=>notify(`Lesezeit beendet: ${readingTimeLabel(minutes)} für ${title} notiert.`)
+  });
 
   useLayoutEffect(()=>{document.body.classList.add('reading-mode');return()=>document.body.classList.remove('reading-mode');},[]);
   // With the on-screen keyboard open the visible area is smaller than the page; the view follows it so a sheet stays above the keyboard.
@@ -570,14 +604,15 @@ function ReadingApp({books,settings,sync,syncMessage,onChangeBook,onSetGoal,onSt
   const activeSegment=segment||periods.defaultSegment;
 
   return <div className="rd-root" lang="de" ref={rootRef}>
-    <main className="rd-main" ref={mainRef} id="main-content" tabIndex={-1}>
-      {tab==='jetzt'&&<ReadingNow books={clean} settings={settings} periods={periods} onFinish={book=>setSheet({kind:'finish',id:book.id})} onEdit={book=>setSheet({kind:'edit',id:book.id})} onStart={start} onOpenStart={()=>setSheet({kind:'start'})} onOpenShop={onLookupIsbn?()=>setSheet({kind:'shop'}):undefined} onOpenQueue={()=>setSheet({kind:'queue'})} onOpenQueued={book=>setSheet({kind:'queued',id:book.id})} onGoRead={()=>go('gelesen')} onGoGoal={()=>{setSegment('ziel');go('jahr');}} onOpenCatalog={onOpenCatalog} sync={sync} onOpenSync={()=>setSheet({kind:'sync'})}/>}
+    {session.timer?<ReadingTimerScreen session={session}/>:<><main className="rd-main" ref={mainRef} id="main-content" tabIndex={-1}>
+      {tab==='jetzt'&&<ReadingNow books={clean} settings={settings} periods={periods} onFinish={book=>setSheet({kind:'finish',id:book.id})} onEdit={book=>setSheet({kind:'edit',id:book.id})} onStart={start} onOpenStart={()=>setSheet({kind:'start'})} onOpenTimer={()=>setSheet({kind:'timer'})} onOpenShop={onLookupIsbn?()=>setSheet({kind:'shop'}):undefined} onOpenQueue={()=>setSheet({kind:'queue'})} onOpenQueued={book=>setSheet({kind:'queued',id:book.id})} onGoRead={()=>go('gelesen')} onGoGoal={()=>{setSegment('ziel');go('jahr');}} onOpenCatalog={onOpenCatalog} sync={sync} onOpenSync={()=>setSheet({kind:'sync'})}/>}
       {tab==='gelesen'&&<ReadingRead books={clean} onOpen={book=>setSheet({kind:'book',id:book.id})}/>}
       {tab==='jahr'&&<ReadingYear books={clean} settings={settings} periods={periods} segment={activeSegment} onSegment={setSegment} onOpen={book=>setSheet({kind:'book',id:book.id})} onShare={year=>setSheet({kind:'picture',year})} onSetGoal={(year,goal)=>{onSetGoal(year,goal);notify(`Ziel für ${year}: ${booksLabel(goal)}`);}}/>}
     </main>
-    <nav className="rd-nav" aria-label="Bereiche">{READING_TABS.map(([id,label,icon])=><button key={id} type="button" aria-current={tab===id?'page':undefined} onClick={()=>go(id)}><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" strokeLinecap="round">{icon}</svg>{label}</button>)}</nav>
+    <nav className="rd-nav" aria-label="Bereiche">{READING_TABS.map(([id,label,icon])=><button key={id} type="button" aria-current={tab===id?'page':undefined} onClick={()=>go(id)}><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" strokeLinecap="round">{icon}</svg>{label}</button>)}</nav></>}
     {children}
     {sheet?.kind==='sync'&&sync?.available&&<ReadingSyncSheet sync={sync} message={syncMessage} today={today} onClose={()=>setSheet(null)}/>}
+    {sheet?.kind==='timer'&&!session.timer&&reading.length>0&&<ReadingTimerSheet books={reading} choice={session.choice} onChoose={session.choose} onStart={book=>{session.choose({...session.choice,bookId:book.id});setSheet(null);session.start({id:book.id,title:readingTitle(book)});}} onClose={()=>setSheet(null)}/>}
     {sheet?.kind==='shop'&&<ReadingShopSheet books={clean} Scanner={Scanner} onLookupIsbn={onLookupIsbn} onQueueIsbn={queueIsbn} onQueueNew={queueNew} onClose={()=>setSheet(null)}/>}
     {sheet?.kind==='picture'&&<ReadingPictureSheet books={clean} year={sheet.year} onClose={()=>setSheet(null)}/>}
     {sheet?.kind==='start'&&<ReadingStartSheet books={clean} Scanner={Scanner} onStart={start} onStartNew={startNew} onStartIsbn={startIsbn} onClose={()=>setSheet(null)}/>}

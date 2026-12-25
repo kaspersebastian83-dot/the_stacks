@@ -73,6 +73,9 @@ function newer(local,remote){
   return String(remote?.updatedAt||'')>String(local?.updatedAt||'')?'remote':'local';
 }
 
+// The minutes read with the timer only ever grow, so the higher count is the later one, whichever side wins the rest.
+function keepMinutes(winner,other){return Number(other.readMinutes)>(Number(winner.readMinutes)||0)?{...winner,readMinutes:other.readMinutes}:winner;}
+
 // Decides, for one kind of record, which side each id comes from.
 function mergeKeyed({base={},local,remote,kind,canDelete,applyLocalDeletions,applyRemoteDeletions,report}){
   const out=new Map();const ids=new Set([...local.keys(),...remote.keys()]);
@@ -84,8 +87,8 @@ function mergeKeyed({base={},local,remote,kind,canDelete,applyLocalDeletions,app
       const localChanged=was!==hl,remoteChanged=was!==hr;
       if(localChanged&&!remoteChanged){out.set(id,l);return;}
       if(remoteChanged&&!localChanged){out.set(id,r);report?.updatedHere.push(id);return;}
-      if(newer(l,r)==='remote'){out.set(id,r);report?.updatedHere.push(id);report?.conflicts.push(id);}
-      else{out.set(id,l);report?.conflicts.push(id);}
+      if(newer(l,r)==='remote'){out.set(id,keepMinutes(r,l));report?.updatedHere.push(id);report?.conflicts.push(id);}
+      else{out.set(id,keepMinutes(l,r));report?.conflicts.push(id);}
       return;
     }
     if(l){

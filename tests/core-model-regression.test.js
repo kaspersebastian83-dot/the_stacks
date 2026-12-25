@@ -128,6 +128,18 @@ assert.equal(api.nativeCatalogFromBookViews(listedViews,listed).copies.find(copy
 const unlisted=api.nativeCatalogFromBookViews(listedViews.map(book=>book.copyId==='copy-hardcover-a'?{...book,status:'reading',queuedAt:''}:book),listed);
 assert.ok(!('queuedAt' in unlisted.copies.find(copy=>copy.id==='copy-hardcover-a')),'A cleared place is gone from the Copy');
 
+// The minutes read with the timer travel with the Copy in the same way.
+assert.ok(rebuilt.copies.every(copy=>!('readMinutes' in copy)),'A Copy that was never read with the timer gets no empty field');
+assert.ok(rebuiltViews.every(book=>book.readMinutes===0),'Every book view has the field');
+const timed=api.nativeCatalogFromBookViews(rebuiltViews.map(book=>book.copyId==='copy-hardcover-a'?{...book,readMinutes:75}:book),rebuilt);
+assert.equal(timed.copies.find(copy=>copy.id==='copy-hardcover-a').readMinutes,75);
+assert.equal(timed.copies.filter(copy=>'readMinutes' in copy).length,1,'Sibling Copies keep their own time');
+assert.equal(api.normalizeNativeCatalog(JSON.parse(JSON.stringify(timed))).copies.find(copy=>copy.id==='copy-hardcover-a').readMinutes,75,'The minutes survive saving and loading');
+const timedViews=api.nativeCatalogToBookViews(timed);
+assert.equal(timedViews.find(book=>book.copyId==='copy-hardcover-a').readMinutes,75);
+assert.equal(api.nativeCatalogFromBookViews(timedViews,timed).copies.find(copy=>copy.id==='copy-hardcover-a').readMinutes,75,'Rebuilding the catalog keeps the minutes');
+assert.ok(!('readMinutes' in api.nativeCatalogFromBookViews(timedViews.map(book=>({...book,readMinutes:0})),timed).copies.find(copy=>copy.id==='copy-hardcover-a')),'No minutes, no field');
+
 const duplicateCopyFixture={...fixture,copies:[...fixture.copies,{...fixture.copies[0]}]};
 const duplicateValidation=api.validateNativeBackupCatalog(duplicateCopyFixture);
 assert.equal(duplicateValidation.valid,false);
