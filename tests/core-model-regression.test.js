@@ -133,6 +133,9 @@ assert.ok(rebuilt.copies.every(copy=>!('readMinutes' in copy)),'A Copy that was 
 assert.ok(rebuiltViews.every(book=>book.readMinutes===0),'Every book view has the field');
 const timed=api.nativeCatalogFromBookViews(rebuiltViews.map(book=>book.copyId==='copy-hardcover-a'?{...book,readMinutes:75}:book),rebuilt);
 assert.equal(timed.copies.find(copy=>copy.id==='copy-hardcover-a').readMinutes,75);
+const corrected=api.nativeCatalogFromBookViews(rebuiltViews.map(book=>book.copyId==='copy-hardcover-a'?{...book,readMinutes:0,readMinutesSetAt:'2026-12-25T10:00:00.000Z'}:book),timed);
+assert.equal(JSON.stringify(api.normalizeNativeCatalog(JSON.parse(JSON.stringify(corrected))).copies.filter(copy=>'readMinutesSetAt' in copy||'readMinutes' in copy).map(copy=>[copy.id,copy.readMinutes||0,copy.readMinutesSetAt])),JSON.stringify([['copy-hardcover-a',0,'2026-12-25T10:00:00.000Z']]),'A correction by hand is remembered on its Copy only');
+assert.equal(api.nativeCatalogToBookViews(corrected).find(book=>book.copyId==='copy-hardcover-a').readMinutesSetAt,'2026-12-25T10:00:00.000Z');
 assert.equal(timed.copies.filter(copy=>'readMinutes' in copy).length,1,'Sibling Copies keep their own time');
 assert.equal(api.normalizeNativeCatalog(JSON.parse(JSON.stringify(timed))).copies.find(copy=>copy.id==='copy-hardcover-a').readMinutes,75,'The minutes survive saving and loading');
 const timedViews=api.nativeCatalogToBookViews(timed);

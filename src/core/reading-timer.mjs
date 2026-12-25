@@ -93,6 +93,15 @@ export function restoreTimer(stored){
 // The minutes a book has been read with the timer, over all sittings. Kept on the copy, only when there are any.
 export function readMinutesOf(book){return whole(book?.readMinutes);}
 export function addMinutesPatch(book,minutes){return {readMinutes:readMinutesOf(book)+whole(minutes)};}
+// Corrected by hand. The moment is kept, so that the next sync knows that a smaller number is meant (see keepMinutes in
+// library-sync.mjs). `from` is what was shown
+// and `current` what the book has now: what the timer added while the fields were open is kept on top.
+export const READ_MINUTES_MAX=9999*60+59;
+export function setMinutesPatch(from,minutes,current=from,now=new Date()){
+  const typed=whole(minutes);
+  return typed===whole(from)?{}:{readMinutes:Math.min(READ_MINUTES_MAX,typed+Math.max(0,whole(current)-whole(from))),readMinutesSetAt:new Date(now).toISOString()};
+}
+export function minutesFromFields(hours,minutes){return whole(hours)*60+whole(minutes);}
 export function readingTimeLabel(minutes){
   const all=whole(minutes),hours=Math.floor(all/60),rest=all%60;
   if(!hours)return all===1?'1 Minute':`${all} Minuten`;
