@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from "react";
 import {advanceTimer,creditTimer,holdTimer,isTimerForgotten,isTimerRunning,nextRoundTimer,readOnTimer,restTimer,restoreTimer,resumeTimer,startTimer,stopTimer,timerChoice,timerClock,timerDue,timerLeft,timerLengths,timerWords} from "../core/reading-timer.mjs";
+import {createMinutesLedger} from "../core/reading-minutes.mjs";
 import {ReadingTimerScene} from "./drawings.jsx";
 
 // The reading timer ("Lesezeit"): the sitting in progress, the screen that shows it, the gong and keeping the phone awake.
@@ -8,6 +9,13 @@ import {ReadingTimerScene} from "./drawings.jsx";
 const TIMER_KEY='bookCatalog:readingTimer:v1';
 function loadStored(){try{const stored=JSON.parse(localStorage.getItem(TIMER_KEY)||'{}');return stored&&typeof stored==='object'?stored:{};}catch{return {};}}
 function saveStored(choice,timer){try{localStorage.setItem(TIMER_KEY,JSON.stringify({choice,timer}));}catch{/* Private mode or a full store: the sitting then lives only as long as the page. */}}
+
+// Minutes on their way into a book (see reading-minutes.mjs). Without storage they are only remembered while the page is open.
+const MINUTES_KEY='bookCatalog:readingMinutes:v1';
+let minutesNotes=null;
+function readNotes(){if(minutesNotes)return minutesNotes;try{return JSON.parse(localStorage.getItem(MINUTES_KEY)||'[]');}catch{return [];}}
+function writeNotes(notes){try{if(notes.length)localStorage.setItem(MINUTES_KEY,JSON.stringify(notes));else localStorage.removeItem(MINUTES_KEY);minutesNotes=null;}catch{minutesNotes=notes;}}
+const oneTab=task=>navigator.locks?navigator.locks.request('the-stacks-reading-minutes',task):task();
 
 // A soft gong from three sine tones. The phone only allows sound that a tap has unlocked, so every tap on the timer prepares it.
 let audio=null;
@@ -39,13 +47,15 @@ function useScreenAwake(active){
   },[active]);
 }
 
-// `onMinutes(bookId,minutes)` writes read minutes to the book. `onForgotten(minutes,title)` tells of a sitting that nobody came back to.
-export function useReadingTimer({onMinutes,onForgotten}){
+// `library` is {ready,minutesOf,add}, the way to the books. `onForgotten(minutes,title)` tells of a sitting that nobody came back to.
+export function useReadingTimer({library,onForgotten}){
   const [choice,setChoice]=useState(()=>timerChoice(loadStored().choice));
   const [timer,setTimer]=useState(()=>restoreTimer(loadStored().timer));
   const timerRef=useRef(timer),choiceRef=useRef(choice);
-  const callbacks=useRef(null);callbacks.current={onMinutes,onForgotten};
-  // Every step goes through here: due minutes to the book first, then the sitting is stored and shown.
+  const callbacks=useRef(null);callbacks.current={library,onForgotten};
+  const [ledger]=useState(()=>createMinutesLedger({read:readNotes,write:writeNotes,lock:oneTab,ready:()=>callbacks.current.library.ready(),minutesOf:id=>callbacks.current.library.minutesOf(id),add:(id,minutes)=>callbacks.current.library.add(id,minutes)}));
+  useEffect(()=>{ledger.settle();},[ledger]);
+  // Every step goes through here: due minutes are noted for the book first, then the sitting is stored and shown.
   function commit(next,now){
     let value=next,minutes=0;
     if(value){
@@ -53,7 +63,7 @@ export function useReadingTimer({onMinutes,onForgotten}){
       // The app may be open twice; minutes that the other page has written are not written again.
       if(stored?.id===value.id&&stored.read<=value.read&&stored.credited>value.credited)value={...value,credited:stored.credited};
       minutes=timerDue(value,now);
-      if(minutes){callbacks.current.onMinutes(value.bookId,minutes);value=creditTimer(value,minutes);}
+      if(minutes){ledger.owe(value.bookId,minutes);value=creditTimer(value,minutes);}
     }
     timerRef.current=value;saveStored(choiceRef.current,value);setTimer(value);
     return minutes;

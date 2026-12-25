@@ -93,6 +93,25 @@ const root=path.join(__dirname,'..');
   assert.ok(!t.isTimerForgotten(timer,T0+25*MIN+3*60*MIN));assert.ok(t.isTimerForgotten(timer,T0+26*MIN+3*60*MIN));
   assert.ok(t.isTimerForgotten(held,T0+10*MIN+3*60*MIN+501));
 
+  // The way into the book: noted first, struck out only when the saved library holds the minutes.
+  const {createMinutesLedger}=await import('../src/core/reading-minutes.mjs');
+  const desk=(notes=[],disk=30)=>{
+    const d={notes,disk,shown:disk,saves:0,conflict:false,saved:true,adds:0};
+    d.ledger=createMinutesLedger({read:()=>JSON.parse(JSON.stringify(d.notes)),write:list=>{d.notes=list;},minutesOf:()=>d.shown,
+      add:(id,minutes)=>{d.shown+=minutes;d.adds++;},
+      ready:async()=>{if(!d.saved)return false;if(d.conflict){d.conflict=false;d.shown=d.disk;}else d.disk=d.shown;return true;}});
+    return d;
+  };
+  let d=desk();await d.ledger.owe('g',25);assert.deepEqual([d.disk,d.adds,d.notes],[55,1,[]]);
+  await Promise.all([d.ledger.owe('g',5),d.ledger.owe('g',3)]);assert.deepEqual([d.disk,d.notes],[63,[]],'Two notes at once both arrive');
+  d=desk([{bookId:'g',minutes:25,target:55}]);d.conflict=true;await d.ledger.settle();
+  assert.deepEqual([d.disk,d.notes],[55,[]],'A save that another tab undid is made again');
+  d=desk([{bookId:'g',minutes:25,target:55}],55);await d.ledger.settle();assert.deepEqual([d.disk,d.adds,d.notes],[55,0,[]],'Closed right after saving: nothing is added twice');
+  d=desk();d.saved=false;await d.ledger.owe('g',25);assert.equal(d.notes.length,1,'Without a saved library the note stays');
+  d.saved=true;await d.ledger.settle();assert.deepEqual([d.disk,d.adds,d.notes],[55,1,[]]);
+  const gone=createMinutesLedger({read:()=>d.notes,write:list=>{d.notes=list;},minutesOf:()=>null,add:()=>assert.fail('no book'),ready:async()=>true});
+  await gone.owe('x',5);assert.deepEqual(d.notes,[],'A deleted book is not waited for');
+
   // The app: the field sits on the copy, only when there are minutes.
   const app=fs.readFileSync(path.join(root,'src/App.jsx'),'utf8');
   assert.ok(app.includes('if(readMinutes)copy.readMinutes=readMinutes;else delete copy.readMinutes;')&&app.includes('readMinutes:copy.readMinutes||0,'),'The minutes are part of the copy and of the book view');

@@ -3,7 +3,7 @@ import {isValidISBN,normalizeISBN} from "../core/isbn.mjs";
 import {READING_GOAL_MAX,READING_GOAL_MIN,booksLabel,clampReadingGoal,currentlyReading,emptySlotSize,finishReadingPatch,formatReadingDay,formatReadingNumber,goalPace,goalProgress,localISODate,lookBackMonth,monthReview,nextPicks,pickPool,putAsidePatch,queueCandidates,queueFirstPatch,queuePatch,readInYear,readingBookPages,readingDate,readingGoalFor,readingMonths,readingPeriods,readingShelves,shelfLayout,shopCheck,shopHeadline,shopSearch,shopStatus,spineColourIndex,spineSize,startBookPatch,startCandidates,startedAgo,suggestedReadingGoal,unqueuePatch,upNext,yearPictureFacts,yearPictureMonths,yearReview} from "../core/reading.mjs";
 import {YEAR_PICTURE_FORMATS,drawYearPicture,loadPictureFonts} from "./yearPicture.js";
 import {ReadingCrown,ReadingHero,ReadingLandscape,ReadingMonthStack,ReadingPickScene,ReadingPlant,ReadingSpineStar,ReadingVignette} from "./drawings.jsx";
-import {TIMER_FOCUS,TIMER_REST,TIMER_RHYTHMS,addMinutesPatch,readMinutesOf,readingTimeLabel} from "../core/reading-timer.mjs";
+import {TIMER_FOCUS,TIMER_REST,TIMER_RHYTHMS,readMinutesOf,readingTimeLabel} from "../core/reading-timer.mjs";
 import {ReadingTimerIcon,ReadingTimerScreen,useReadingTimer} from "./ReadingTimer.jsx";
 import "./reading.css";
 
@@ -567,7 +567,7 @@ function ReadingTimerSheet({books,choice,onChoose,onStart,onClose}){
   </ReadingSheet>;
 }
 
-function ReadingApp({books,settings,sync,syncMessage,onChangeBook,onSetGoal,onStartNew,onRemoveNew,onStartIsbn,onLookupIsbn,onOpenCatalog,notify,Scanner,children}){
+function ReadingApp({books,settings,sync,syncMessage,onChangeBook,readingMinutes,onSetGoal,onStartNew,onRemoveNew,onStartIsbn,onLookupIsbn,onOpenCatalog,notify,Scanner,children}){
   const today=useReadingToday();
   const periods=useMemo(()=>readingPeriods(today),[today]);
   const [tab,setTab]=useState('jetzt');
@@ -581,7 +581,7 @@ function ReadingApp({books,settings,sync,syncMessage,onChangeBook,onSetGoal,onSt
   const reading=useMemo(()=>currentlyReading(clean),[clean]);
 
   const session=useReadingTimer({
-    onMinutes:(id,minutes)=>{const book=clean.find(other=>other.id===id);if(book)onChangeBook(id,addMinutesPatch(book,minutes));},
+    library:readingMinutes,
     onForgotten:(minutes,title)=>notify(`Lesezeit beendet: ${readingTimeLabel(minutes)} für ${title} notiert.`)
   });
 
