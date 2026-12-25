@@ -105,6 +105,15 @@ const root=path.join(__dirname,'..');
   assert.deepEqual(t.addMinutesPatch({},25),{readMinutes:25});
   assert.equal(t.readMinutesOf({readMinutes:'x'}),0);
 
+  // Corrected by hand: the total is replaced and stamped; untouched fields change nothing.
+  const at=new Date('2026-12-25T10:00:00.000Z'),stamp=at.toISOString();
+  assert.deepEqual([t.minutesFromFields('6','20'),t.minutesFromFields('','90'),t.minutesFromFields('','')],[380,90,0]);
+  assert.deepEqual(t.setMinutesPatch(100,380,100,at),{readMinutes:380,readMinutesSetAt:stamp});
+  assert.deepEqual(t.setMinutesPatch(100,0,100,at),{readMinutes:0,readMinutesSetAt:stamp},'The time can be taken away');
+  assert.deepEqual(t.setMinutesPatch(100,100,125,at),{});
+  assert.equal(t.setMinutesPatch(100,60,125,at).readMinutes,85,'A round that ended while the fields were open is kept on top');
+  assert.equal(t.setMinutesPatch(0,1e9,0,at).readMinutes,t.READ_MINUTES_MAX);
+
   // Closed and opened again: the timer comes back as it was; a broken one does not come back at all.
   const back=t.restoreTimer(JSON.parse(JSON.stringify(timer)));
   assert.deepEqual(back,timer);assert.equal(t.advanceTimer(back,T0+26*MIN).phase,'done');
@@ -135,7 +144,7 @@ const root=path.join(__dirname,'..');
   // The app: the field sits on the copy, only when there are minutes.
   const app=fs.readFileSync(path.join(root,'src/App.jsx'),'utf8');
   assert.ok(app.includes('if(readMinutes)copy.readMinutes=readMinutes;else delete copy.readMinutes;')&&app.includes('readMinutes:copy.readMinutes||0,'),'The minutes are part of the copy and of the book view');
-  assert.ok(app.includes("finishedAt:'',readMinutes:0,readCount:0"),'A second physical copy starts without reading time');
+  assert.ok(app.includes("finishedAt:'',readMinutes:0,readMinutesSetAt:'',readCount:0"),'A second physical copy starts without reading time');
   const phone=fs.readFileSync(path.join(root,'src/mobile/ReadingApp.jsx'),'utf8');
   assert.ok(phone.includes('onOpenTimer&&reading.length>0'),'Without a book in progress there is nothing to time');
   assert.ok(/onOpenTimer&&reading\.length>0\s*\?<button type="button" className="rd-hero rd-hero-button" onClick=\{onOpenTimer\} aria-label="Lesezeit starten">/.test(phone),'The picture on the Jetzt page opens the timer');

@@ -379,6 +379,17 @@ const root=path.join(__dirname,'..');
     assert.equal(reading.monthReview([done('j','2027-01-05'),done('d','2026-12-05')],'2027-01','2027-02-01').comparison,'Genauso viele wie im Dezember.');
   }
 
+  // Reading time of the finished books of a month or year.
+  {
+    const timed=(id,finishedAt,readMinutes)=>book(id,'Titel '+id,'A',100,'read','',finishedAt,0,{readMinutes});
+    const shelf=[timed('a','2026-12-03',380),timed('b','2026-12-10',45),timed('c','2026-12-11',0),timed('d','2026-11-02',60),{...timed('e','',600),status:'reading'}];
+    const month=reading.monthReview(shelf,'2026-12','2027-01-02').time;
+    assert.deepEqual([month.minutes,month.label,month.line,month.most.id],[425,'7 Std. 5 Min.','7 Std. 5 Min. Lesezeit, bei 2 von 3 Büchern notiert','a']);
+    assert.equal(reading.monthReview(shelf,'2026-11','2027-01-02').time.line,'1 Std. Lesezeit');
+    assert.equal(reading.yearReview(shelf,2026).time.minutes,485,'A book still being read does not count yet');
+    assert.deepEqual(reading.readingTime([shelf[2]]),{minutes:0,noted:0,label:'',line:'',most:null},'Without a noted time nothing is said');
+  }
+
   // Suggestions for the next book.
   {
     const entry=(id,authors,pages,status='want',extra={})=>({id,title:'Titel '+id,authors,pages,status,...extra});

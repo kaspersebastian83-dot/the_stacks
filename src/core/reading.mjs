@@ -2,6 +2,7 @@
 // the year review and the reading goal. Pure functions only, so the regression tests can run them.
 
 import {isValidISBN,normalizeISBN,toISBN13} from './isbn.mjs';
+import {readMinutesOf,readingTimeLabel} from './reading-timer.mjs';
 export const READING_GOAL_MIN=1;
 export const READING_GOAL_MAX=200;
 export const READING_MONTHS=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
@@ -133,6 +134,15 @@ export function readingShelves(books){
   };
 }
 
+// The reading time of some finished books, added up. Not every book was read with the timer, so it says how many have a time.
+// Like the pages it belongs to the books, not to the days: a book counts where it was finished.
+export function readingTime(books){
+  const noted=(books||[]).filter(book=>readMinutesOf(book)>0),minutes=noted.reduce((sum,book)=>sum+readMinutesOf(book),0),total=(books||[]).length;
+  return {minutes,noted:noted.length,label:minutes?readingTimeLabel(minutes):'',
+    line:minutes?`${readingTimeLabel(minutes)} Lesezeit${noted.length<total?`, bei ${formatReadingNumber(noted.length)} von ${formatReadingNumber(total)} Büchern notiert`:''}`:'',
+    most:noted.length>1?noted.reduce((best,book)=>readMinutesOf(book)>readMinutesOf(best)?book:best):null};
+}
+
 // In December the goal is about next year; the review always looks at the year before the goal year.
 export function readingPeriods(today){
   const iso=readingDate(today)||localISODate();
@@ -160,7 +170,7 @@ export function yearReview(books,year){
   byAuthor.forEach((list,name)=>{if(list.length>1&&(!topAuthor||list.length>topAuthor.books.length))topAuthor={name,books:list};});
   const difference=read.length-previousCount;
   const comparison=!previousCount?'':difference===0?`Genauso viele Bücher wie ${year-1}.`:`${booksLabel(Math.abs(difference))} ${difference>0?'mehr':'weniger'} als ${year-1}.`;
-  return {year,books:read,count:read.length,pages:read.reduce((sum,book)=>sum+pageCount(book),0),previousCount,comparison,months,thickest,fastest,longest,topAuthor,fiveStars:read.filter(book=>Number(book.rating)===5)};
+  return {year,books:read,count:read.length,pages:read.reduce((sum,book)=>sum+pageCount(book),0),time:readingTime(read),previousCount,comparison,months,thickest,fastest,longest,topAuthor,fiveStars:read.filter(book=>Number(book.rating)===5)};
 }
 
 // The short facts under the headline of the year picture, at most three, the plainest first.
@@ -201,7 +211,7 @@ export function monthReview(books,month,today){
   const comparison=!previousCount||!read.length||(running&&difference<=0)?'':difference===0?`Genauso viele wie im ${beforeName}.`:`${booksLabel(Math.abs(difference))} ${difference>0?'mehr':'weniger'} als im ${beforeName}.`;
   const timed=read.map(book=>({book,days:readingDays(book.startedAt,book.finishedAt)})).filter(entry=>entry.days>0);
   const top=Math.max(0,...read.map(book=>clampRating(book.rating)));
-  return {month,year,name,running,label:year===Number(iso.slice(0,4))?name:`${name} ${year}`,books:read,count:read.length,pages:read.reduce((sum,book)=>sum+pageCount(book),0),comparison,
+  return {month,year,name,running,label:year===Number(iso.slice(0,4))?name:`${name} ${year}`,books:read,count:read.length,pages:read.reduce((sum,book)=>sum+pageCount(book),0),time:readingTime(read),comparison,
     // With one book there is nothing to compare, and a best book needs at least four stars.
     favourite:read.length>1&&top>=4&&read.filter(book=>clampRating(book.rating)===top).length===1?read.find(book=>clampRating(book.rating)===top):null,
     fastest:timed.length>1?timed.reduce((best,entry)=>entry.days<best.days?entry:best):null};

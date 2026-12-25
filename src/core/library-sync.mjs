@@ -73,8 +73,14 @@ function newer(local,remote){
   return String(remote?.updatedAt||'')>String(local?.updatedAt||'')?'remote':'local';
 }
 
-// The minutes read with the timer only ever grow, so the higher count is the later one, whichever side wins the rest.
-function keepMinutes(winner,other){return Number(other.readMinutes)>(Number(winner.readMinutes)||0)?{...winner,readMinutes:other.readMinutes}:winner;}
+// The timer only ever adds minutes, so the higher count is the later one, whichever side wins the rest. A correction by hand
+// may also make them fewer: then the side that knows the later correction is right.
+function keepMinutes(winner,other){
+  const minutes=copy=>Number(copy.readMinutes)||0,corrected=copy=>String(copy.readMinutesSetAt||'');
+  if(corrected(winner)===corrected(other)?minutes(other)<=minutes(winner):corrected(other)<corrected(winner))return winner;
+  const {readMinutes,readMinutesSetAt,...rest}=winner;
+  return {...rest,...(minutes(other)?{readMinutes:minutes(other)}:{}),...(corrected(other)?{readMinutesSetAt:corrected(other)}:{})};
+}
 
 // Decides, for one kind of record, which side each id comes from.
 function mergeKeyed({base={},local,remote,kind,canDelete,applyLocalDeletions,applyRemoteDeletions,report}){

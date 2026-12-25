@@ -83,6 +83,16 @@ const root=path.join(__dirname,'..');
   }
   assert.ok(!('readMinutes' in copyOf(sync.mergeLibraries({base,local:library([1,2,3]),remote:desk}),'c1')),'A book without minutes gets no field from a merge');
 
+  // A correction by hand may make the time shorter. The later correction counts, whichever side changed the book last.
+  const read=library([1,2,3]);read.catalog.copies[0].readMinutes=300;const readBase=sync.libraryFingerprint(read);
+  const from300=(patch,time)=>change(JSON.parse(JSON.stringify(read)),'c1',patch,time);
+  const fixed=from300({readMinutes:60,readMinutesSetAt:'2026-12-25T10:00:00.000Z'},'2026-12-25T10:00:00.000Z'),rated=from300({rating:4},'2026-12-25T11:00:00.000Z');
+  const later=from300({readMinutes:90,readMinutesSetAt:'2026-12-25T10:30:00.000Z'},'2026-12-25T10:30:00.000Z');
+  const cleared=from300({readMinutes:undefined,readMinutesSetAt:'2026-12-25T10:40:00.000Z'},'2026-12-25T10:40:00.000Z');
+  const minutesOf=(local,remote)=>copyOf(sync.mergeLibraries({base:readBase,local,remote}),'c1');
+  for(const [a,b,minutes] of [[fixed,rated,60],[fixed,later,90],[cleared,rated,undefined],[cleared,later,undefined]])for(const [local,remote] of [[a,b],[b,a]])assert.equal(minutesOf(local,remote).readMinutes,minutes);
+  assert.equal(minutesOf(fixed,rated).rating,4);assert.ok(!('readMinutes' in minutesOf(rated,cleared)));
+
   // Deleted on one side and untouched on the other: it goes. Its work and edition go with it.
   merged=sync.mergeLibraries({base,local:remove(library([1,2,3]),2),remote:library([1,2,3])});
   assert.deepEqual(ids(merged),['c1','c3']);assert.deepEqual(merged.report.removedThere,['c2']);

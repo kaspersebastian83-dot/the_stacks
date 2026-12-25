@@ -219,6 +219,10 @@ body.theme-dark .rd-root{--rd-bg:#22263a;--rd-ink:#efe9dc;--rd-muted:#b6bad6;--r
 .rd-label{font-size:14px;font-weight:700}
 .rd-input{min-height:48px;width:100%;padding:0 12px;border:1.3px solid var(--rd-line);border-radius:6px;background:var(--rd-field);color:var(--rd-ink);font:inherit;font-weight:600;font-size:16px;-webkit-appearance:none;appearance:none}
 .rd-input[type="date"]{display:block;text-align:left}
+.rd-time{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.rd-time label{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14.5px}
+.rd-time .rd-input{flex:1 1 0;min-width:0;text-align:right}
+.rd-time-open{align-self:flex-start}
 .rd-input::-webkit-date-and-time-value{text-align:left}
 .rd-note{margin-top:-8px}
 .rd-stars{display:flex;margin-left:-8px}

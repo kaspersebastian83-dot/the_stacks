@@ -1,9 +1,9 @@
 import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {isValidISBN,normalizeISBN} from "../core/isbn.mjs";
-import {READING_GOAL_MAX,READING_GOAL_MIN,booksLabel,clampReadingGoal,currentlyReading,emptySlotSize,finishReadingPatch,formatReadingDay,formatReadingNumber,goalPace,goalProgress,localISODate,lookBackMonth,monthReview,nextPicks,pickPool,putAsidePatch,queueCandidates,queueFirstPatch,queuePatch,readInYear,readingBookPages,readingDate,readingGoalFor,readingMonths,readingPeriods,readingShelves,shelfLayout,shopCheck,shopHeadline,shopSearch,shopStatus,spineColourIndex,spineSize,startBookPatch,startCandidates,startedAgo,suggestedReadingGoal,unqueuePatch,upNext,yearPictureFacts,yearPictureMonths,yearReview} from "../core/reading.mjs";
+import {READING_GOAL_MAX,READING_GOAL_MIN,booksLabel,clampReadingGoal,currentlyReading,emptySlotSize,finishReadingPatch,formatReadingDay,formatReadingNumber,goalPace,goalProgress,localISODate,lookBackMonth,monthReview,nextPicks,pickPool,putAsidePatch,queueCandidates,queueFirstPatch,queuePatch,readInYear,readingBookPages,readingDate,readingGoalFor,readingMonths,readingPeriods,readingShelves,readingTime,shelfLayout,shopCheck,shopHeadline,shopSearch,shopStatus,spineColourIndex,spineSize,startBookPatch,startCandidates,startedAgo,suggestedReadingGoal,unqueuePatch,upNext,yearPictureFacts,yearPictureMonths,yearReview} from "../core/reading.mjs";
 import {YEAR_PICTURE_FORMATS,drawYearPicture,loadPictureFonts} from "./yearPicture.js";
 import {ReadingCrown,ReadingHero,ReadingLandscape,ReadingMonthStack,ReadingPickScene,ReadingPlant,ReadingSpineStar,ReadingVignette} from "./drawings.jsx";
-import {TIMER_FOCUS,TIMER_REST,TIMER_RHYTHMS,readMinutesOf,readingTimeLabel} from "../core/reading-timer.mjs";
+import {TIMER_FOCUS,TIMER_REST,TIMER_RHYTHMS,minutesFromFields,readMinutesOf,readingTimeLabel,setMinutesPatch} from "../core/reading-timer.mjs";
 import {ReadingTimerScreen,useReadingTimer} from "./ReadingTimer.jsx";
 import "./reading.css";
 
@@ -89,25 +89,40 @@ function ReadingSheet({title,onClose,children}){
   </div>;
 }
 
+// The total reading time of a book, to correct what the timer noted or to add what was read without it. Closed until it is needed.
+// `value` is null while closed, then {from,hours,minutes} with the minutes shown at first and the two fields as typed.
+function ReadingTimeField({book,value,running=false,onChange}){
+  const minutes=readMinutesOf(book);
+  if(!value)return <button type="button" className="rd-link rd-time-open" onClick={()=>onChange({from:minutes,hours:String(Math.floor(minutes/60)),minutes:String(minutes%60)})}>{minutes?'Lesezeit korrigieren':'Lesezeit eintragen'}</button>;
+  const input=(name,label,unit,first)=><label><input className="rd-input" type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" maxLength={4} autoFocus={first} aria-label={label} value={value[name]} onFocus={event=>event.target.select()} onChange={event=>onChange({...value,[name]:event.target.value.replace(/\D/g,'')})}/><span aria-hidden="true">{unit}</span></label>;
+  return <div className="rd-field" role="group" aria-labelledby="rd-time-label"><span className="rd-label" id="rd-time-label">Lesezeit insgesamt</span>
+    <div className="rd-time">{input('hours','Stunden','Std.',true)}{input('minutes','Minuten','Min.',false)}</div>
+    {running&&<span className="rd-quiet rd-small">Weitere Runden mit dem Timer kommen dazu.</span>}</div>;
+}
+function readingTimePatch(book,value){return value?setMinutesPatch(value.from,minutesFromFields(value.hours,value.minutes),readMinutesOf(book)):{};}
 function ReadingFinishSheet({book,today,finishing,onSave,onClose}){
   const [date,setDate]=useState(()=>finishing?today:readingDate(book.finishedAt));
   const [stars,setStars]=useState(()=>finishing?0:Math.max(0,Math.min(5,Number(book.rating)||0)));
+  const [time,setTime]=useState(null);
   const pages=readingBookPages(book);
-  const info=[pages?`${formatReadingNumber(pages)} Seiten`:'',readingDate(book.startedAt)?`angefangen am ${formatReadingDay(book.startedAt)}`:'',readMinutesOf(book)?`${readingTimeLabel(readMinutesOf(book))} gelesen`:''].filter(Boolean).join(', ');
+  const info=[pages?`${formatReadingNumber(pages)} Seiten`:'',readingDate(book.startedAt)?`angefangen am ${formatReadingDay(book.startedAt)}`:'',readMinutesOf(book)?`in ${readingTimeLabel(readMinutesOf(book)).replace(/ /g,'\u00a0')} gelesen`:''].filter(Boolean).join(', ');
   return <ReadingSheet title={finishing?'Fertig gelesen':'Gelesenes Buch'} onClose={onClose}>
     <ReadingBookLine book={book} info={info}/>
     <label className="rd-field"><span className="rd-label">Fertig gelesen am</span><input className="rd-input" type="date" value={date} max={today} onChange={event=>setDate(event.target.value)}/></label>
     {!finishing&&!date&&<p className="rd-quiet rd-note">Ohne Datum zählt das Buch in keinem Jahr mit.</p>}
     <ReadingStars value={stars} onChange={setStars}/>
-    <button type="button" className="rd-primary" onClick={()=>onSave(book,date>today?today:date,stars)}>{finishing?'Ins Regal stellen':'Speichern'}</button>
+    <ReadingTimeField book={book} value={time} onChange={setTime}/>
+    <button type="button" className="rd-primary" onClick={()=>onSave(book,date>today?today:date,stars,readingTimePatch(book,time))}>{finishing?'Ins Regal stellen':'Speichern'}</button>
   </ReadingSheet>;
 }
 function ReadingEditSheet({book,today,onSave,onPutAside,onClose}){
   const [date,setDate]=useState(()=>readingDate(book.startedAt));
+  const [time,setTime]=useState(null);
   return <ReadingSheet title="Ich lese gerade" onClose={onClose}>
-    <ReadingBookLine book={book}/>
+    <ReadingBookLine book={book} info={readMinutesOf(book)?`${readingTimeLabel(readMinutesOf(book))} gelesen`:''}/>
     <label className="rd-field"><span className="rd-label">Angefangen am</span><input className="rd-input" type="date" value={date} max={today} onChange={event=>setDate(event.target.value)}/></label>
-    <button type="button" className="rd-primary" onClick={()=>onSave(book,date&&date<=today?date:readingDate(book.startedAt)||today)}>Speichern</button>
+    <ReadingTimeField running={true} book={book} value={time} onChange={setTime}/>
+    <button type="button" className="rd-primary" onClick={()=>onSave(book,date&&date<=today?date:readingDate(book.startedAt)||today,readingTimePatch(book,time))}>Speichern</button>
     <div className="rd-aside"><button type="button" className="rd-link" onClick={()=>onPutAside(book)}>Weglegen</button><span className="rd-quiet">Das Buch verschwindet aus „Ich lese gerade“ und zählt nicht als gelesen. Du kannst es später wieder anfangen.</span></div>
   </ReadingSheet>;
 }
@@ -204,7 +219,7 @@ function ReadingMonthSheet({books,month,today,onMonth,onOpen,onClose}){
   if(review.favourite)facts.push({key:'Am besten gefallen',book:review.favourite,detail:`${formatReadingNumber(review.favourite.rating)} Sterne`});
   if(review.fastest)facts.push({key:'Am schnellsten gelesen',book:review.fastest.book,detail:review.fastest.days===1?'An einem Tag':`In ${formatReadingNumber(review.fastest.days)} Tagen`});
   return <ReadingSheet title={`Dein ${review.label}`} onClose={onClose}>
-    <div className="rd-month-sum"><strong>{booksLabel(review.count)}{review.running?' bisher':''}{review.pages>0?`, ${formatReadingNumber(review.pages)} Seiten`:''}</strong>{review.comparison&&<span className="rd-quiet">{review.comparison}</span>}</div>
+    <div className="rd-month-sum"><strong>{booksLabel(review.count)}{review.running?' bisher':''}{review.pages>0?`, ${formatReadingNumber(review.pages)} Seiten`:''}</strong>{review.time.line&&<span>{review.time.line}</span>}{review.comparison&&<span className="rd-quiet">{review.comparison}</span>}</div>
     <div className="rd-case rd-month-case"><ReadingCrown/><ReadingShelf books={review.books} onOpen={onOpen}/></div>
     {facts.length>0&&<section className="rd-facts">{facts.map(fact=><div key={fact.key} className="rd-fact"><span className="rd-fact-spine" aria-hidden="true" style={{background:readingColours(fact.book).background}}/><div className="rd-fact-text"><span className="rd-quiet rd-small">{fact.key}</span><span className="rd-fact-value">{readingTitle(fact.book)}</span><span className="rd-quiet">{fact.detail}</span></div></div>)}</section>}
     {(older||newer)&&<div className="rd-month-nav">
@@ -448,7 +463,7 @@ function ReadingNow({books,settings,periods,sync,onFinish,onEdit,onStart,onOpenS
     </section>
     {month&&<button type="button" className="rd-month" onClick={()=>onOpenMonth(lookBack)}>
       <ReadingMonthStack colours={month.books.map(book=>readingColours(book).background)}/>
-      <span className="rd-month-text"><span className="rd-month-name">{month.label}</span><strong>{booksLabel(month.count)}{month.running?' bisher':''}</strong><span className="rd-quiet">{month.comparison||(month.pages>0?`${formatReadingNumber(month.pages)} Seiten`:'Monat ansehen')}</span></span>
+      <span className="rd-month-text"><span className="rd-month-name">{month.label}</span><strong>{booksLabel(month.count)}{month.running?' bisher':''}</strong><span className="rd-quiet">{month.comparison||(month.pages>0?`${formatReadingNumber(month.pages)} Seiten`:month.time.label?'':'Monat ansehen')}</span>{month.time.label&&<span className="rd-quiet">{month.time.label} Lesezeit</span>}</span>
       <svg aria-hidden="true" width="12" height="20" viewBox="0 0 12 20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 3l7 7-7 7"/></svg>
     </button>}
     <div className="rd-foot">
@@ -467,11 +482,11 @@ function ReadingRead({books,onOpen}){
     <div className="rd-headrow"><h1 className="rd-h1">Gelesen</h1>{shelves.total>0&&<span className="rd-quiet rd-count">{booksLabel(shelves.total)}</span>}</div>
     {!shelves.total&&<><p className="rd-empty">Noch kein Buch im Regal. Sobald du eins fertig gelesen hast, steht es hier.</p><div className="rd-case" aria-hidden="true"><ReadingCrown/><div className="rd-shelf rd-shelf-empty"/><ReadingPlant side="left"/><ReadingPlant side="right"/></div></>}
     {shelves.years.some(entry=>entry.books.some(readingFiveStars))&&<p className="rd-quiet rd-small rd-starnote">Ein Stern am Buchrücken heißt fünf Sterne.</p>}
-    {shelves.years.map((entry,index)=><section key={entry.year} className="rd-year" aria-label={`${entry.year}, ${booksLabel(entry.books.length)}`}>
-      <div className="rd-headrow"><h2 className="rd-h2">{entry.year}</h2><span className="rd-quiet rd-count">{booksLabel(entry.books.length)}</span></div>
+    {shelves.years.map((entry,index)=>{const time=readingTime(entry.books).label;return <section key={entry.year} className="rd-year" aria-label={`${entry.year}, ${booksLabel(entry.books.length)}`}>
+      <div className="rd-headrow"><h2 className="rd-h2">{entry.year}</h2><span className="rd-quiet rd-count">{booksLabel(entry.books.length)}{time&&`, ${time}`}</span></div>
       {/* The newest year stands in the full bookcase, with its pediment and what grows around it. */}
       {index===0?<div className="rd-case"><ReadingCrown/><ReadingShelf books={entry.books} onOpen={onOpen} spineId={spineId}/><ReadingPlant side="left"/><ReadingPlant side="right"/></div>:<ReadingShelf books={entry.books} onOpen={onOpen} spineId={spineId}/>}
-    </section>)}
+    </section>;})}
     {shelves.undated.length>0&&<section className="rd-year" aria-label={`Ohne Datum, ${booksLabel(shelves.undated.length)}`}>
       <div className="rd-headrow"><h2 className="rd-h2">Ohne Datum</h2><span className="rd-quiet rd-count">{booksLabel(shelves.undated.length)}</span></div>
       <p className="rd-quiet rd-small">Zählen in keinem Jahr mit. Zum Nachtragen antippen.</p>
@@ -487,11 +502,12 @@ function ReadingReview({books,year,onOpen,onShare}){
   if(review.thickest)facts.push({key:'Dickstes Buch',book:review.thickest,value:readingTitle(review.thickest),detail:`${formatReadingNumber(readingBookPages(review.thickest))} Seiten`});
   if(review.fastest)facts.push({key:'Am schnellsten gelesen',book:review.fastest.book,value:readingTitle(review.fastest.book),detail:review.fastest.days===1?'An einem Tag':`In ${formatReadingNumber(review.fastest.days)} Tagen`});
   if(review.longest)facts.push({key:'Am längsten daran gelesen',book:review.longest.book,value:readingTitle(review.longest.book),detail:`${formatReadingNumber(review.longest.days)} Tage`});
+  if(review.time.most)facts.push({key:'Die meiste Lesezeit',book:review.time.most,value:readingTitle(review.time.most),detail:readingTimeLabel(readMinutesOf(review.time.most))});
   if(review.topAuthor)facts.push({key:'Am meisten gelesen von',book:review.topAuthor.books[0],value:review.topAuthor.name,detail:review.topAuthor.books.map(readingTitle).join(', ')});
   const landscape=yearPictureMonths(books,year).map(month=>({label:month.label,colours:month.books.map(book=>readingColours(book).background)}));
   const chartLabel='Bücher je Monat: '+review.months.map(month=>`${month.name} ${month.count}`).join(', ');
   return <div className="rd-stack rd-stack-wide">
-    <div className="rd-stack rd-stack-tight"><h1 className="rd-h1 rd-big">{booksLabel(review.count)}{review.pages>0&&<><br/>{formatReadingNumber(review.pages)} Seiten</>}</h1>{review.comparison&&<p className="rd-empty">{review.comparison}</p>}<button type="button" className="rd-secondary rd-start rd-share" onClick={onShare}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10 13V3M6.5 6.2 10 2.7l3.5 3.5M4.5 10v6.3h11V10"/></svg>Als Bild teilen</button></div>
+    <div className="rd-stack rd-stack-tight"><h1 className="rd-h1 rd-big">{booksLabel(review.count)}{review.pages>0&&<><br/>{formatReadingNumber(review.pages)} Seiten</>}</h1>{review.time.line&&<p className="rd-empty">{review.time.line}.</p>}{review.comparison&&<p className="rd-empty">{review.comparison}</p>}<button type="button" className="rd-secondary rd-start rd-share" onClick={onShare}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10 13V3M6.5 6.2 10 2.7l3.5 3.5M4.5 10v6.3h11V10"/></svg>Als Bild teilen</button></div>
     <section className="rd-stack rd-stack-close">
       <h2 className="rd-h3">Fertig gelesen, Monat für Monat</h2>
       <div className="rd-chart"><ReadingLandscape label={chartLabel} months={landscape}/></div>
@@ -616,13 +632,14 @@ function ReadingApp({books,settings,sync,syncMessage,onChangeBook,readingMinutes
   function change(book,patch,message){
     const previous=onChangeBook(book.id,patch);
     if(!previous){notify('Das Buch gibt es nicht mehr. Es wurde woanders gelöscht.','error');return false;}
-    notify(message,'ok',{label:'Rückgängig',onClick:()=>onChangeBook(book.id,previous)});
+    // Taking back a corrected reading time is a correction too, and the later one counts.
+    notify(message,'ok',{label:'Rückgängig',onClick:()=>onChangeBook(book.id,'readMinutesSetAt' in patch?{...previous,readMinutesSetAt:new Date().toISOString()}:previous)});
     return true;
   }
   function go(next){setSheet(null);setTab(next);}
-  function finish(book,date,stars){
+  function finish(book,date,stars,time){
     const finishing=book.status!=='read';
-    if(!change(book,finishReadingPatch(book,date,stars),finishing?'Ins Regal gestellt':'Gespeichert'))return setSheet(null);
+    if(!change(book,{...finishReadingPatch(book,date,stars),...time},finishing?'Ins Regal gestellt':'Gespeichert'))return setSheet(null);
     setSheet(null);
     if(finishing){
       shownRef.current='';setShelved(book.id);setTab('gelesen');
@@ -676,7 +693,7 @@ function ReadingApp({books,settings,sync,syncMessage,onChangeBook,readingMinutes
     {sheetBook&&sheet.kind==='queued'&&sheetBook.status==='want'&&<ReadingQueuedSheet key={sheetBook.id} book={sheetBook} place={queued.findIndex(book=>book.id===sheetBook.id)+1} total={queued.length} onStart={start} onFirst={book=>{change(book,queueFirstPatch(clean,book),'Steht jetzt oben auf der Liste');setSheet(null);}} onRemove={book=>{change(book,unqueuePatch(),'Von der Liste genommen');setSheet(null);}} onClose={()=>setSheet(null)}/>}
     {sheetBook&&sheet.kind==='offer'&&sheetBook.status==='want'&&<ReadingOfferSheet key={sheetBook.id} book={sheetBook} done={sheet.done} onStart={start} onClose={()=>setSheet(null)}/>}
     {sheetBook&&(sheet.kind==='finish'||sheet.kind==='book')&&<ReadingFinishSheet key={sheet.kind+sheetBook.id} book={sheetBook} today={today} finishing={sheet.kind==='finish'} onSave={finish} onClose={()=>setSheet(null)}/>}
-    {sheetBook&&sheet.kind==='edit'&&<ReadingEditSheet key={sheetBook.id} book={sheetBook} today={today} onSave={(book,date)=>{change(book,{startedAt:date},'Gespeichert');setSheet(null);}} onPutAside={book=>{change(book,putAsidePatch(),'Weggelegt. Zählt nicht als gelesen.');setSheet(null);}} onClose={()=>setSheet(null)}/>}
+    {sheetBook&&sheet.kind==='edit'&&<ReadingEditSheet key={sheetBook.id} book={sheetBook} today={today} onSave={(book,date,time)=>{change(book,{startedAt:date,...time},'Gespeichert');setSheet(null);}} onPutAside={book=>{change(book,putAsidePatch(),'Weggelegt. Zählt nicht als gelesen.');setSheet(null);}} onClose={()=>setSheet(null)}/>}
   </div>;
 }
 
