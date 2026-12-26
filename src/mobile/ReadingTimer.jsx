@@ -8,13 +8,17 @@ import {ReadingClock} from "./ReadingClock.jsx";
 
 const TIMER_KEY='bookCatalog:readingTimer:v1';
 function loadStored(){try{const stored=JSON.parse(localStorage.getItem(TIMER_KEY)||'{}');return stored&&typeof stored==='object'?stored:{};}catch{return {};}}
-function saveStored(choice,timer){try{localStorage.setItem(TIMER_KEY,JSON.stringify({choice,timer}));}catch{/* Private mode or a full store: the sitting then lives only as long as the page. */}}
+function saveStored(choice,timer){try{localStorage.setItem(TIMER_KEY,JSON.stringify({choice,timer}));return true;}catch{return false;/* Private mode or a full store: the sitting then lives only as long as the page. */}}
 
 // Minutes on their way into a book (see reading-minutes.mjs). Without storage they are only remembered while the page is open.
-const MINUTES_KEY='bookCatalog:readingMinutes:v1';
-let minutesNotes=null;
-function readNotes(){if(minutesNotes)return minutesNotes;try{return JSON.parse(localStorage.getItem(MINUTES_KEY)||'[]');}catch{return [];}}
-function writeNotes(notes){try{if(notes.length)localStorage.setItem(MINUTES_KEY,JSON.stringify(notes));else localStorage.removeItem(MINUTES_KEY);minutesNotes=null;}catch{minutesNotes=notes;}}
+function storedList(key){
+  let kept=null;
+  return {
+    read(){if(kept)return kept;try{return JSON.parse(localStorage.getItem(key)||'[]');}catch{return [];}},
+    write(list){try{if(list.length)localStorage.setItem(key,JSON.stringify(list));else localStorage.removeItem(key);kept=null;}catch{kept=list;}}
+  };
+}
+const owedNotes=storedList('bookCatalog:readingMinutes:v1'),countedSittings=storedList('bookCatalog:readingCounted:v1');
 const oneTab=task=>navigator.locks?navigator.locks.request('the-stacks-reading-minutes',task):task();
 
 // A soft gong from three sine tones. The phone only allows sound that a tap has unlocked, so every tap on the timer prepares it.
@@ -51,27 +55,33 @@ function useScreenAwake(active){
 export function useReadingTimer({library,onForgotten}){
   const [choice,setChoice]=useState(()=>timerChoice(loadStored().choice));
   const [timer,setTimer]=useState(()=>restoreTimer(loadStored().timer));
-  const timerRef=useRef(timer),choiceRef=useRef(choice),holding=useRef(false);
+  const timerRef=useRef(timer),choiceRef=useRef(choice),holding=useRef(false),shared=useRef(true);
   const callbacks=useRef(null);callbacks.current={library,onForgotten};
-  const [ledger]=useState(()=>createMinutesLedger({read:readNotes,write:writeNotes,lock:oneTab,ready:()=>callbacks.current.library.ready(),minutesOf:id=>callbacks.current.library.minutesOf(id),add:(id,minutes)=>callbacks.current.library.add(id,minutes)}));
+  const [ledger]=useState(()=>createMinutesLedger({read:owedNotes.read,write:owedNotes.write,readCounted:countedSittings.read,writeCounted:countedSittings.write,lock:oneTab,ready:()=>callbacks.current.library.ready(),minutesOf:id=>callbacks.current.library.minutesOf(id),add:(id,minutes)=>callbacks.current.library.add(id,minutes)}));
   useEffect(()=>{ledger.settle();},[ledger]);
+  // The app may be open twice, and both pages show the same stored sitting. A page that slept has missed what the other one
+  // did, so every step starts from the stored sitting. Only where nothing can be stored does the page rely on its own.
+  function latest(){
+    const own=timerRef.current;if(!own||!shared.current)return own;
+    const stored=restoreTimer(loadStored().timer);
+    if(JSON.stringify(stored)===JSON.stringify(restoreTimer(own)))return own;
+    timerRef.current=stored;setTimer(stored);return stored;
+  }
+  function store(value){timerRef.current=value;shared.current=saveStored(choiceRef.current,value);setTimer(value);}
   // Every step goes through here: due minutes are noted for the book first, then the sitting is stored and shown.
   function commit(next,now){
     let value=next,minutes=0;
     if(value){
-      const stored=loadStored().timer;
-      // The app may be open twice; minutes that the other page has written are not written again.
-      if(stored?.id===value.id&&stored.read<=value.read&&stored.credited>value.credited)value={...value,credited:stored.credited};
       minutes=timerDue(value,now);
-      if(minutes){ledger.owe(value.bookId,minutes);value=creditTimer(value,minutes);}
+      if(minutes){value=creditTimer(value,minutes);ledger.owe(value.bookId,minutes,value.id,value.credited);}
     }
-    timerRef.current=value;saveStored(choiceRef.current,value);setTimer(value);
+    store(value);
     return minutes;
   }
-  function close(){timerRef.current=null;saveStored(choiceRef.current,null);setTimer(null);}
+  function close(){store(null);}
   function look(){
     // While the hand is held the round does not end: whoever wants five more minutes may take them in the last second.
-    const current=timerRef.current;if(!current||holding.current)return;
+    const current=latest();if(!current||holding.current)return;
     const now=Date.now(),next=advanceTimer(current,now);
     if(isTimerForgotten(next,now)){
       const minutes=commit(next,now);close();
@@ -99,13 +109,13 @@ export function useReadingTimer({library,onForgotten}){
   },[]);
   useScreenAwake(running);
   // A tap: the stretch may have ended a moment ago, so the step is taken from the state as it is now.
-  const step=change=>()=>{unlockSound();const now=Date.now(),current=timerRef.current;if(!current)return;const next=change(advanceTimer(current,now),now);if(next)commit(next,now);else close();};
+  const step=change=>()=>{unlockSound();const now=Date.now(),current=latest();if(!current)return;const next=change(advanceTimer(current,now),now);if(next)commit(next,now);else close();};
   return {
     timer,choice,close,
     choose:next=>{const value=timerChoice(next);choiceRef.current=value;setChoice(value);saveStored(value,timerRef.current);},
     start:book=>{unlockSound();const now=Date.now();commit(startTimer({id:`${now}-${Math.random().toString(36).slice(2,8)}`,bookId:book.id,title:book.title,sound:choiceRef.current.sound,...timerLengths(choiceRef.current)},now),now);},
     keepOpen:on=>{holding.current=on;if(!on)look();},
-    setRound:minutes=>{holding.current=false;unlockSound();const now=Date.now(),current=timerRef.current;if(current)commit(setRoundTimer(current,minutes,now),now);},
+    setRound:minutes=>{holding.current=false;unlockSound();const now=Date.now(),current=latest();if(current)commit(setRoundTimer(current,minutes,now),now);},
     hold:step(holdTimer),resume:step(resumeTimer),rest:step(restTimer),next:step(nextRoundTimer),more:step(readOnTimer),stop:step(stopTimer)
   };
 }
