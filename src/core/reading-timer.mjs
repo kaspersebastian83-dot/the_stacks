@@ -114,13 +114,15 @@ export function readingTimeLabel(minutes){
 // What the timer screen says. Pure words, so the texts of every state can be checked without a browser.
 const COUNT=['','Eine Runde','Zwei Runden','Drei Runden','Vier Runden'];
 export function timerClock(ms){const seconds=Math.ceil(ms/1000);return `${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}`;}
-export function timerWords(timer,now){
+// `page` is where the bookmark is, when the reading goes on from there. It greets the reader before a round and in its first minute.
+export function timerWords(timer,now,page=''){
   const left=timerLeft(timer,now),minutes=Math.ceil(left/MINUTE),unit=minutes===1?'Minute':'Minuten',running=isTimerRunning(timer),soon=left<MINUTE;
   const round=`Runde ${timer.round} von ${TIMER_ROUNDS}`,all=timer.finished>=TIMER_ROUNDS;
   const spent=readingTimeLabel(Math.floor(timerRead(timer,now)/MINUTE));
-  if(timer.phase==='focus')return {number:minutes,plate:round,line:!running?'Angehalten':soon?'Gleich ist Pause.':`${unit} bis zur Pause`,main:running?'Anhalten':'Weiterlesen',second:'Aufhören'};
+  const begins=page&&!isExtra(timer)&&timer.total-left<MINUTE;
+  if(timer.phase==='focus')return {number:minutes,plate:begins?`Weiter auf Seite ${page}`:round,line:!running?'Angehalten':soon?'Gleich ist Pause.':`${unit} bis zur Pause`,main:running?'Anhalten':'Weiterlesen',second:'Aufhören'};
   if(timer.phase==='done')return {head:all?'Vier Runden geschafft':`Runde ${timer.round} geschafft`,plate:`${spent} gelesen`,line:'Lies den Absatz in Ruhe zu Ende.',main:all?'Abschließen':'Pause beginnen',second:`Noch ${TIMER_MORE_MINUTES} Minuten lesen`};
   if(timer.phase==='break')return {number:minutes,plate:`Pause nach Runde ${timer.round}`,line:soon?'Gleich geht es weiter.':`${unit} Pause. Schau kurz in die Ferne.`,main:'Weiterlesen',second:'Aufhören'};
-  if(timer.phase==='ready')return {head:'Weiter geht’s',plate:`Runde ${timer.finished+1} von ${TIMER_ROUNDS}`,line:'Die Pause ist vorbei. Die nächste Runde beginnt, wenn du tippst.',main:'Weiterlesen',second:'Aufhören'};
+  if(timer.phase==='ready')return {head:'Weiter geht’s',plate:`Runde ${timer.finished+1} von ${TIMER_ROUNDS}`,line:page?`Die Pause ist vorbei. Weiter auf Seite ${page}, wenn du tippst.`:'Die Pause ist vorbei. Die nächste Runde beginnt, wenn du tippst.',main:'Weiterlesen',second:'Aufhören'};
   return {head:spent,plate:timer.finished?`${COUNT[timer.finished]} gelesen`:'Angefangene Runde',line:all?'Jetzt eine lange Pause.':'Für heute gut.',main:'Fertig',second:'Noch eine Runde'};
 }
