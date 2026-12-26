@@ -47,7 +47,7 @@ const root=path.join(__dirname,'..');
 
   // The app.
   const app=fs.readFileSync(path.join(root,'src/App.jsx'),'utf8'),timer=fs.readFileSync(path.join(root,'src/mobile/ReadingTimer.jsx'),'utf8');
-  assert.ok(app.includes("quotes:[],bookmark:null,"),'A second physical copy starts without a bookmark');
+  assert.ok(app.includes("returnedDate:'',bookmark:null,startedAt:''"),'A second physical copy starts without a bookmark');
   assert.ok(app.includes("bookmark:laterBookmark(...all.map(b=>b.bookmark)),"),'Merged duplicates keep the later bookmark');
   assert.ok(app.includes("if(b.status!=='read'&&booksRef.current.find(x=>x.id===b.id)?.status==='read')b={...b,...bookmarkPatch(b,'')};"),'Reading a book again starts without the old bookmark');
   assert.ok(app.includes('readDays:current.readDays,bookmark:current.bookmark,'),'Moving a copy to another edition keeps the bookmark');
