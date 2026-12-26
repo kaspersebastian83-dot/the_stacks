@@ -2,6 +2,7 @@
 // the year review and the reading goal. Pure functions only, so the regression tests can run them.
 
 import {isValidISBN,normalizeISBN,toISBN13} from './isbn.mjs';
+import {readDaysOf} from './reading-days.mjs';
 import {readMinutesOf,readingTimeLabel} from './reading-timer.mjs';
 export const READING_GOAL_MIN=1;
 export const READING_GOAL_MAX=200;
@@ -188,14 +189,45 @@ export function yearPictureMonths(books,year){
   return READING_MONTH_INITIALS.map((label,index)=>({label,name:READING_MONTHS[index],books:read.filter(book=>Number(readingDate(book.finishedAt).slice(5,7))===index+1)}));
 }
 
-// The monthly look back. A month is written as "2026-12"; only months with a finished book exist, the newest first.
+// Minutes read in one go until `at`, split at midnight: [{day,minutes}], the earlier day first.
+export function minutesByDay(minutes,at){
+  if(!(minutes>0))return [];
+  const end=new Date(at),today=localISODate(end),evening=new Date(end.getFullYear(),end.getMonth(),end.getDate()-1);
+  const late=Math.min(minutes,Math.floor((at-new Date(end.getFullYear(),end.getMonth(),end.getDate()).getTime())/60000));
+  return [{day:localISODate(evening),minutes:minutes-late},{day:today,minutes:late}].filter(part=>part.minutes>0);
+}
+// The reading days of all books: {"2026-12-26":[{book,minutes}]}, on each day the book read longest comes first.
+function readDaysOfAll(books){
+  const days={};
+  (books||[]).forEach(book=>Object.entries(readDaysOf(book)).forEach(([day,minutes])=>{if(minutes&&readingDate(day))(days[day]||=[]).push({book,minutes});}));
+  Object.values(days).forEach(read=>read.sort((a,b)=>b.minutes-a.minutes||titleOf(a.book).localeCompare(titleOf(b.book),'de')));
+  return days;
+}
+// One month as a calendar, Monday first: `lead` empty places, then every day with what was read on it.
+// null before the days were kept: an empty month would look like a month without reading. `since` is the first day that is
+// known, given only in the month it belongs to.
+const READING_WEEKDAYS=['Sonntag','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag'];
+export function readingCalendar(books,month,today){
+  const iso=readingDate(today)||localISODate(),read=readDaysOfAll(books),known=Object.keys(read).sort(),running=month===iso.slice(0,7);
+  if(!running&&!(known.length&&month>=known[0].slice(0,7)&&month<=iso.slice(0,7)))return null;
+  const [year,number]=month.split('-').map(Number),weekday=day=>new Date(Date.UTC(year,number-1,day)).getUTCDay();
+  const days=Array.from({length:new Date(Date.UTC(year,number,0)).getUTCDate()},(_,index)=>{
+    const date=`${month}-${String(index+1).padStart(2,'0')}`,books=read[date]||[],minutes=books.reduce((sum,entry)=>sum+entry.minutes,0);
+    return {date,day:index+1,books,minutes,today:date===iso,ahead:date>iso,name:`${READING_WEEKDAYS[weekday(index+1)]}, ${formatReadingDay(date)}`};
+  });
+  const count=days.filter(day=>day.minutes).length,minutes=days.reduce((sum,day)=>sum+day.minutes,0),label=count?`An ${count===1?'einem Tag':`${count} Tagen`} gelesen`:'';
+  return {days,lead:(weekday(1)+6)%7,count,minutes,label,since:known[0]?.startsWith(month)&&!known[0].endsWith('-01')?known[0]:'',
+    line:count?`${label}, ${readingTimeLabel(minutes).replace(/ /g,'\u00a0')}.`.replace('..','.'):running?'Noch keine Sonne. Sie geht auf, sobald du eine Runde mit der Lesezeit liest.':'In diesem Monat ohne Lesezeit.'};
+}
+
+// The monthly look back. A month is written as "2026-12"; only months with a finished book or a reading day exist, the newest first.
 export function readingMonths(books,today){
   const now=(readingDate(today)||localISODate()).slice(0,7);
-  return [...new Set(readBooks(books).map(book=>readingDate(book.finishedAt).slice(0,7)).filter(month=>month&&month<=now))].sort().reverse();
+  return [...new Set([...readBooks(books).map(book=>readingDate(book.finishedAt)),...Object.keys(readDaysOfAll(books))].map(day=>day.slice(0,7)).filter(month=>month&&month<=now))].sort().reverse();
 }
 export const LOOK_BACK_DAYS=7;
 // The month shown on the Jetzt tab: in the first week of a month still the month before, so that it gets its look back;
-// after that the running month, or the last one with a book. '' while no book has a finish date.
+// after that the running month, or the last one with something in it. '' while there is nothing to look back on.
 export function lookBackMonth(books,today){
   const iso=readingDate(today)||localISODate(),months=readingMonths(books,iso),now=iso.slice(0,7);
   if(Number(iso.slice(8,10))<=LOOK_BACK_DAYS&&months.includes(monthBefore(now)))return monthBefore(now);

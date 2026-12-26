@@ -141,6 +141,10 @@ assert.equal(api.normalizeNativeCatalog(JSON.parse(JSON.stringify(timed))).copie
 const timedViews=api.nativeCatalogToBookViews(timed);
 assert.equal(timedViews.find(book=>book.copyId==='copy-hardcover-a').readMinutes,75);
 assert.equal(api.nativeCatalogFromBookViews(timedViews,timed).copies.find(copy=>copy.id==='copy-hardcover-a').readMinutes,75,'Rebuilding the catalog keeps the minutes');
+const dayed=api.nativeCatalogFromBookViews(timedViews.map(book=>book.copyId==='copy-hardcover-a'?{...book,readDays:{'2026-12-26':75}}:book),timed);
+const dayedAgain=api.nativeCatalogFromBookViews(api.nativeCatalogToBookViews(api.normalizeNativeCatalog(JSON.parse(JSON.stringify(dayed)))),dayed);
+assert.equal(JSON.stringify(dayedAgain.copies.filter(copy=>'readDays' in copy).map(copy=>[copy.id,copy.readDays])),JSON.stringify([['copy-hardcover-a',{'2026-12-26':75}]]),'The reading days survive saving, loading and rebuilding, on their Copy only');
+assert.ok(api.nativeCatalogFromBookViews(api.nativeCatalogToBookViews(dayed).map(book=>({...book,readDays:{}})),dayed).copies.every(copy=>!('readDays' in copy)),'No days, no field');
 assert.ok(!('readMinutes' in api.nativeCatalogFromBookViews(timedViews.map(book=>({...book,readMinutes:0})),timed).copies.find(copy=>copy.id==='copy-hardcover-a')),'No minutes, no field');
 
 // Kept sentences and the private review belong to one Copy, survive saving and loading, and an emptied review stays empty.

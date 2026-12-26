@@ -466,6 +466,22 @@ body.theme-dark .rd-night{--rd-sky:#1c2036;--rd-cloud:#9a9fc0;--rd-sea:#12152a;-
 .rd-month-case{padding-bottom:0}
 .rd-month-nav{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--rd-hair)}
 
+/* The reading days: a page of a calendar with a sun on every day that was read on. */
+.rd-calendar{display:flex;flex-direction:column;gap:10px;margin-top:-8px}
+.rd-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));justify-items:center;row-gap:1px}
+.rd-weekday{padding-bottom:2px;font-size:12px;font-weight:700;color:var(--rd-muted)}
+.rd-day{position:relative;display:grid;place-items:center;width:100%;max-width:44px;height:40px;padding:0;border:0;background:transparent;color:var(--rd-muted);font-weight:600;font-size:14px;font-variant-numeric:lining-nums tabular-nums}
+.rd-day>span{position:relative}
+.rd-day-ahead{opacity:.5}
+.rd-day-today>span{color:var(--rd-ink);font-weight:800}
+.rd-day-today>span::after{content:"";position:absolute;left:50%;bottom:-3px;width:14px;margin-left:-7px;border-bottom:2px solid currentColor;border-radius:2px}
+.rd-day-sun{position:absolute;top:50%;left:50%;width:40px;height:40px;margin:-20px 0 0 -20px;stroke:var(--rd-line)}
+.rd-root .rd-day-read>span{color:#141730;font-weight:800;font-size:13px}
+.rd-day-read.rd-day-today>span::after{bottom:0;width:10px;margin-left:-5px;border-width:1.6px}
+.rd-day-read[aria-pressed="true"] .rd-day-sun{stroke-width:2.4}
+.rd-days-line{display:flex;flex-direction:column;gap:1px;min-height:42px;font-size:15px}
+.rd-month-books{margin-top:0;padding-top:14px;border-top:1px solid var(--rd-hair)}
+
 /* Sätze und Gedanken */
 .rd-textarea{display:block;min-height:76px;max-height:42vh;padding:11px 12px;line-height:1.4;font-weight:500;resize:none;overflow-y:auto}
 .rd-textarea::placeholder{color:var(--rd-muted);opacity:1}
