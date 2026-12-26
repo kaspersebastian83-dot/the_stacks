@@ -341,7 +341,7 @@ const root=path.join(__dirname,'..');
   assert.ok(/onShare=\{year=>setSheet\(\{kind:'picture',year\}\)\}/.test(phone)&&phone.includes('Als Bild teilen'),'The year review offers the picture');
   assert.ok(phone.includes("navigator.canShare({files:[file]})")&&phone.includes('download={picture.name}')&&phone.includes("canvas.toBlob(resolve,'image/jpeg',.92)")&&phone.includes("${shape==='story'?'-story':''}.jpg"),'The picture can be shared where the phone allows it and saved everywhere');
   assert.match(phone,/const pace=goal\?goalProgress\(\{goal,done:mine\.length,year,today\}\)\.plan:'';/,'The Jetzt tab shows the pace of this year\'s goal');
-  assert.match(phone,/if\(next\)setSheet\(\{kind:'offer',id:next\.id,done:readingTitle\(book\)\}\);/,'Finishing a book offers the first book of the list');
+  assert.match(phone,/setShelved\(\{id:book\.id,offer:next\?\{kind:'offer',id:next\.id,done:readingTitle\(book\)\}:null\}\)/,'Finishing a book offers the first book of the list');
   assert.match(phone,/className="rd-cover-button" onClick=\{\(\)=>onOpenQueued\(head\)\}/,'The first book of the list can still be taken off when it is shown as a card');
   assert.match(phone,/sheetBook\.status!=='want'\)\)\)setSheet\(null\);/,'A sheet about a listed book closes when the book left the list elsewhere');
 

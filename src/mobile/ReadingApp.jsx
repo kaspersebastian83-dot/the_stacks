@@ -6,6 +6,7 @@ import {ReadingCrown,ReadingHero,ReadingLandscape,ReadingMonthStack,ReadingPickS
 import {TIMER_FOCUS,TIMER_REST,TIMER_RHYTHMS,minutesFromFields,readMinutesOf,readingTimeLabel,setMinutesPatch} from "../core/reading-timer.mjs";
 import {keepQuotePatch,keptLabel,keptWords,newQuoteId,quoteOfTheDay,quotePage,quotesOf,removeQuotePatch,thoughtOf,thoughtPatch} from "../core/quotes.mjs";
 import {ReadingTimerScreen,useReadingTimer} from "./ReadingTimer.jsx";
+import {shelveSpine} from "./shelving.js";
 import "./reading.css";
 
 // Phone view of The Stacks: what I am reading now, what I have read, the year review and the reading goal.
@@ -674,7 +675,8 @@ function ReadingApp({books,settings,sync,syncMessage,onChangeBook,readingMinutes
   const [sheet,setSheet]=useState(null);
   // A sentence is written on top of whatever is open, so half-filled fields underneath stay as they are.
   const [quoting,setQuoting]=useState(null);
-  const [shelved,setShelved]=useState('');
+  // The book that was just finished, with the book to offer once it stands: {id,offer}.
+  const [shelved,setShelved]=useState(null);const landing=useRef(0);
   const mainRef=useRef(null);const rootRef=useRef(null);const shownRef=useRef('');
   const clean=useMemo(()=>(books||[]).filter(book=>book&&typeof book==='object'),[books]);
   const sheetBook=sheet?.id?clean.find(book=>book.id===sheet.id):null;
@@ -704,15 +706,18 @@ function ReadingApp({books,settings,sync,syncMessage,onChangeBook,readingMinutes
   // The same when the sentence itself was deleted on another device.
   useEffect(()=>{if(quoting&&(!quotingBook||quoting.quoteId&&!quotesOf(quotingBook).some(quote=>quote.id===quoting.quoteId)))setQuoting(null);},[quoting,quotingBook]);
   useEffect(()=>{if(mainRef.current)mainRef.current.scrollTop=0;},[tab]);
-  // A freshly finished book drops into its place on the shelf.
+  // A freshly finished book slides into its place on the shelf. The next book is offered when it stands there, not on top of it.
   useEffect(()=>{
-    if(!shelved||tab!=='gelesen'||shownRef.current===shelved)return;
-    const spine=document.getElementById('rd-spine-'+shelved);
+    if(!shelved||tab!=='gelesen'||shownRef.current===shelved.id)return;
+    const spine=document.getElementById('rd-spine-'+shelved.id);
     if(!spine)return;
-    shownRef.current=shelved;
+    shownRef.current=shelved.id;
     spine.scrollIntoView({block:'center'});
-    if(spine.animate&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)spine.animate([{transform:'translateY(-70px)',opacity:0},{transform:'none',opacity:1}],{duration:480,easing:'cubic-bezier(.3,.9,.4,1)'});
+    const takes=shelveSpine(spine),{id,offer}=shelved;
+    clearTimeout(landing.current);
+    if(offer)landing.current=setTimeout(()=>{if(document.getElementById('rd-spine-'+id))setSheet(open=>open||offer);},takes);
   },[shelved,tab,clean]);
+  useEffect(()=>()=>clearTimeout(landing.current),[]);
 
   function change(book,patch,message){
     const previous=onChangeBook(book.id,patch);
@@ -737,15 +742,14 @@ function ReadingApp({books,settings,sync,syncMessage,onChangeBook,readingMinutes
     const before=quotesOf(book).find(quote=>quote.id===id);if(!before){setQuoting(null);return;}
     changeQuote(book,(current,now)=>removeQuotePatch(current,id,now),(current,now)=>keepQuotePatch(current,before,now),'Satz gelöscht');
   }
-  function go(next){setSheet(null);setTab(next);}
+  function go(next){clearTimeout(landing.current);setSheet(null);setTab(next);}
   function finish(book,date,stars,time){
     const finishing=book.status!=='read';
     if(!change(book,{...finishReadingPatch(book,date,stars),...time},finishing?'Ins Regal gestellt':'Gespeichert'))return setSheet(null);
     setSheet(null);
     if(finishing){
-      shownRef.current='';setShelved(book.id);setTab('gelesen');
       const next=queued.find(other=>other.id!==book.id);
-      if(next)setSheet({kind:'offer',id:next.id,done:readingTitle(book)});
+      shownRef.current='';setShelved({id:book.id,offer:next?{kind:'offer',id:next.id,done:readingTitle(book)}:null});setTab('gelesen');
     }
   }
   function start(book){if(change(book,startBookPatch(book,today),`Angefangen: ${readingTitle(book)}`)){setSheet(null);setTab('jetzt');}}
