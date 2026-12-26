@@ -1,5 +1,6 @@
 import React,{createContext,useContext,useEffect,useId,useRef} from "react";
 import {blink,rain} from "./surprises.js";
+import {digitLights} from "../core/new-year.mjs";
 
 // The drawings of the phone view: ink lines with flat fills, in the manner of a storybook plate.
 // They are built from a few small parts so that every picture can be drawn from the reader's own books.
@@ -130,6 +131,66 @@ function Whale({after}){
     <path d="M-36 6 C-36 -14 -14 -22 6 -16 C20 -12 26 -4 32 6Z" style={fill('blue2')}/><path strokeWidth=".9" d="M-35 1 q8 1 13 -3 M2 -9 q6 1 9 5 M10 -8 q5 1 8 5"/><circle cx="-20" cy="-6" r="1.5" stroke="none" style={fill('draw')}/>
   </g></g>;
 }
+// Fireworks over the sea: a rocket climbs from the horizon and opens, and its light lies on the water for a moment.
+// Every ring is one path of round dots or short rays, so a whole shell moves as two things. Without movement the shells stand open in the sky.
+const SHELLS=[
+  {x:108,y:88,size:33,kind:'flower',light:'gold',spark:'rose'},{x:226,y:76,size:31,kind:'willow',light:'rose',spark:'gold'},{x:138,y:78,size:28,kind:'stars',light:'mint',spark:'gold'},
+  {x:258,y:112,size:28,kind:'flower',light:'sky',spark:'gold'},{x:88,y:122,size:24,kind:'willow',light:'gold',spark:'rose'},
+  {x:196,y:88,size:30,kind:'stars',light:'rose',spark:'gold'},{x:122,y:104,size:27,kind:'flower',light:'mint',spark:'gold'}
+];
+const lit=name=>({stroke:`var(--rd-fire-${name})`});
+function around(count,turn,draw){return Array.from({length:count},(_,index)=>{const angle=(index+turn)*2*Math.PI/count;return draw(Math.cos(angle),Math.sin(angle));}).join('');}
+function Shell({x,y,size:r,kind,light,spark}){
+  const at=(dx,dy)=>`${round(x+dx)} ${round(y+dy)}`,dot='h.01';
+  if(kind==='willow')return <g>
+    <path strokeWidth="1.8" style={lit(light)} d={around(12,.5,(c,s)=>`M${at(c*r*.25,s*r*.25)} Q${at(c*r*.8,s*r*.75-r*.15)} ${at(c*r,s*r*.8+r*.28)}`)}/>
+    <path strokeWidth="3.2" style={lit(spark)} d={around(12,.5,(c,s)=>`M${at(c*r,s*r*.8+r*.28)}${dot}`)}/>
+  </g>;
+  if(kind==='stars')return <g>
+    <path strokeWidth="1.4" style={lit(light)} d={around(9,.25,(c,s)=>{const px=c*r,py=s*r;return `M${at(px-3,py)} h6 M${at(px,py-3)} v6`;})}/>
+    <path strokeWidth="3.4" style={lit(spark)} d={around(9,.75,(c,s)=>`M${at(c*r*.62,s*r*.62)}${dot}`)}/><path strokeWidth="1.2" style={lit(light)} d={around(6,0,(c,s)=>`M${at(c*r*.16,s*r*.16)} L${at(c*r*.36,s*r*.36)}`)}/>
+  </g>;
+  return <g>
+    <path strokeWidth="1.8" style={lit(light)} d={around(14,0,(c,s)=>`M${at(c*r*.45,s*r*.45)} L${at(c*r*.82,s*r*.82)}`)}/><path strokeWidth="4" style={lit(light)} d={around(14,0,(c,s)=>`M${at(c*r,s*r)}${dot}`)}/>
+    <path strokeWidth="2.8" style={lit(spark)} d={around(8,.5,(c,s)=>`M${at(c*r*.36,s*r*.36)}${dot}`)}/>
+  </g>;
+}
+function Fireworks({sea}){
+  return <g>{SHELLS.map((shell,index)=>{const delay={animationDelay:`${round(index*1.35+.4)}s`};return <g key={index}>
+    <path className="rd-rocket" strokeWidth="2.2" style={{...lit('gold'),...delay,'--rd-climb':`${sea-shell.y}px`}} opacity="0" d={`M${shell.x} ${shell.y} v7`}/>
+    <g className="rd-shell" style={{transformOrigin:`${shell.x}px ${shell.y}px`,...delay}}><Shell {...shell}/></g>
+  </g>;})}</g>;
+}
+function FireOnWater({sea}){
+  return <g>{SHELLS.map(({x,size,light},index)=><path key={index} className="rd-gleam" strokeWidth="1.8" style={{...lit(light),animationDelay:`${round(index*1.35+.4)}s`}} opacity=".55" d={`M${x-size*.6} ${sea+6} h${size*1.2} M${x-size*.35} ${sea+12} h${size*.8} M${x-size*.5} ${sea+18} h${size*.6}`}/>)}</g>;
+}
+// The number of the new year, written in lights. `onEnd` is called when the last digit has faded.
+function YearLights({year,cx,y,onEnd}){
+  const step=6.2,digits=[...String(year)],wide=4*step,gap=11,left=cx-(digits.length*wide+(digits.length-1)*gap)/2;
+  return <g>{digits.map((digit,index)=>{
+    const x=left+index*(wide+gap),d=digitLights(Number(digit)).map(([column,row])=>`M${round(x+column*step)} ${round(y+row*step)}h.01`).join('');
+    return <g key={index} className="rd-year-light" style={{transformOrigin:`${round(x+wide/2)}px ${round(y+3*step)}px`,animationDelay:`${round(.9+index*.25)}s`}} onAnimationEnd={index===digits.length-1?onEnd:undefined}>
+      <path strokeWidth="8.5" opacity=".25" style={lit(['gold','rose','mint','sky'][index%4])} d={d}/><path strokeWidth="5" style={lit(['gold','rose','mint','sky'][index%4])} d={d}/>
+      <path strokeWidth="2" opacity=".6" style={lit(['gold','rose','mint','sky'][index%4])} d={`M${round(x)} ${y+72} h${wide} M${round(x+4)} ${y+79} h${round(wide-9)} M${round(x+2)} ${y+87} h${round(wide-13)}`}/>
+    </g>;
+  })}</g>;
+}
+// A tower of books as a ship: a page of the old year is its sail. `x` and `base` are where it lies in the water.
+function Sail({x,top,size,word}){
+  const high=26*size,wide=17*size,mast=round(top-high-5);
+  return <g><path strokeWidth="3.4" d={`M${x} ${round(top+1)} V${mast}`}/><path strokeWidth="1.5" style={{stroke:'var(--rd-must)'}} d={`M${x} ${round(top+1)} V${mast}`}/>
+    <g className="rd-sail" style={{transformOrigin:`${x}px ${round(mast+2)}px`}}>
+      <path d={`M${round(x-wide)} ${round(mast+3)} L${round(x+wide)} ${round(mast+3)} Q${round(x+wide*1.35)} ${round(top-high*.45)} ${round(x+wide)} ${round(top-3)} Q${x} ${round(top-8)} ${round(x-wide)} ${round(top-3)} Q${round(x-wide*.65)} ${round(top-high*.45)} ${round(x-wide)} ${round(mast+3)}Z`} style={fill('snow')}/>
+      {word?<text className="rd-sail-year" x={round(x+wide*.12)} y={round(top-high*.42)} fontSize={round(11.5*size)} textAnchor="middle" stroke="none">{word}</text>
+        :<path strokeWidth=".8" d={[.3,.5,.7].map(at=>`M${round(x-wide*.45)} ${round(top-high*at)} h${round(wide*1.15)}`).join('')}/>}
+    </g>
+    <path strokeWidth="1.1" d={`M${x} ${mast} l${round(9*size)} ${round(3*size)} l${round(-9*size)} ${round(3*size)}Z`} style={fill('coral')}/></g>;
+}
+// Places for the books that are still to come, as dashed outlines like those on the goal's shelf.
+function places({x,base,count,width=36,height=13}){
+  return {outlines:Array.from({length:count},(_,index)=><rect key={index} x={round(x-width/2)} y={round(base-(index+1)*height)} width={width} height={height} rx="2" strokeWidth="1.2" strokeDasharray="3.4 2.6" style={{stroke:'var(--rd-place)',fill:'var(--rd-place-fill)'}}/>),top:base-count*height};
+}
+
 // The bird that now and then crosses the sea of the year. Without movement it waits outside the window.
 function PassingBird(){
   // A rim in the colour of the sky keeps it visible in front of clouds and moon.
@@ -167,26 +228,48 @@ const HERO_ORDER=['middle','left','middle','right'];
 // Where sun and moon stand, and how large they are.
 const HERO_LIGHT={morning:{x:94,y:116,size:20},day:{x:246,y:86,size:21},evening:{x:250,y:127,size:25},night:{x:248,y:88,size:19}};
 const HERO_ROOM={middle:11,left:6,right:5};
-export function ReadingHero({colours,open}){
-  const picture=useRestOutOfSight(),sky=useContext(SkyContext),light=HERO_LIGHT[sky.phase];
+// Empty places stay below the sign in the window.
+const PLACE_ROOM={middle:8,left:6,right:5};
+// Deals books out to the three towers, the same way for books that are read and for places that are still empty.
+function dealOut(books){
+  const piles={middle:[],left:[],right:[]};let turn=0;
+  books.forEach(book=>{
+    const room=book?HERO_ROOM:PLACE_ROOM;
+    for(let tries=0;tries<HERO_ORDER.length;tries++){const pile=HERO_ORDER[(turn+tries)%HERO_ORDER.length];if(piles[pile].length<room[pile]){piles[pile].push(book);turn=(turn+tries+1)%HERO_ORDER.length;return;}}
+  });
+  return piles;
+}
+// `goal` draws a place for every book still to come. `farewell` {stage,year,onNext} lets the towers of the old year sail away, see useNewYear.js.
+export function ReadingHero({colours,open,goal=0,farewell=null}){
+  const now=useContext(SkyContext),leaving=farewell?.stage==='sail',turning=leaving||farewell?.stage==='year';
+  // The farewell is a scene of the night. When it is over, the hour of the day comes back.
+  const picture=useRestOutOfSight(),sky=turning?{...now,phase:'night',falling:'',whale:0,fireworks:true}:now,light=HERO_LIGHT[sky.phase];
+  // Only when the scene has just been played here do the places come up from the water.
+  const played=useRef(turning).current,rise=played&&!turning?'rd-rise':undefined;
   const clip='rd-hero-'+useId().replace(/[^a-zA-Z0-9]/g,'');
   const x=45,y=14,w=260,h=222,r=w/2,sea=170,cx=x+r,cy=y+r;
   const arch=`M${x} ${y+h} V${y+r} A${r} ${r} 0 0 1 ${x+w} ${y+r} V${y+h} Z`;
-  const piles={middle:[],left:[],right:[]};let turn=0;
-  colours.forEach(colour=>{
-    for(let tries=0;tries<HERO_ORDER.length;tries++){const pile=HERO_ORDER[(turn+tries)%HERO_ORDER.length];if(piles[pile].length<HERO_ROOM[pile]){piles[pile].push(colour);turn=(turn+tries+1)%HERO_ORDER.length;return;}}
-  });
+  const missing=turning?0:Math.max(0,goal-colours.length),piles=dealOut([...colours,...Array(missing).fill('')]),free={};
+  Object.keys(piles).forEach(pile=>{const all=piles[pile];piles[pile]=all.filter(Boolean);free[pile]=all.length-piles[pile].length;});
   const left=tower({x:126,base:198,colours:piles.left,width:29,height:10.5,loose:3,salt:1});
   const right=tower({x:232,base:194,colours:piles.right,width:26,height:9.5,loose:3,salt:2});
   const middle=tower({x:178,base:216,colours:piles.middle,salt:5});
+  const empty={left:places({x:126,base:left.top,count:free.left,width:29,height:10.5}),right:places({x:232,base:right.top,count:free.right,width:26,height:9.5}),middle:places({x:178,base:middle.top,count:free.middle})};
+  // The sail of a very tall tower is behind the sign in the window, so the year is on the ship beside it.
+  const tall=middle.top<92;
+  const ship=(at,x,base,pile,size,word)=>piles[at].length>0&&<g className={'rd-ship rd-ship-'+at} style={{transformOrigin:`${x}px ${base}px`}} onAnimationEnd={event=>{if(event.animationName==='rdSailOff'&&at===(piles.left.length?'left':'middle'))farewell.onNext('sail');}}>
+    <g className={'rd-ring rd-at-'+at}><Ripple x={x} y={base} size={{left:20,right:17,middle:26}[at]}/></g><path className="rd-wake" strokeWidth="1.3" style={{stroke:'var(--rd-foam)'}} opacity="0" d={`M${x-24} ${base+1} h-15 M${x-21} ${base+4} h-24 M${x-26} ${base-2} h-9`}/>
+    <g clipPath={`url(#${clip}${base})`}><g className={'rd-bob rd-at-'+at}><Sail x={x} top={pile.top} size={size} word={word}/>{pile.books}</g></g>
+  </g>;
   const R=r+4,angle=degrees=>[round(cx+R*Math.cos(degrees*Math.PI/180)),round(cy+R*Math.sin(degrees*Math.PI/180))],[p1x,p1y]=angle(188),[p2x,p2y]=angle(258);
+  const outlines=at=>free[at]>0&&<g className={rise}>{empty[at].outlines}</g>;
   const corner=<g>
     <path d={`M${x-8} ${y-8} L${p2x} ${y-8} L${p2x} ${p2y} A${R} ${R} 0 0 0 ${p1x} ${p1y} L${x-8} ${p1y} Z`} style={fill('coral')}/>
     <path strokeWidth="1" d={[16,30,44,58,72].map(step=>`M${x-8} ${y-8+step} L${x-8+step} ${y-8}`).join('')}/>
     <circle cx={x-1} cy={y-1} r="3.6" style={fill('bg')}/>
     <rect x={x-8} y={p1y} width="4.6" height={round(y+h-p1y)} strokeWidth="1" style={fill('sea')}/>
   </g>;
-  const top=middle.top;
+  const top=empty.middle.top;
   return <svg ref={picture} className="rd-hero rd-draw" viewBox="0 0 350 284" aria-hidden="true" focusable="false">
     <defs><clipPath id={clip}><path d={arch}/></clipPath>{[198,194,216].map(line=><clipPath key={line} id={clip+line}><rect x="0" y="0" width="350" height={line+.7}/></clipPath>)}<clipPath id={clip+'whale'}><rect x="0" y="0" width="350" height="185"/></clipPath></defs>
     <g className={'rd-world rd-world-'+sky.phase} clipPath={`url(#${clip})`}>
@@ -194,21 +277,26 @@ export function ReadingHero({colours,open}){
       {sky.phase==='night'&&<Stars list={STARS}/>}
       <Light {...light} phase={sky.phase}/>
       <path d={`M66 ${sea} L88 ${sea-20} L99 ${sea-12} L112 ${sea-17} L126 ${sea}Z`} style={fill('coral')}/>
-      <g className="rd-drift rd-drift-slow"><Cloud x={176} y={sea} size={1.45}/></g><g className="rd-drift"><RainCloud x={104} y={sea} size={.82}/></g><g className="rd-drift rd-drift-back"><RainCloud x={252} y={sea} size={.74}/></g>
-      <g className="rd-hover"><Birds d="M112 62 q5 -5 9 0 q4 -5 9 0 M140 80 q4 -4 7 0 q3 -4 7 0"/></g><PassingBird/>
+      <g className={'rd-clouds'+(turning?' rd-clouds-down':'')}><g className="rd-drift rd-drift-slow"><Cloud x={176} y={sea} size={1.45}/></g><g className="rd-drift"><RainCloud x={104} y={sea} size={.82}/></g><g className="rd-drift rd-drift-back"><RainCloud x={252} y={sea} size={.74}/></g></g>
+      {sky.fireworks&&<Fireworks sea={sea}/>}
+      <g className="rd-hover"><Birds d="M112 62 q5 -5 9 0 q4 -5 9 0 M140 80 q4 -4 7 0 q3 -4 7 0"/></g>{!turning&&<PassingBird/>}
       <Falling kind={sky.falling} left={x} right={x+w} top={y-6} bottom={sea+6}/>
       <rect x={x-2} y={sea} width={w+4} height={y+h-sea+2} stroke="none" style={fill('sea')}/><path d={`M${x} ${sea} H${x+w}`}/>
       <path className="rd-swell" strokeWidth="1" opacity=".55" style={{stroke:'var(--rd-foam)'}} d={`M70 ${sea+14} h16 M262 ${sea+10} h20 M84 ${sea+44} h12 M250 ${sea+48} h18 M150 ${sea+56} h10`}/>
       {(sky.phase==='evening'||sky.phase==='night')&&<path className="rd-swell" strokeWidth="1.8" style={{stroke:'var(--rd-sun)'}} d={`M${light.x-14} ${sea+7} h28 M${light.x-9} ${sea+13} h20 M${light.x-12} ${sea+19} h15 M${light.x-4} ${sea+37} h12`}/>}
+      {sky.fireworks&&<FireOnWater sea={sea}/>}
+      {farewell?.stage==='year'&&<YearLights year={farewell.year} cx={cx} y={108} onEnd={()=>farewell.onNext('year')}/>}
       {sky.whale>0&&<g clipPath={`url(#${clip}whale)`}><Whale key={sky.whale} after={sky.whaleAfter}/></g>}
+      {turning?leaving&&<>{ship('right',232,194,right,.72)}{ship('middle',178,216,middle,1.05,tall?'':farewell.year-1)}{ship('left',126,198,left,tall?1:.8,tall?farewell.year-1:'')}</>:<>
       <g className="rd-ring rd-at-left"><Ripple x={126} y={198} size={20}/></g><g className="rd-ring rd-at-right"><Ripple x={232} y={194} size={17}/></g><g className="rd-ring rd-at-middle"><Ripple x={178} y={216} size={26}/></g>
-      {!piles.left.length&&<path strokeWidth="1" d="M118 198 q3 -9 8 -6 q5 -2 6 6Z" style={fill('rock')}/>}
-      {!piles.right.length&&<path strokeWidth="1" d="M225 194 q3 -8 7 -5 q5 -2 6 5Z" style={fill('rock')}/>}
-      {!piles.middle.length&&<path strokeWidth="1" d="M166 216 q5 -15 13 -10 q9 -4 11 10Z" style={fill('rock')}/>}
-      <g clipPath={`url(#${clip}198)`}><g className="rd-bob rd-at-left">{left.books}</g></g><g clipPath={`url(#${clip}194)`}><g className="rd-bob rd-at-right">{right.books}</g></g>
-      <g clipPath={`url(#${clip}216)`}><g className={piles.middle.length?'rd-bob rd-at-middle':undefined}>{middle.books}
-      {open&&<g><path d={`M178 ${round(top)} l-15 -7 v-9 l15 7 l15 -7 v9 Z`} style={fill('cloud')}/><path strokeWidth="1" d={`M178 ${round(top)} v-9`}/><path strokeWidth=".6" d={`M167 ${round(top-9.5)} l8 3.6 M167 ${round(top-6.5)} l8 3.6 M181 ${round(top-5.9)} l8 -3.6 M181 ${round(top-2.9)} l8 -3.6`}/></g>}
+      {!piles.left.length&&!free.left&&<path strokeWidth="1" d="M118 198 q3 -9 8 -6 q5 -2 6 6Z" style={fill('rock')}/>}
+      {!piles.right.length&&!free.right&&<path strokeWidth="1" d="M225 194 q3 -8 7 -5 q5 -2 6 5Z" style={fill('rock')}/>}
+      {!piles.middle.length&&!free.middle&&<path strokeWidth="1" d="M166 216 q5 -15 13 -10 q9 -4 11 10Z" style={fill('rock')}/>}
+      <g clipPath={`url(#${clip}198)`}><g className="rd-bob rd-at-left">{left.books}{outlines('left')}</g></g><g clipPath={`url(#${clip}194)`}><g className="rd-bob rd-at-right">{right.books}{outlines('right')}</g></g>
+      <g clipPath={`url(#${clip}216)`}><g className={piles.middle.length||free.middle?'rd-bob rd-at-middle':undefined}>{middle.books}{outlines('middle')}
+      {open&&<g className={rise}><path d={`M178 ${round(top)} l-15 -7 v-9 l15 7 l15 -7 v9 Z`} style={fill('cloud')}/><path strokeWidth="1" d={`M178 ${round(top)} v-9`}/><path strokeWidth=".6" d={`M167 ${round(top-9.5)} l8 3.6 M167 ${round(top-6.5)} l8 3.6 M181 ${round(top-5.9)} l8 -3.6 M181 ${round(top-2.9)} l8 -3.6`}/></g>}
       </g></g>
+      </>}
     </g>
     {corner}<g transform={`translate(${2*cx} 0) scale(-1 1)`}>{corner}</g>
     <Frame d={arch}/>

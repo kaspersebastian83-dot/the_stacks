@@ -28,13 +28,14 @@ const STORAGE_MODE_KEY='bookCatalog:storageMode:v1';
 const IDB_NAME='the-stacks-catalog-db';
 const IDB_VERSION=1;
 const IDB_STORE='kv';
-const APP_VERSION='3.30.0';
+const APP_VERSION='3.31.0';
 const DEFAULT_SETTINGS={theme:'light',defaultStatus:'unread',defaultCollection:'',defaultLocation:blankLocation(),confirmDestructive:true,autoJsonSnapshot:true,backupReminderDays:14,compactMobile:false,showShortcutHints:true,preferGoogleBooksFallback:true};
 const STATUS=[
   ['unread','Unread'],['want','Want to read'],['reading','Currently reading'],['read','Read'],['dnf','Did not finish'],['reference','Reference only']
 ];
 const STATUS_LABEL=Object.fromEntries(STATUS);
 const CHANGELOG=[
+  {version:'3.31.0',date:'2026-12-26',items:['Phone view: on New Year\'s Eve there are fireworks over the sea, from nightfall until dawn.','Phone view: when you first open the app in January, the books of the old year set sail and leave, the new year lights up in the sky, and the places for your new reading goal rise from the water. They stay in the picture through January. Without a goal the plate under the picture asks for one.','With reduced motion everything stands still and the picture goes straight to the new year.']},
   {version:'3.30.0',date:'2026-12-26',items:['Phone view: a reading calendar. Open the month on the Jetzt page and every day you read with the timer carries a small sun. A tap on a sun shows which books you read that day and for how long.','The reading timer now also keeps the day, counted from this version on. A round over midnight belongs to both days. The days are part of backups and of the Dropbox sync, and the days of two devices are put together.','When you correct the reading time of a book to less than its days add up to, the latest days give way first.']},
   {version:'3.29.0',date:'2026-12-26',items:['Phone view: books open with a tap. A book on a shelf, in the list or on the first page comes to the front and its cover swings open to show the details. A tap on the cover skips the movement.','Phone view: the cover of a book in progress can be tapped to open its details.','With reduced motion the details appear at once.']},
   {version:'3.27.0',date:'2026-12-26',items:['The app now asks the browser to keep your library when storage runs low.','Safari can delete the books of a website that is not used for a while. The app now says so where it applies, and what helps: Dropbox sync, and opening the app from the Home Screen.']},
