@@ -303,7 +303,7 @@ export function goalProgress({goal,done,year,today}){
   return {state:'running',goal,done,remaining,expected,lead,headline,plan,detail:`${plan} ${pace}`};
 }
 
-function searchText(value){return String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ß/g,'ss');}
+export function searchText(value){return String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ß/g,'ss');}
 const START_ORDER={want:0,dnf:1,unread:2};
 const QUEUE_ORDER={unread:0,dnf:0};
 // Books that can be started: on the "Als Nächstes" list, put aside, or simply unread.
@@ -395,11 +395,11 @@ export function clampRating(value){const rating=Math.round(Number(value)||0);ret
 function isbn13Of(value){const isbn=normalizeISBN(value);return isbn&&isValidISBN(isbn)?toISBN13(isbn):'';}
 // The title without its subtitle ("Der Zauberberg: Roman"); placeholder titles of unidentified books never match each other.
 const NO_TITLE=new Set(['','ohne titel','unidentified book','untitled book','buch ohne titel']);
-function workKey(title){const key=searchText(String(title||'').split(/[:(]|\. | [-–—] /)[0]).replace(/[^a-z0-9]+/g,' ').trim();return NO_TITLE.has(key)?'':key;}
+export function workKey(title){const key=searchText(String(title||'').split(/[:(]|\. | [-–—] /)[0]).replace(/[^a-z0-9]+/g,' ').trim();return NO_TITLE.has(key)?'':key;}
 function nameWords(authors){return searchText(authors).split(/[^a-z0-9]+/).filter(word=>word.length>2);}
 // Two author lines agree when every name word of the shorter one is in the longer one: "Mann, Thomas" and "Thomas Mann" agree,
 // "Thomas Mann" and "Thomas Bernhard" do not. A missing author never speaks against a match.
-function authorsAgree(a,b){const first=nameWords(a),second=nameWords(b);if(!first.length||!second.length)return true;const [few,many]=first.length<=second.length?[first,second]:[second,first];return few.every(word=>many.includes(word));}
+export function authorsAgree(a,b){const first=nameWords(a),second=nameWords(b);if(!first.length||!second.length)return true;const [few,many]=first.length<=second.length?[first,second]:[second,first];return few.every(word=>many.includes(word));}
 const SHOP_ORDER={reading:0,unread:1,reference:1,dnf:2,read:3,want:4};
 export function shopCheck(books,{isbn='',title='',authors=''}={}){
   const all=(books||[]).filter(Boolean),code=isbn13Of(isbn);

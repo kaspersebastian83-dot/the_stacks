@@ -28,13 +28,14 @@ const STORAGE_MODE_KEY='bookCatalog:storageMode:v1';
 const IDB_NAME='the-stacks-catalog-db';
 const IDB_VERSION=1;
 const IDB_STORE='kv';
-const APP_VERSION='3.36.0';
+const APP_VERSION='3.39.0';
 const DEFAULT_SETTINGS={theme:'light',defaultStatus:'unread',defaultCollection:'',defaultLocation:blankLocation(),confirmDestructive:true,autoJsonSnapshot:true,backupReminderDays:14,compactMobile:false,showShortcutHints:true,preferGoogleBooksFallback:true};
 const STATUS=[
   ['unread','Unread'],['want','Want to read'],['reading','Currently reading'],['read','Read'],['dnf','Did not finish'],['reference','Reference only']
 ];
 const STATUS_LABEL=Object.fromEntries(STATUS);
 const CHANGELOG=[
+  {version:'3.39.0',date:'2026-12-26',items:['Phone view: when you finish a volume of a series, the app offers the next one. If it is in your catalogue you can start it right away, if not you can put it on the "Als Nächstes" list. The first book of that list stands below it.','The series comes from the catalogue. For books without one the app asks Open Library while you rate the finished book. Without an answer the offer is the same as before.']},
   {version:'3.36.0',date:'2026-12-26',items:['Phone view: a kept sentence can be shared as a picture. The sign beside it draws the cover of its book, in the book\'s colour, with the sentence in the sky over the sea, as a post or as a story.','Long sentences are set smaller. Only what does not fit even then ends with three dots, and the sheet says so.']},
   {version:'3.35.0',date:'2026-12-26',items:['Phone view: the month adds up its books, its pages and the time read with the timer. The time counts every round on the days of that month, also for books you are still reading.','The whole reading time of the finished books is now a sentence of its own below, because it can also hold earlier months and minutes entered by hand.']},
   {version:'3.34.0',date:'2026-12-26',items:['Phone view: the reading goal is a lighthouse. Every finished book becomes part of the tower, the missing ones are dashed, and when the goal is reached the lamp is lit and turns. It takes the place of the row of empty places.','The picture follows the hour and the weather. With reduced motion it stands still.']},
