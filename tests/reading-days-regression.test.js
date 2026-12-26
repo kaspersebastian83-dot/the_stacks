@@ -48,7 +48,7 @@ const root=path.join(__dirname,'..');
     assert.deepEqual(days.mergeReadDays({...a,readDays:one.days},b).days,one.days);return one;
   };
   assert.deepEqual(merge({readDays:{'2026-12-26':25}},{readDays:{'2026-12-26':50,'2026-12-27':10}}),{days:{'2026-12-26':50,'2026-12-27':10},least:60});
-  assert.deepEqual(merge({readDays:{'2026-12-26':25,'2026-12-27':0},readMinutesSetAt:'2026-12-28T10:00:00.000Z'},{readDays:{'2026-12-26':25,'2026-12-27':40,'2026-12-28':5}}),{days:{'2026-12-26':25,'2026-12-27':0,'2026-12-28':5},least:0},'A day taken away by hand does not come back');
+  assert.deepEqual(merge({readDays:{'2026-12-26':25,'2026-12-27':0},readMinutesSetAt:'2026-12-28T10:00:00.000Z'},{readDays:{'2026-12-26':25,'2026-12-27':40,'2026-12-28':5}}),{days:{'2026-12-26':25,'2026-12-27':0,'2026-12-28':5},least:30},'A day taken away by hand does not come back');
   const library=(patch,updatedAt)=>({catalog:{works:[{id:'w',title:'Krabat'}],editions:[{id:'e',workId:'w'}],copies:[{id:'c',workId:'w',editionId:'e',status:'reading',readMinutes:100,...patch,updatedAt}]},collections:[],savedViews:[],readingGoals:{}});
   const T1='2026-12-26T20:00:00.000Z',T2='2026-12-27T20:00:00.000Z',before=library({},T1),base=sync.libraryFingerprint(before);
   const copy=(local,remote,from=base)=>sync.mergeLibraries({base:from,local,remote}).catalog.copies[0];
@@ -58,6 +58,13 @@ const root=path.join(__dirname,'..');
   for(const [a,b] of [[phone,rated],[rated,phone]]){const both=copy(a,b);assert.deepEqual([both.rating,both.readMinutes,both.readDays],[4,125,{'2026-12-26':25}]);}
   const freshPhone=library({readMinutes:25,readDays:{'2026-12-26':25}},T1),freshTablet=library({readMinutes:30,readDays:{'2026-12-27':30}},T2);
   assert.equal(copy(freshPhone,freshTablet).readMinutes,55,'The total is never less than its days');
+  // Corrected on one device while the other one reads on: the new day counts on top, and a second sync changes nothing more.
+  const wrong=library({readMinutes:125,readDays:{'2026-12-26':25}},T1),wrongBase=sync.libraryFingerprint(wrong);
+  const right=library({readMinutes:10,readMinutesSetAt:T2,readDays:{'2026-12-26':10}},T2),onward=library({readMinutes:150,readDays:{'2026-12-26':25,'2026-12-27':25}},T2);
+  for(const [a,b] of [[right,onward],[onward,right]]){
+    const both=copy(a,b,wrongBase);assert.deepEqual([both.readMinutes,both.readDays,both.readMinutesSetAt],[35,{'2026-12-26':10,'2026-12-27':25},T2]);
+    const merged=library({...both},T2);for(const [c,d] of [[merged,right],[right,merged]])assert.equal(copy(c,d,wrongBase).readMinutes,35);
+  }
   // A window that still runs an older version writes the file without the days.
   const older=library({readMinutes:125,rating:5},T2),known=sync.libraryFingerprint(phone),repaired=copy(phone,older,known);
   assert.deepEqual([repaired.rating,repaired.readMinutes,repaired.readDays],[5,125,{'2026-12-26':25}]);

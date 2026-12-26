@@ -28,10 +28,11 @@ export function fitDaysPatch(book,total){
   return {readDays:days};
 }
 // Two versions of one book. Every day either side knows is kept. For a day both know the later correction of the reading time
-// is right; without one the higher count is, because the timer only ever adds.
+// is right; without one the higher count is, because the timer only ever adds. `least` is what the days add up to: the total of
+// the book must not be less, or the next sync would come to another answer.
 export function mergeReadDays(a,b){
   const corrected=copy=>String(copy?.readMinutesSetAt||''),here=readDaysOf(a),there=readDaysOf(b),same=corrected(a)===corrected(b);
   const [first,second]=corrected(a)<corrected(b)?[there,here]:[here,there],days={};
   [...new Set([...Object.keys(here),...Object.keys(there)])].sort().forEach(day=>{days[day]=same?Math.max(here[day]||0,there[day]||0):first[day]??second[day];});
-  return {days,least:same?sum(days):0};
+  return {days,least:sum(days)};
 }
