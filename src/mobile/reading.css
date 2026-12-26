@@ -69,6 +69,31 @@ body.theme-dark .rd-root{--rd-bg:#22263a;--rd-ink:#efe9dc;--rd-muted:#b6bad6;--r
 @media (max-width:350px){.rd-head .rd-brand{font-size:10.5px}}
 .rd-hero{display:block;width:100%;max-width:min(330px,32vh,calc(100% - 104px));height:auto;margin:-4px 0 0}
 .rd-hero-title{text-align:center}
+/* The sea of the year is alive, slowly: only this one picture moves, never what carries words or takes taps. It rests out of sight and under a sheet. */
+.rd-bird{transform:translate(20px,0)}
+@media (prefers-reduced-motion:no-preference){
+  .rd-at-left{transform-origin:126px 198px}.rd-at-right{transform-origin:232px 194px;animation-duration:6.1s!important;animation-delay:-2.3s!important}.rd-at-middle{transform-origin:178px 216px;animation-duration:7.4s!important;animation-delay:-4s!important}
+  .rd-bob{animation:rdBob 5.3s ease-in-out infinite}
+  .rd-ring{animation:rdRing 5.3s ease-in-out infinite}
+  .rd-drift{animation:rdDrift 27s ease-in-out infinite alternate}
+  .rd-drift-back{animation-duration:33s;animation-direction:alternate-reverse}
+  .rd-drift-slow{--rd-way:13px;animation-duration:38s;animation-direction:alternate-reverse}
+  .rd-swell{animation:rdSwell 6.5s ease-in-out infinite alternate}
+  .rd-hover{animation:rdHover 8s ease-in-out infinite alternate}
+  .rd-bird{animation:rdCross 34s linear 2.5s infinite backwards}
+  .rd-bird-rise{animation:rdRise 4.2s ease-in-out infinite alternate}
+  .rd-wing{animation:rdFlap 2.6s ease-in-out infinite}
+  .rd-wing-left{--rd-turn:-1}
+  .rd-resting *,.rd-root:has(.rd-sheet-wrap) .rd-hero *{animation-play-state:paused}
+}
+@keyframes rdBob{0%,100%{transform:translateY(0) rotate(-1.1deg)}50%{transform:translateY(3.4px) rotate(1.1deg)}}
+@keyframes rdRing{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.13);opacity:.72}}
+@keyframes rdDrift{from{transform:translateX(calc(-1*var(--rd-way,20px)))}to{transform:translateX(var(--rd-way,20px))}}
+@keyframes rdSwell{from{transform:translateX(-5px)}to{transform:translateX(6px)}}
+@keyframes rdHover{from{transform:translate(-3px,1.5px)}to{transform:translate(4px,-2.5px)}}
+@keyframes rdCross{0%{transform:translate(20px,97px)}36%,100%{transform:translate(332px,64px)}}
+@keyframes rdRise{from{transform:translateY(-3px)}to{transform:translateY(4px)}}
+@keyframes rdFlap{0%,24%,48%,100%{transform:rotate(calc(var(--rd-turn,1)*14deg))}12%,36%{transform:rotate(calc(var(--rd-turn,1)*-32deg))}60%{transform:rotate(calc(var(--rd-turn,1)*-8deg))}}
 .rd-draw{stroke:var(--rd-draw);stroke-width:1.3;stroke-linejoin:round;stroke-linecap:round;fill:none}
 .rd-now{display:grid;grid-template-columns:64px minmax(0,1fr);gap:14px;align-items:start;padding:13px 14px}
 .rd-now .rd-cover{height:96px;width:64px}
@@ -154,6 +179,11 @@ body.theme-dark .rd-root{--rd-bg:#22263a;--rd-ink:#efe9dc;--rd-muted:#b6bad6;--r
 /* A book with five stars carries a star at the head of its spine. */
 .rd-spine-five .rd-spine-body{padding-top:20px}
 .rd-spine-star{position:absolute;top:4px;left:50%;z-index:1;width:13px;height:13px;margin-left:-6.5px;display:block}
+/* A finished book on its way into its gap (shelving.js), and the light its star throws. */
+.rd-spine-new{position:relative;z-index:3}
+.rd-glints{position:absolute;width:0;height:0;pointer-events:none}
+.rd-glints svg{position:absolute;overflow:visible}
+.rd-glints path{fill:#fcf6ee;stroke-width:1.1}
 /* Bindings, as ink lines */
 .rd-spine-body::before,.rd-spine-body::after{position:absolute;left:0;right:0;pointer-events:none}
 .rd-bind-lines::before,.rd-bind-lines::after{content:"";height:1px;background:var(--rd-draw)}

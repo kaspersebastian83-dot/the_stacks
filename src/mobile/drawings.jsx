@@ -1,4 +1,4 @@
-import React,{useId} from "react";
+import React,{useEffect,useId,useRef} from "react";
 
 // The drawings of the phone view: ink lines with flat fills, in the manner of a storybook plate.
 // They are built from a few small parts so that every picture can be drawn from the reader's own books.
@@ -76,6 +76,24 @@ function Grass({x,y,blades,colour='teal2',length=30,spread=50}){
 }
 function Sun({x,y,size}){return <g><circle cx={x} cy={y} r={size} style={fill('sun')}/><path strokeWidth=".8" d={`M${round(x-size*.5)} ${round(y-size*.3)} q${round(size*.42)} ${round(-size*.36)} ${round(size*.85)} ${round(-size*.05)}`}/></g>;}
 function Birds({d}){return <path strokeWidth="1.1" d={d}/>;}
+// The bird that now and then crosses the sea of the year. Without movement it waits outside the window.
+function PassingBird(){
+  // A rim in the colour of the sky keeps it visible in front of clouds and moon.
+  const wing=(side,d)=><g className={'rd-wing rd-wing-'+side}><path strokeWidth="3.6" style={{stroke:'var(--rd-sky)'}} d={d}/><path strokeWidth="1.4" style={{stroke:'var(--rd-line)'}} d={d}/></g>;
+  return <g className="rd-bird"><g className="rd-bird-rise">{wing('left','M0 0 q-4 -5.5 -10 -1')}{wing('right','M0 0 q4 -5.5 10 -1')}</g></g>;
+}
+// The picture rests while it is scrolled out of sight.
+function useRestOutOfSight(){
+  const ref=useRef(null);
+  useEffect(()=>{
+    const picture=ref.current;
+    if(!picture||typeof IntersectionObserver!=='function')return undefined;
+    const watch=new IntersectionObserver(entries=>picture.classList.toggle('rd-resting',!entries[entries.length-1].isIntersecting));
+    watch.observe(picture);
+    return()=>watch.disconnect();
+  },[]);
+  return ref;
+}
 function hatch(x,y,width,height,step=5){
   let d='';
   for(let at=step;at<width+height;at+=step)d+=`M${round(x+Math.min(at,width))} ${round(y+Math.max(0,at-width))}L${round(x+Math.max(0,at-height))} ${round(y+Math.min(at,height))}`;
@@ -90,9 +108,11 @@ function Frame({d}){return <g fill="none"><path d={d} strokeWidth="7" style={{st
 
 // The sea of the year: the books finished this year lie in three towers that rise from the water.
 // `colours` are their cover colours in reading order; with a book in progress an open book lies on the tallest tower.
+// The scene is alive: the towers bob, the clouds drift, a bird passes (.rd-hero in reading.css). Each tower is cut off at its waterline, so it dips into the sea.
 const HERO_ORDER=['middle','left','middle','right'];
 const HERO_ROOM={middle:11,left:6,right:5};
 export function ReadingHero({colours,open}){
+  const picture=useRestOutOfSight();
   const clip='rd-hero-'+useId().replace(/[^a-zA-Z0-9]/g,'');
   const x=45,y=14,w=260,h=222,r=w/2,sea=170,cx=x+r,cy=y+r;
   const arch=`M${x} ${y+h} V${y+r} A${r} ${r} 0 0 1 ${x+w} ${y+r} V${y+h} Z`;
@@ -111,22 +131,24 @@ export function ReadingHero({colours,open}){
     <rect x={x-8} y={p1y} width="4.6" height={round(y+h-p1y)} strokeWidth="1" style={fill('sea')}/>
   </g>;
   const top=middle.top;
-  return <svg className="rd-hero rd-draw" viewBox="0 0 350 284" aria-hidden="true" focusable="false">
-    <defs><clipPath id={clip}><path d={arch}/></clipPath></defs>
+  return <svg ref={picture} className="rd-hero rd-draw" viewBox="0 0 350 284" aria-hidden="true" focusable="false">
+    <defs><clipPath id={clip}><path d={arch}/></clipPath>{[198,194,216].map(line=><clipPath key={line} id={clip+line}><rect x="0" y="0" width="350" height={line+.7}/></clipPath>)}</defs>
     <g clipPath={`url(#${clip})`}>
       <rect x={x-2} y={y-2} width={w+4} height={h+4} stroke="none" style={fill('sky')}/>
       <Sun x={246} y={86} size={21}/>
       <path d={`M66 ${sea} L88 ${sea-20} L99 ${sea-12} L112 ${sea-17} L126 ${sea}Z`} style={fill('coral')}/>
-      <Cloud x={176} y={sea} size={1.45}/><Cloud x={104} y={sea} size={.82}/><Cloud x={252} y={sea} size={.74}/>
-      <Birds d="M112 62 q5 -5 9 0 q4 -5 9 0 M140 80 q4 -4 7 0 q3 -4 7 0"/>
+      <g className="rd-drift rd-drift-slow"><Cloud x={176} y={sea} size={1.45}/></g><g className="rd-drift"><Cloud x={104} y={sea} size={.82}/></g><g className="rd-drift rd-drift-back"><Cloud x={252} y={sea} size={.74}/></g>
+      <g className="rd-hover"><Birds d="M112 62 q5 -5 9 0 q4 -5 9 0 M140 80 q4 -4 7 0 q3 -4 7 0"/></g><PassingBird/>
       <rect x={x-2} y={sea} width={w+4} height={y+h-sea+2} stroke="none" style={fill('sea')}/><path d={`M${x} ${sea} H${x+w}`}/>
-      <path strokeWidth="1" opacity=".55" style={{stroke:'var(--rd-foam)'}} d={`M70 ${sea+14} h16 M262 ${sea+10} h20 M84 ${sea+44} h12 M250 ${sea+48} h18 M150 ${sea+56} h10`}/>
-      <Ripple x={126} y={198} size={20}/><Ripple x={232} y={194} size={17}/><Ripple x={178} y={216} size={26}/>
+      <path className="rd-swell" strokeWidth="1" opacity=".55" style={{stroke:'var(--rd-foam)'}} d={`M70 ${sea+14} h16 M262 ${sea+10} h20 M84 ${sea+44} h12 M250 ${sea+48} h18 M150 ${sea+56} h10`}/>
+      <g className="rd-ring rd-at-left"><Ripple x={126} y={198} size={20}/></g><g className="rd-ring rd-at-right"><Ripple x={232} y={194} size={17}/></g><g className="rd-ring rd-at-middle"><Ripple x={178} y={216} size={26}/></g>
       {!piles.left.length&&<path strokeWidth="1" d="M118 198 q3 -9 8 -6 q5 -2 6 6Z" style={fill('rock')}/>}
       {!piles.right.length&&<path strokeWidth="1" d="M225 194 q3 -8 7 -5 q5 -2 6 5Z" style={fill('rock')}/>}
       {!piles.middle.length&&<path strokeWidth="1" d="M166 216 q5 -15 13 -10 q9 -4 11 10Z" style={fill('rock')}/>}
-      {left.books}{right.books}{middle.books}
+      <g clipPath={`url(#${clip}198)`}><g className="rd-bob rd-at-left">{left.books}</g></g><g clipPath={`url(#${clip}194)`}><g className="rd-bob rd-at-right">{right.books}</g></g>
+      <g clipPath={`url(#${clip}216)`}><g className={piles.middle.length?'rd-bob rd-at-middle':undefined}>{middle.books}
       {open&&<g><path d={`M178 ${round(top)} l-15 -7 v-9 l15 7 l15 -7 v9 Z`} style={fill('cloud')}/><path strokeWidth="1" d={`M178 ${round(top)} v-9`}/><path strokeWidth=".6" d={`M167 ${round(top-9.5)} l8 3.6 M167 ${round(top-6.5)} l8 3.6 M181 ${round(top-5.9)} l8 -3.6 M181 ${round(top-2.9)} l8 -3.6`}/></g>}
+      </g></g>
     </g>
     {corner}<g transform={`translate(${2*cx} 0) scale(-1 1)`}>{corner}</g>
     <Frame d={arch}/>
