@@ -1,3 +1,5 @@
+import {isChristmas} from './christmas.mjs';
+
 // What the sky over the reader's sea looks like: the time of day, the season and what falls from the sky.
 // There is no question for the place. Sunrise and sunset are those of central Europe, roughly, so the evening comes early in winter.
 
@@ -30,4 +32,5 @@ export function fallingOf(date){
   return season==='spring'?'blossom':'leaves';
 }
 export function isWhaleDay(date){return dayNumber(date,2)%10===0;}
-export function skyOf(date){return {phase:dayPhase(date),season:seasonOf(date),falling:fallingOf(date),whale:isWhaleDay(date)?1:0,whaleAfter:15};}
+// At Christmas it always snows.
+export function skyOf(date){const christmas=isChristmas(date);return {phase:dayPhase(date),season:seasonOf(date),falling:christmas?'snow':fallingOf(date),christmas,whale:isWhaleDay(date)?1:0,whaleAfter:15};}
