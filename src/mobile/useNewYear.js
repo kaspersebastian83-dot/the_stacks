@@ -4,7 +4,7 @@ import {isFireworksNight,newYearOf} from "../core/new-year.mjs";
 // The farewell to the old year plays once on each device, when the app is first opened in January.
 // 'sail': the books of the old year leave, 'year': the new year stands in the sky, 'done': the sea is free for the new books.
 const SEEN_KEY='bookCatalog:newYear:v1';
-const motion=()=>window.matchMedia?.('(prefers-reduced-motion: reduce)');
+const motion=()=>globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
 function seen(year){try{return localStorage.getItem(SEEN_KEY)===String(year);}catch{return false;}}
 function keep(year){try{localStorage.setItem(SEEN_KEY,String(year));}catch{/* It plays again next time. */}}
 
