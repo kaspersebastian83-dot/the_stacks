@@ -79,9 +79,65 @@ function Grass({x,y,blades,colour='teal2',length=30,spread=50}){
 function Sun({x,y,size}){return <g><circle cx={x} cy={y} r={size} style={fill('sun')}/><path strokeWidth=".8" d={`M${round(x-size*.5)} ${round(y-size*.3)} q${round(size*.42)} ${round(-size*.36)} ${round(size*.85)} ${round(-size*.05)}`}/></g>;}
 function Birds({d}){return <path strokeWidth="1.1" d={d}/>;}
 // The sky of the moment, see useSky.js. The world in the window takes the colours of the hour (.rd-world in reading.css); frame and plants keep those of the page.
-export const SkyContext=createContext({phase:'day',season:'summer',falling:'',whale:0,whaleAfter:0});
+export const PLAIN_SKY={phase:'day',season:'summer',falling:'',christmas:false,whale:0,whaleAfter:0};
+export const SkyContext=createContext(PLAIN_SKY);
+// What Christmas brings into the drawings, see christmas.mjs: a chain of lights, a fir tree, presents, and a red cap for sun and moon.
+const BULBS=['bauble','must','fir','blue2'];
+// `at` are the points the chain is fastened to; it hangs down a little between them.
+function LightChain({at,sag=9,size=2.7,night}){
+  const middle=at.slice(1).map((to,index)=>[at[index],[(at[index][0]+to[0])/2,(at[index][1]+to[1])/2+sag],to]);
+  const bulbs=middle.flatMap(([a,b,c])=>[.22,.5,.78].map(t=>[0,1].map(axis=>round((1-t)*(1-t)*a[axis]+2*t*(1-t)*b[axis]+t*t*c[axis]))));
+  // Bulbs of one colour glow together, so only four things change.
+  return <g className={night?'rd-lights-night':undefined}><path strokeWidth="1.1" style={{stroke:'var(--rd-line)'}} d={middle.map(([a,b,c])=>`M${a.map(round).join(' ')} Q${b.map(round).join(' ')} ${c.map(round).join(' ')}`).join('')}/>
+    {BULBS.map((colour,group)=><g key={colour} className="rd-bulbs" style={{animationDelay:`${-group*1.1}s`}}>{bulbs.filter((_,index)=>index%4===group).map(([x,y])=><g key={x+' '+y}><circle cx={x} cy={y+2} r={round(size*2.1)} stroke="none" opacity={night?.42:.28} style={fill(colour)}/><circle cx={x} cy={y+2} r={size} strokeWidth=".9" style={fill(colour)}/></g>)}</g>)}</g>;
+}
+// Points on an arch from its left foot to its right one.
+const onArch=(cx,cy,rx,ry,from,to,count)=>Array.from({length:count+1},(_,index)=>{const turn=(from+(to-from)*index/count)*Math.PI/180;return [cx+rx*Math.cos(turn),cy+ry*Math.sin(turn)];});
+// `x`,`y` is the middle of the fur at the head, `size` half its width.
+function SantaHat({x,y,size:s,turn=0}){
+  return <g transform={`translate(${round(x)} ${round(y)}) rotate(${turn}) scale(${round(s*10)/100})`}>
+    <path d="M-9 -1 C-8 -12 -2 -19 7 -18 C13 -17 17 -11 17 -5 C13 -10 10 -10 8 -8 C9 -5 9 -3 9 -1Z" style={fill('bauble')}/><path strokeWidth=".9" d="M1 -11 q4 -3 7 3"/>
+    <circle cx="17" cy="-3.5" r="3.4" style={fill('snow')}/><rect x="-11" y="-2.6" width="22" height="5.6" rx="2.8" style={fill('snow')}/>
+  </g>;
+}
+function FirTree({x,y,height}){
+  const s=height/100,p=(dx,dy)=>`${round(x+dx*s)} ${round(y-dy*s)}`;
+  const tier=(low,high,wide)=>`M${p(0,high)} Q${p(wide*.35,low+(high-low)*.4)} ${p(wide,low)} Q${p(wide*.8,low-3)} ${p(wide*.62,low+1)} Q${p(wide*.42,low-5)} ${p(wide*.2,low-1)} Q${p(0,low-6)} ${p(-wide*.2,low-1)} Q${p(-wide*.42,low-5)} ${p(-wide*.62,low+1)} Q${p(-wide*.8,low-3)} ${p(-wide,low)} Q${p(-wide*.35,low+(high-low)*.4)} ${p(0,high)}Z`;
+  const snow=(low,high,wide)=>`M${p(0,high)} Q${p(wide*.2,low+(high-low)*.55)} ${p(wide*.42,low+(high-low)*.36)} Q${p(wide*.24,low+(high-low)*.36)} ${p(wide*.14,low+(high-low)*.52)} Q${p(0,low+(high-low)*.42)} ${p(-wide*.16,low+(high-low)*.56)} Q${p(-wide*.24,low+(high-low)*.44)} ${p(-wide*.36,low+(high-low)*.42)} Q${p(-wide*.18,low+(high-low)*.6)} ${p(0,high)}Z`;
+  const tiers=[[12,52,25],[34,72,20],[56,92,14]];
+  return <g><rect x={round(x-3.4*s)} y={round(y-13*s)} width={round(6.8*s)} height={round(13*s)} style={fill('rock')}/>
+    {tiers.map((each,index)=><g key={index}><path d={tier(...each)} style={fill(index%2?'fir':'fir2')}/><path strokeWidth=".8" d={snow(...each)} style={fill('snow')}/></g>)}
+    {[[-15,16,'bauble'],[2,18,'must'],[15,17,'bauble'],[-7,28,'blue2'],[10,31,'must'],[-10,40,'must'],[5,44,'bauble'],[12,39,'blue2'],[-4,55,'bauble'],[6,61,'must'],[-6,64,'blue2']].map(([dx,dy,colour])=><circle key={dx+' '+dy} cx={round(x+dx*s)} cy={round(y-dy*s)} r={round(2.3*s)} strokeWidth=".9" style={fill(colour)}/>)}
+    <g className="rd-twinkle"><Star x={x} y={round(y-94*s)} size={round(7*s)}/></g>
+  </g>;
+}
+function Present({x,y,width,height,colour,ribbon}){
+  const cx=x+width/2;
+  return <g><rect x={x} y={y-height} width={width} height={height} rx="1.5" style={fill(colour)}/><rect x={round(cx-2.2)} y={y-height} width="4.4" height={height} strokeWidth=".9" style={fill(ribbon)}/>
+    <path strokeWidth="1" d={`M${cx} ${y-height} c-9 -1 -10 -9 -5 -9 c3 0 5 5 5 9 c0 -4 2 -9 5 -9 c5 0 4 8 -5 9Z`} style={fill(ribbon)}/></g>;
+}
+// The bow at the top of the frame, on two sprigs of fir.
+function Bow({x,y}){
+  return <g>{[-1,1].map(side=><g key={side}>{[[0,24,74],[0,20,98],[0,17,54]].map(([at,length,turn])=><Leaf key={turn} x={x+side*at} y={y} length={length} width={4} turn={side*turn} colour={turn===74?'fir':'fir2'}/>)}</g>)}
+    <path d={`M${x} ${y+1} L${x-8} ${y+15} L${x-3.5} ${y+13.5} L${x-1} ${y+17} L${x} ${y+4} L${x+1} ${y+17} L${x+3.5} ${y+13.5} L${x+8} ${y+15}Z`} style={fill('bauble')}/>
+    <path d={`M${x} ${y} C${x-7} ${y-10} ${x-16} ${y-8} ${x-14} ${y} C${x-15} ${y+7} ${x-6} ${y+7} ${x} ${y} C${x+6} ${y+7} ${x+15} ${y+7} ${x+14} ${y} C${x+16} ${y-8} ${x+7} ${y-10} ${x} ${y}Z`} style={fill('bauble')}/><circle cx={x} cy={y} r="3.4" style={fill('bauble')}/></g>;
+}
+function Greeting({x,y,words}){
+  const half=round(words.length*4.9+14);
+  return <g><path d={`M${x-half+8} ${y+5} h-17 l6 9 l-6 9 h24Z M${x+half-8} ${y+5} h17 l-6 9 l6 9 h-24Z`} style={fill('ribbon')}/>
+    <rect x={x-half} y={y} width={half*2} height="18" rx="2" style={fill('bauble')}/><text className="rd-greeting" x={x} y={y+13.6} fontSize="13" textAnchor="middle" textLength={half*2-20} lengthAdjust="spacingAndGlyphs" stroke="none">{words}</text></g>;
+}
+// Father Christmas crosses the sky where the bird passes on other days.
+function PassingSleigh(){
+  const deer=(x,y)=><g key={x} transform={`translate(${x} ${y})`}><path strokeWidth="1" d="M-6 -1 C-5 -4 1 -4 3 -3 L6 -8 L10 -7 L9 -5 L6 -4.5 L4 1 C1 2 -3 2 -5 1Z" style={fill('deer')}/><path strokeWidth="1" d="M-4 1 l-3 5 M-2 1.5 l0 5 M2 1.5 l3 4 M3.5 0 l5 3 M6.5 -8 l-2 -5 M5.6 -10.4 l-3 -1 M7.5 -8 l1 -5 M8 -10.4 l2.6 -1.4"/></g>;
+  return <g className="rd-bird"><g className="rd-bird-rise">
+    <path strokeWidth=".9" d="M-10 -3 Q4 -1 20 -5"/>{deer(1,0)}{deer(15,-2)}
+    <path d="M-21 -9 q2 -6 6 -5 q5 1 4 8Z" style={fill('bauble')}/><circle cx="-14.5" cy="-15" r="2.6" strokeWidth=".9" style={fill('snow')}/><path strokeWidth=".9" d="M-17.4 -16 q2 -6 -3 -6 q6 -3 8.6 5Z" style={fill('bauble')}/>
+    <path d="M-27 -10 q4 -1 4 3 H-12 q3 0 4 -4 q2 7 -4 9 H-22 q-5 -1 -5 -8Z" style={fill('must')}/><path strokeWidth="1.2" d="M-27 5 H-9 q4 0 4 -4 M-21 2 v3 M-13 2 v3"/>
+  </g></g>;
+}
 // Sun by day, a crescent moon by night, with a pale ring around it. A tap wakes it up.
-function Light({x,y,size,phase}){
+function Light({x,y,size,phase,hat=false}){
   const night=phase==='night',at=(dx,dy)=>`${round(x+dx*size)} ${round(y+dy*size)}`,fx=night?x-size*.42:x,fy=night?y+size*.2:y+size*.05,f=night?size*.72:size;
   return <g className="rd-secret" onClick={blink}>
     <circle cx={x} cy={y} r={round(size*1.7)} stroke="none" style={fill('glow')}/>
@@ -92,6 +148,7 @@ function Light({x,y,size,phase}){
         {[-1,1].map(side=><ellipse key={side} className="rd-eye" cx={round(fx+side*f*.33)} cy={round(fy-f*.14)} rx={round(f*.1)} ry={round(f*.17)} stroke="none" style={fill('draw')}/>)}
         <path strokeWidth="1.2" d={`M${round(fx-f*.26)} ${round(fy+f*.28)} q${round(f*.26)} ${round(f*.24)} ${round(f*.52)} 0`}/>
       </g>
+      {hat&&<SantaHat x={night?x-size*.34:x-size*.3} y={night?y-size*.76:y-size*.82} size={size*.72} turn={night?-24:-18}/>}
     </g>
   </g>;
 }
@@ -124,11 +181,12 @@ function Falling({kind,left,right,top,bottom}){
   })}</g>;
 }
 // On rare days a whale swims past, once, behind the towers. It is drawn from its waterline up and swims to the left.
-function Whale({after}){
+function Whale({after,hat}){
   return <g className="rd-whale" style={{animationDelay:after+'s'}}><g className="rd-whale-back">
     <path className="rd-spout" strokeWidth="1.4" style={{stroke:'var(--rd-foam)'}} d="M-10 -19 q-1 -10 -9 -11 M-10 -19 q1 -10 9 -11 M-10 -19 v-12"/>
     <path d="M28 6 C34 -6 36 -12 35 -18 C30 -18 27 -22 26 -26 C31 -26 35 -24 37 -21 C39 -25 43 -27 48 -27 C47 -22 43 -18 39 -17 C41 -9 40 0 36 6Z" style={fill('blue2')}/>
     <path d="M-36 6 C-36 -14 -14 -22 6 -16 C20 -12 26 -4 32 6Z" style={fill('blue2')}/><path strokeWidth=".9" d="M-35 1 q8 1 13 -3 M2 -9 q6 1 9 5 M10 -8 q5 1 8 5"/><circle cx="-20" cy="-6" r="1.5" stroke="none" style={fill('draw')}/>
+    {hat&&<SantaHat x={-23} y={-14} size={9} turn={-26}/>}
   </g></g>;
 }
 // Fireworks over the sea: a rocket climbs from the horizon and opens, and its light lies on the water for a moment.
@@ -243,7 +301,9 @@ function dealOut(books){
 export function ReadingHero({colours,open,goal=0,farewell=null}){
   const now=useContext(SkyContext),leaving=farewell?.stage==='sail',turning=leaving||farewell?.stage==='year';
   // The farewell is a scene of the night. When it is over, the hour of the day comes back.
-  const picture=useRestOutOfSight(),sky=turning?{...now,phase:'night',falling:'',whale:0,fireworks:true}:now,light=HERO_LIGHT[sky.phase];
+  const picture=useRestOutOfSight(),sky=turning?{...now,phase:'night',falling:'',whale:0,fireworks:true}:now,high=HERO_LIGHT[sky.phase];
+  // The cap needs room below the sign in the window.
+  const light=sky.christmas&&high.y<100?{...high,y:high.y+15}:high;
   // Only when the scene has just been played here do the places come up from the water.
   const played=useRef(turning).current,rise=played&&!turning?'rd-rise':undefined;
   const clip='rd-hero-'+useId().replace(/[^a-zA-Z0-9]/g,'');
@@ -275,18 +335,18 @@ export function ReadingHero({colours,open,goal=0,farewell=null}){
     <g className={'rd-world rd-world-'+sky.phase} clipPath={`url(#${clip})`}>
       <rect x={x-2} y={y-2} width={w+4} height={h+4} stroke="none" style={fill('sky')}/>
       {sky.phase==='night'&&<Stars list={STARS}/>}
-      <Light {...light} phase={sky.phase}/>
+      <Light {...light} phase={sky.phase} hat={sky.christmas}/>
       <path d={`M66 ${sea} L88 ${sea-20} L99 ${sea-12} L112 ${sea-17} L126 ${sea}Z`} style={fill('coral')}/>
       <g className={'rd-clouds'+(turning?' rd-clouds-down':'')}><g className="rd-drift rd-drift-slow"><Cloud x={176} y={sea} size={1.45}/></g><g className="rd-drift"><RainCloud x={104} y={sea} size={.82}/></g><g className="rd-drift rd-drift-back"><RainCloud x={252} y={sea} size={.74}/></g></g>
       {sky.fireworks&&<Fireworks sea={sea}/>}
-      <g className="rd-hover"><Birds d="M112 62 q5 -5 9 0 q4 -5 9 0 M140 80 q4 -4 7 0 q3 -4 7 0"/></g>{!turning&&<PassingBird/>}
+      <g className="rd-hover"><Birds d="M112 62 q5 -5 9 0 q4 -5 9 0 M140 80 q4 -4 7 0 q3 -4 7 0"/></g>{!turning&&(sky.christmas?<PassingSleigh/>:<PassingBird/>)}
       <Falling kind={sky.falling} left={x} right={x+w} top={y-6} bottom={sea+6}/>
       <rect x={x-2} y={sea} width={w+4} height={y+h-sea+2} stroke="none" style={fill('sea')}/><path d={`M${x} ${sea} H${x+w}`}/>
       <path className="rd-swell" strokeWidth="1" opacity=".55" style={{stroke:'var(--rd-foam)'}} d={`M70 ${sea+14} h16 M262 ${sea+10} h20 M84 ${sea+44} h12 M250 ${sea+48} h18 M150 ${sea+56} h10`}/>
       {(sky.phase==='evening'||sky.phase==='night')&&<path className="rd-swell" strokeWidth="1.8" style={{stroke:'var(--rd-sun)'}} d={`M${light.x-14} ${sea+7} h28 M${light.x-9} ${sea+13} h20 M${light.x-12} ${sea+19} h15 M${light.x-4} ${sea+37} h12`}/>}
       {sky.fireworks&&<FireOnWater sea={sea}/>}
       {farewell?.stage==='year'&&<YearLights year={farewell.year} cx={cx} y={108} onEnd={()=>farewell.onNext('year')}/>}
-      {sky.whale>0&&<g clipPath={`url(#${clip}whale)`}><Whale key={sky.whale} after={sky.whaleAfter}/></g>}
+      {sky.whale>0&&<g clipPath={`url(#${clip}whale)`}><Whale key={sky.whale} after={sky.whaleAfter} hat={sky.christmas}/></g>}
       {turning?leaving&&<>{ship('right',232,194,right,.72)}{ship('middle',178,216,middle,1.05,tall?'':farewell.year-1)}{ship('left',126,198,left,tall?1:.8,tall?farewell.year-1:'')}</>:<>
       <g className="rd-ring rd-at-left"><Ripple x={126} y={198} size={20}/></g><g className="rd-ring rd-at-right"><Ripple x={232} y={194} size={17}/></g><g className="rd-ring rd-at-middle"><Ripple x={178} y={216} size={26}/></g>
       {!piles.left.length&&!free.left&&<path strokeWidth="1" d="M118 198 q3 -9 8 -6 q5 -2 6 6Z" style={fill('rock')}/>}
@@ -299,12 +359,15 @@ export function ReadingHero({colours,open,goal=0,farewell=null}){
       </>}
     </g>
     {corner}<g transform={`translate(${2*cx} 0) scale(-1 1)`}>{corner}</g>
+    {sky.christmas&&<LightChain at={[[x+3,y+r+34],...onArch(cx,cy,r-4,r-4,180,360,8),[x+w-3,y+r+34]]} night={sky.phase==='night'}/>}
     <Frame d={arch}/>
     <rect x={x-9} y={y+h} width={w+18} height="11" rx="2" style={fill('sea')}/>
     {sky.season==='winter'&&<path strokeWidth="1.1" d={`M${x-10} ${y+h+1} q3 -7 14 -5 q14 -6 32 -1 q26 -5 48 1 q30 -6 58 0 q26 -5 50 0 q24 -6 44 0 q22 -4 30 0 q3 1 3 5Z`} style={fill('snow')}/>}
     <path strokeWidth=".9" opacity=".7" style={{stroke:'var(--rd-foam)'}} d={hatch(x-9,y+h,26,11,4)+hatch(x+w-17,y+h,26,11,4)}/>
-    <Branch x={30} y={284} height={152} pairs={6} turn={-5} colour="blue2" length={30} width={8}/><Grass x={52} y={284} blades={5} length={44}/><Mushroom x={66} y={283} size={1.1}/><Mushroom x={80} y={284} size={.8}/>
+    {sky.christmas?<><Bow x={cx} y={y-2}/><FirTree x={35} y={284} height={138}/><Greeting x={cx+4} y={249.5} words={sky.greeting||'Frohe Weihnachten'}/></>:<>
+    <Branch x={30} y={284} height={152} pairs={6} turn={-5} colour="blue2" length={30} width={8}/><Grass x={52} y={284} blades={5} length={44}/><Mushroom x={66} y={283} size={1.1}/><Mushroom x={80} y={284} size={.8}/></>}
     <Leaf x={310} y={284} length={74} width={17} turn={-16} colour="teal2"/><Leaf x={334} y={284} length={58} width={15} turn={14} colour="teal"/><Bud from={[318,284]} to={[300,118]} bend={26} size={9}/><Bud from={[330,284]} to={[338,176]} bend={-22} size={7.5}/>
+    {sky.christmas&&<><Present x={318} y={284} width={27} height={31} colour="bauble" ribbon="must"/><Present x={299} y={284} width={20} height={23} colour="fir" ribbon="snow"/></>}
   </svg>;
 }
 
@@ -317,10 +380,11 @@ export function ReadingCrown(){
     <g className={'rd-world rd-world-'+sky.phase} clipPath={`url(#${clip})`}>
       <path strokeWidth="1" d={arch} style={fill('sky')}/>
       {sky.phase==='night'&&<Stars list={CROWN_STARS}/>}
-      <Light x={175} y={sky.phase==='morning'||sky.phase==='evening'?64:48} size={17} phase={sky.phase}/>
+      <Light x={175} y={sky.phase==='morning'||sky.phase==='evening'?64:48} size={17} phase={sky.phase} hat={sky.christmas}/>
       <RainCloud x={126} y={92} size={.52} lift={24}/><RainCloud x={222} y={92} size={.6} lift={24}/>
       <Birds d="M118 50 q4 -4 7 0 q3 -4 7 0 M214 36 q4 -4 7 0 q3 -4 7 0"/>
     </g>
+    {sky.christmas&&<LightChain at={onArch(175,90,91,79,186,354,6)} sag={8} size={2.4} night={sky.phase==='night'}/>}
     <circle cx="46" cy="85" r="6" style={fill('cloud')}/><circle cx="304" cy="85" r="6" style={fill('cloud')}/>
     <Frame d="M4.3 92.4 H78 A97 84 0 0 1 272 92.4 H345.7"/>
   </svg>;
@@ -468,6 +532,12 @@ export function ReadingPickScene(){
 
 // A strip of plants to end a page with.
 export function ReadingVignette(){
+  const {christmas}=useContext(SkyContext);
+  if(christmas)return <svg className="rd-vignette rd-draw" viewBox="0 0 350 150" aria-hidden="true" focusable="false">
+    <FirTree x={62} y={150} height={142}/><FirTree x={22} y={150} height={84}/><Present x={96} y={150} width={34} height={26} colour="bauble" ribbon="must"/><Present x={126} y={150} width={24} height={17} colour="blue2" ribbon="snow"/>
+    <Bud from={[186,150]} to={[170,62]} bend={20} size={9}/><Bud from={[196,150]} to={[218,88]} bend={-16} size={8}/><Leaf x={190} y={150} length={50} width={13} turn={-10} colour="teal2"/>
+    <Present x={232} y={150} width={28} height={20} colour="fir" ribbon="must"/><FirTree x={296} y={150} height={128}/><FirTree x={334} y={150} height={72}/><Mushroom x={270} y={150} size={.9}/>
+  </svg>;
   return <svg className="rd-vignette rd-draw" viewBox="0 0 350 150" aria-hidden="true" focusable="false">
     <Branch x={40} y={150} height={112} pairs={5} turn={-8} colour="blue2" length={28} width={8}/><Grass x={70} y={150} blades={6} length={46}/><Mushroom x={98} y={149} size={1.3}/><Mushroom x={116} y={150} size={.9}/><Mushroom x={86} y={150} size={.7}/>
     <Bud from={[170,150]} to={[150,54]} bend={22} size={9}/><Bud from={[182,150]} to={[206,84]} bend={-18} size={8}/><Leaf x={176} y={150} length={58} width={15} turn={-10} colour="teal2"/><Leaf x={196} y={150} length={44} width={12} turn={22} colour="teal"/>
