@@ -118,7 +118,6 @@ export function yearPictureLayout(books,{width,height,maxScale=3,minScale=0.4}={
   const all=pack(width/minScale),rows=all.slice(0,Math.max(1,Math.floor(height/(SHELF_ROW*minScale))));
   return {scale:minScale,rows,left:all.slice(rows.length).reduce((sum,row)=>sum+row.length,0)};
 }
-export function emptySlotSize(index){return {width:13+(index*5)%6,height:62+(index*7)%15};}
 
 function byDate(field){return (a,b)=>{const x=readingDate(a[field]),y=readingDate(b[field]);return x===y?titleOf(a).localeCompare(titleOf(b),'de'):x<y?-1:1;};}
 export function currentlyReading(books){return (books||[]).filter(book=>book&&book.status==='reading').sort(byDate('startedAt'));}

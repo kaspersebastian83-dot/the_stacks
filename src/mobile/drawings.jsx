@@ -505,6 +505,81 @@ export function ReadingLandscape({months,label}){
   </svg>;
 }
 
+// The goal of the year as a lighthouse on the same sea. Every book of the goal has its place in the wall: the finished ones lie there in
+// their own colours, the missing ones are dashed. When the last place is filled the lamp is lit.
+// Up to 28 books each one is a storey; larger goals share the storeys, so that even 200 books can be seen one by one.
+const TOWER={x:236,base:210,tall:126,bottom:27,top:17,storeys:28};
+function lighthouse(goal){
+  const {x,base,tall,bottom,top,storeys}=TOWER,rows=Math.min(goal,Math.ceil(goal/Math.ceil(goal/storeys))),high=Math.min(20,tall/rows),head=base-rows*high;
+  // Half the width of the tower at a height; it becomes narrower towards the top.
+  const half=y=>bottom-(bottom-top)*(base-y)/tall;
+  const places=[];
+  for(let row=0;row<rows;row++){
+    const first=Math.floor(row*goal/rows),count=Math.floor((row+1)*goal/rows)-first,y=base-(row+1)*high,wide=2*half(y+high/2)/count;
+    for(let at=0;at<count;at++)places.push({row,x:x-half(y+high/2)+at*wide,y,width:wide,height:high,last:at===count-1});
+  }
+  return {places,head,high,half};
+}
+const LIGHTHOUSE_SKY={morning:{x:66,y:150,size:22},day:{x:78,y:58,size:22},evening:{x:98,y:156,size:26},night:{x:78,y:58,size:20}};
+const LIGHTHOUSE_STARS=[[30,34,.8],[48,92,.7],[128,40,1.1],[150,88,.7],[178,30,.9],[196,72,.7],[282,38,1.1],[318,72,.8],[300,112,.7],[118,112,.6]];
+function Gull({x,y}){return <g transform={`translate(${round(x)} ${round(y)})`}><g className="rd-hop">
+  <path strokeWidth=".9" d="M0 -1.5 v1.5 M3 -1.5 v1.5"/><path strokeWidth="1.1" d="M-10 -3 C-5 -3 -4 -8 1 -9 C1 -14 8 -14 8 -9.5 C8 -4 5 -1.4 0 -1.4 C-4 -1.4 -7 -2 -10 -3Z" style={fill('snow')}/>
+  <path strokeWidth=".9" d="M-9 -3 C-5 -4.5 -3 -7.6 3 -6.4 C2 -3 -3 -2 -9 -3Z" style={fill('lilac')}/><path strokeWidth=".8" d="M8 -10.6 l4.4 1.4 l-4.4 1Z" style={fill('must')}/><circle cx="5.2" cy="-10.2" r=".8" stroke="none" style={fill('draw')}/>
+</g></g>;}
+export function ReadingLighthouse({goal,colours,label}){
+  const picture=useRestOutOfSight(),sky=useContext(SkyContext),clip='rd-light-'+useId().replace(/[^a-zA-Z0-9]/g,''),high=LIGHTHOUSE_SKY[sky.phase];
+  // The cap of Christmas needs room above the sun.
+  const light=sky.christmas&&high.y<90?{...high,y:high.y+10}:high,sea=190,foot=276,frame=`M5 5 H345 V${foot} H5 Z`;
+  const {places,head,high:storey,half}=lighthouse(goal),{x}=TOWER,built=Math.min(goal,colours.length),reached=colours.length>=goal,more=colours.slice(goal);
+  const rows=places[places.length-1].row+1,next=places[built],lamp=head-15,wide=half(head)+4;
+  // What is still missing: the rest of the storey that is being built, then one outline for each storey above it.
+  let missing='';
+  if(next){
+    const end=places.filter(place=>place.row===next.row).pop();
+    missing=`M${round(next.x)} ${round(next.y+storey)} V${round(next.y)} H${round(end.x+end.width)} V${round(next.y+storey)}`;
+    places.forEach(place=>{if(place.row>next.row&&place.last){const side=round(place.x+place.width-x);missing+=` M${round(x-side)} ${round(place.y+storey)} V${round(place.y)} H${round(x+side)} V${round(place.y+storey)}`;}});
+  }
+  // The gull sits on the highest finished storey.
+  const top=built?places[built-1]:null,seat=reached?[x,head-37]:built?[top.x+Math.min(top.width/2,14),top.y-.6]:[x+48,214];
+  const dashed={stroke:'var(--rd-place)',fill:'var(--rd-place-fill)'},room=reached?undefined:{strokeDasharray:'3.4 2.6'},paint=name=>reached?fill(name):dashed;
+  return <svg ref={picture} className="rd-light rd-draw" viewBox="0 0 350 282" role="img" aria-label={label} focusable="false">
+    <defs><clipPath id={clip}><path d={frame}/></clipPath><clipPath id={clip+'whale'}><rect x="0" y="0" width="350" height="185"/></clipPath>
+      <linearGradient id={clip+'beam'} gradientUnits="userSpaceOnUse" x1={x} y1="0" x2={x-280} y2="0"><stop offset="0" style={{stopColor:'var(--rd-sun)'}}/><stop offset=".45" style={{stopColor:'var(--rd-sun)',stopOpacity:.75}}/><stop offset="1" style={{stopColor:'var(--rd-sun)',stopOpacity:0}}/></linearGradient></defs>
+    <g className={'rd-world rd-world-'+sky.phase} clipPath={`url(#${clip})`}>
+      <rect x="3" y="3" width="344" height={foot} stroke="none" style={fill('sky')}/>
+      {sky.phase==='night'&&<Stars list={LIGHTHOUSE_STARS}/>}
+      <Light {...light} phase={sky.phase} hat={sky.christmas}/>
+      <g className="rd-drift rd-drift-slow"><Cloud x={160} y={sea} size={1.12}/></g><g className="rd-drift"><RainCloud x={48} y={sea} size={.62}/></g><g className="rd-drift rd-drift-back"><RainCloud x={306} y={sea} size={.86}/></g>
+      {sky.fireworks&&<Fireworks sea={sea}/>}
+      <g className="rd-hover"><Birds d="M128 62 q5 -5 9 0 q4 -5 9 0 M156 84 q4 -4 7 0 q3 -4 7 0"/></g><g transform="translate(-26 -14) scale(1.16 1)">{sky.christmas?<PassingSleigh/>:<PassingBird/>}</g>
+      <Falling kind={sky.falling} left={5} right={345} top={-4} bottom={sea+6}/>
+      <rect x="3" y={sea} width="344" height={foot-sea} stroke="none" style={fill('sea')}/><path d={`M5 ${sea} H345`}/>
+      <path className="rd-swell" strokeWidth="1" opacity=".55" style={{stroke:'var(--rd-foam)'}} d={`M20 ${sea+16} h16 M118 ${sea+12} h12 M150 ${sea+38} h14 M58 ${sea+58} h18 M306 ${sea+20} h18 M196 ${sea+70} h12 M112 ${sea+72} h10 M314 ${sea+62} h14`}/>
+      {(sky.phase==='evening'||sky.phase==='night')&&<path className="rd-swell" strokeWidth="1.8" style={{stroke:'var(--rd-sun)'}} d={`M${light.x-14} ${sea+7} h28 M${light.x-9} ${sea+13} h20 M${light.x-12} ${sea+19} h15 M${light.x-4} ${sea+45} h12`}/>}
+      {sky.fireworks&&<FireOnWater sea={sea}/>}
+      {sky.whale>0&&<g transform="translate(0 22)"><g clipPath={`url(#${clip}whale)`}><Whale key={sky.whale} after={sky.whaleAfter} hat={sky.christmas}/></g></g>}
+      <g transform="translate(-30 26)"><PaperBoat/></g>
+      {reached&&<g className="rd-beam" style={{transformOrigin:`${x}px ${round(lamp)}px`}}><path stroke="none" opacity=".4" fill={`url(#${clip}beam)`} d={`M${x} ${round(lamp)} L${x-300} ${round(lamp-44)} V${round(lamp+62)}Z`}/><path stroke="none" opacity=".55" fill={`url(#${clip}beam)`} d={`M${x} ${round(lamp)} L${x-300} ${round(lamp-18)} V${round(lamp+34)}Z`}/></g>}
+      <g className="rd-ring" style={{transformOrigin:`${x}px 236px`,stroke:'var(--rd-foam)'}}><ellipse cx={x} cy="237" rx="82" ry="12" strokeWidth="1.1"/><ellipse cx={x} cy="238" rx="94" ry="16" strokeWidth=".8" opacity=".6"/></g>
+      <path d={`M${x-72} 238 Q${x-70} 226 ${x-56} 227 Q${x-50} 216 ${x-36} 219 L${x+34} 217 Q${x+48} 211 ${x+56} 221 Q${x+70} 220 ${x+74} 238 Q${x+30} 246 ${x} 244 Q${x-40} 246 ${x-72} 238Z`} style={fill('rock')}/>
+      <path strokeWidth=".9" d={`M${x-54} 233 q8 -4 14 0 M${x+34} 228 q8 -5 16 0 M${x-18} 238 q8 -3 14 0 M${x+14} 236 q6 -3 11 0`}/>
+      {more.length>0&&tower({x:x+52,base:218,colours:more.slice(0,8),width:20,height:6.4,loose:1.6,salt:3}).books}
+      <path d={`M${x-34} 226 L${x-30} 210 H${x+30} L${x+34} 226Z`} style={fill('cloud')}/><path strokeWidth=".9" d={`M${x-32} 218 h20 M${x+12} 218 h20 M${x-22} 210 v8 M${x+22} 210 v8`}/><path strokeWidth="1.1" d={`M${x-7} 226 v-8 a7 7 0 0 1 14 0 v8Z`} style={fill('coral')}/><circle cx={x+3.6} cy="220.5" r=".9" stroke="none" style={fill('draw')}/>
+      {missing&&<path strokeWidth="1.2" strokeDasharray="3.4 2.6" style={dashed} d={missing}/>}
+      <g strokeWidth={storey<7?.9:undefined}>{places.slice(0,built).map((place,index)=><g key={index} className="rd-storey" style={{animationDelay:`${Math.round(place.row*Math.min(60,900/rows))}ms`}}><Lying {...place} colour={colours[index]} flip={index%2===1}/></g>)}</g>
+      <g className={reached?'rd-storey':undefined} style={{animationDelay:'950ms'}}>
+        <path {...room} style={paint('coral')} d={`M${round(x-half(head)+1)} ${round(head-23)} Q${x} ${round(head-42)} ${round(x+half(head)-1)} ${round(head-23)}Z`}/><path {...room} style={{stroke:reached?undefined:'var(--rd-place)'}} d={`M${x} ${round(head-32)} v-5`}/>
+        <rect {...room} x={x-11} y={round(head-23)} width="22" height="18" style={paint('sun')}/>
+        <rect {...room} x={round(x-wide)} y={round(head-5)} width={round(wide*2)} height="5" rx="1.5" style={paint('cloud')}/>
+        {reached&&<><path strokeWidth=".9" d={`M${x-4} ${round(head-23)} v18 M${x+4} ${round(head-23)} v18`}/><path strokeWidth=".9" d={`M${round(x-wide+1)} ${round(head-5)} v-7 H${round(x+wide-1)} v7 M${round(x-wide+5)} ${round(head-5)} v-7 M${round(x+wide-5)} ${round(head-5)} v-7`}/></>}
+      </g>
+      {reached&&<circle className="rd-lamp" cx={x} cy={round(lamp+1)} r="15" stroke="none" opacity=".5" style={{...fill('sun'),transformOrigin:`${x}px ${round(lamp+1)}px`}}/>}
+      <Gull x={seat[0]} y={seat[1]}/>
+    </g>
+    <Frame d={frame}/>
+  </svg>;
+}
+
 // The month in a small picture: its books as one stack in the sea. Eight books fit, a fuller month shows its first eight.
 export function ReadingMonthStack({colours}){
   const clip='rd-month-'+useId().replace(/[^a-zA-Z0-9]/g,''),arch='M4 78 V40 A36 36 0 0 1 76 40 V78 Z';
