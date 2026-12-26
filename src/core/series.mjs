@@ -18,9 +18,9 @@ function isbn13(value){const isbn=normalizeISBN(value);return isbn&&isValidISBN(
 // Titles are written in many ways: "Red Rising: Golden Son", "Golden Son (Red Rising, Band 2)". Every part counts, except those that
 // do not tell one volume from another: the name of the series, "Roman", "Band 2".
 const EMPTY_PART=/^(?:(?:ein |a |the )?(?:roman|novel|thriller|krimi|kriminalroman|erzahlung|fantasy roman)|(?:.* )?(?:band|bd|buch|teil|volume|vol|book|part) \d+(?: .*)?|\d+)$/;
-function titleParts(title,series){
-  const text=String(title||''),parts=[text,...text.split(/[:()[\]/]|\. | [-–—] /)].map(clean);
-  return [...new Set(parts)].filter(part=>part&&!EMPTY_PART.test(part)&&seriesKey(part)!==seriesKey(series));
+function titleSegments(title){return String(title||'').split(/[:()[\]/]|\. | [-–—] /).map(part=>part.trim()).filter(Boolean);}
+function titleParts(title,series,segments=titleSegments(title)){
+  return [...new Set([title,...segments].map(clean))].filter(part=>part&&!EMPTY_PART.test(part)&&seriesKey(part)!==seriesKey(series));
 }
 
 const OPEN=['want','unread'];
@@ -48,9 +48,9 @@ export function nextVolume(books,book,found=null){
   });
   if(online){
     const entries=online.volumes.map(info=>({info,parts:titleParts(info.title,online.name)})),count=new Map();
-    entries.forEach(({parts})=>parts.forEach(part=>count.set(part,(count.get(part)||0)+1)));
+    entries.forEach(({info,parts})=>parts.forEach(part=>{if(!count.has(part))count.set(part,new Set());count.get(part).add(info.number);}));
     entries.forEach(({info,parts})=>{
-      const volume=at(info.number),telling=parts.filter(part=>count.get(part)===1);
+      const volume=at(info.number),telling=parts.filter(part=>count.get(part).size===1);
       volume.info||=info;
       others.forEach(other=>{
         if(placed.has(other))return;
@@ -81,6 +81,13 @@ export function nextOffer(books,book,found=null){
   return volume||listed?{volume,listed}:null;
 }
 
+// Is a search result the book itself? The name of the series does not say which volume it is ("Red Rising: Golden Son" is not
+// "Red Rising"), unless the title of the book has nothing else to go by.
+function sameVolume(doc,book,series){
+  const segments=titleSegments(book.title),telling=titleParts(segments.length>1?'':book.title,series,segments),theirs=titleParts(doc.title,series);
+  return telling.length?theirs.some(part=>telling.includes(part)):!theirs.length;
+}
+
 // Open Library knows for many novels which series they belong to and at which place. `book` is looked for by its ISBN, then by title and author.
 // Answers {name,number,volumes:[{number,title,authors,cover,isbns}]}, or null when nothing is known or the site cannot be reached.
 const SEARCH='https://openlibrary.org/search.json?';
@@ -95,18 +102,21 @@ function docAuthors(doc){return (Array.isArray(doc?.author_name)?doc.author_name
 export async function lookupSeries(book,{fetchImpl=fetch,timeoutMs=SERIES_TIMEOUT_MS,year=new Date().getFullYear()}={}){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
   const search=async params=>{
-    const response=await fetchImpl(SEARCH+new URLSearchParams(params),{signal:controller.signal});
+    const ask=()=>fetchImpl(SEARCH+new URLSearchParams(params),{signal:controller.signal});
+    // A connection that drops is tried once more, within the same time limit.
+    const response=await ask().catch(error=>{if(controller.signal.aborted)throw error;return ask();});
     if(!response.ok)throw new Error('Open Library '+response.status);
     const docs=(await response.json())?.docs;return Array.isArray(docs)?docs:[];
   };
   try{
     const own='key,title,author_name,series_key,series_name,series_position',code=isbn13(book?.isbn),author=String(book?.authors||'').split(',')[0].trim();
-    const wanted=titleParts(book?.title,book?.series),title=String(book?.title||'').split(/[:([]/)[0].trim();
     let places=[];
     if(code)places=(await search({isbn:code,fields:own,limit:'3'})).flatMap(placesOf);
-    if(!places.length&&wanted.length&&title&&author){
-      const docs=await search({title,author,fields:own,limit:'10'});
-      places=placesOf(docs.find(doc=>placesOf(doc).length&&authorsAgree(docAuthors(doc),book.authors)&&titleParts(doc.title,book.series).some(part=>wanted.includes(part))));
+    // Each part of the title may be the one Open Library uses.
+    for(const title of author?titleSegments(book?.title).filter(part=>!EMPTY_PART.test(clean(part))).slice(0,3):[]){
+      if(places.length)break;
+      const docs=(await search({title,author,fields:own,limit:'10'})).filter(doc=>authorsAgree(docAuthors(doc),book.authors));
+      places=docs.map(doc=>placesOf(doc).filter(place=>sameVolume(doc,book,place.name))).find(found=>found.length)||[];
     }
     const typed=volumeNumber(book?.seriesNumber);
     const place=places.find(entry=>book.series&&seriesKey(entry.name)===seriesKey(book.series))||places.find(entry=>typed!==null&&entry.number===typed)||places[0];

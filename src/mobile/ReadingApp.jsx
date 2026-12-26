@@ -7,6 +7,7 @@ import {quotePictureName} from "../core/quote-picture.mjs";
 import {ReadingCrown,ReadingHero,ReadingLandscape,ReadingLighthouse,ReadingMonthStack,ReadingPickScene,ReadingPlant,ReadingQuoteArt,ReadingSpineStar,ReadingSun,ReadingVignette,SkyContext} from "./drawings.jsx";
 import {fitDaysPatch} from "../core/reading-days.mjs";
 import {TIMER_FOCUS,TIMER_REST,TIMER_RHYTHMS,minutesFromFields,readMinutesOf,readingTimeLabel,setMinutesPatch} from "../core/reading-timer.mjs";
+import {bookmarkOf,bookmarkPage,bookmarkPatch,bookmarkWords} from "../core/bookmark.mjs";
 import {keepQuotePatch,keptLabel,keptWords,newQuoteId,quoteOfTheDay,quotePage,quotesOf,removeQuotePatch,thoughtOf,thoughtPatch} from "../core/quotes.mjs";
 import {lookupSeries,nextOffer,volumeLabel} from "../core/series.mjs";
 import {ReadingTimerScreen,useReadingTimer} from "./ReadingTimer.jsx";
@@ -57,7 +58,7 @@ function ReadingCover({book,small=false}){
   const [failed,setFailed]=useState(false);
   useEffect(()=>setFailed(false),[book.cover]);
   const size=small?' rd-cover-small':'';
-  if(book.cover&&!failed)return <img className={'rd-cover rd-cover-image'+size} src={book.cover} alt="" loading="lazy" onError={()=>setFailed(true)}/>;
+  if(book.cover&&!failed)return <img className={'rd-cover rd-cover-image'+size} src={book.cover} alt="" loading="lazy" onLoad={event=>{if(event.currentTarget.naturalWidth<=1)setFailed(true);}} onError={()=>setFailed(true)}/>;
   return <div className={'rd-cover rd-cover-drawn'+size} aria-hidden="true" style={readingColours(book)}><span className="rd-cover-title">{readingTitle(book)}</span><span className="rd-cover-author">{readingAuthor(book)}</span></div>;
 }
 function ReadingStars({value,onChange}){
@@ -221,11 +222,14 @@ function ReadingFinishSheet({book,today,finishing,tapped,onSave,onQuote,onShareQ
 function ReadingEditSheet({book,today,tapped,onSave,onQuote,onShareQuote,onPutAside,onClose}){
   const [date,setDate]=useState(()=>readingDate(book.startedAt));
   const [time,setTime]=useState(null);
+  const [marked]=useState(()=>bookmarkOf(book)),[page,setPage]=useState(marked);
+  const save=()=>{const spent=readingTimePatch(book,time);onSave(book,date&&date<=today?date:readingDate(book.startedAt)||today,{...spent,...(page===marked?{}:bookmarkPatch({...book,...spent},page))});};
   return <ReadingSheet title="Ich lese gerade" book={book} tapped={tapped} onClose={onClose}>
     <ReadingBookLine book={book} info={readMinutesOf(book)?`${readingTimeLabel(readMinutesOf(book))} gelesen`:''}/>
     <label className="rd-field"><span className="rd-label">Angefangen am</span><input className="rd-input" type="date" value={date} max={today} onChange={event=>setDate(event.target.value)}/></label>
+    {marked&&<label className="rd-field rd-page-field"><span className="rd-label">Lesezeichen auf Seite</span><input className="rd-input" type="text" inputMode="numeric" autoComplete="off" value={page} onFocus={event=>event.target.select()} onChange={event=>setPage(bookmarkPage(event.target.value))}/></label>}
     <ReadingTimeField running={true} book={book} value={time} onChange={setTime}/>
-    <button type="button" className="rd-primary" onClick={()=>onSave(book,date&&date<=today?date:readingDate(book.startedAt)||today,readingTimePatch(book,time))}>Speichern</button>
+    <button type="button" className="rd-primary" onClick={save}>Speichern</button>
     <ReadingQuotes book={book} onQuote={onQuote} onShareQuote={onShareQuote}/>
     <div className="rd-aside"><button type="button" className="rd-link" onClick={()=>onPutAside(book)}>Weglegen</button><span className="rd-quiet">Das Buch verschwindet aus „Ich lese gerade“ und zählt nicht als gelesen. Du kannst es später wieder anfangen.</span></div>
   </ReadingSheet>;
@@ -756,8 +760,8 @@ function ReadingTimerSheet({books,choice,onChoose,onStart,onClose}){
   </>;};
   if(!book)return null;
   return <ReadingSheet title="Lesezeit" onClose={onClose}>
-    {books.length===1?<ReadingBookLine book={book}/>:<div className="rd-field"><span className="rd-label" id="rd-timer-book">Welches Buch?</span>
-      <div className="rd-timer-books" role="group" aria-labelledby="rd-timer-book">{books.map(other=><button key={other.id} type="button" className="rd-timer-book" aria-pressed={other.id===book.id} onClick={()=>onChoose({...choice,bookId:other.id})}><span aria-hidden="true" style={{background:readingColours(other).background}}/><b>{readingTitle(other)}</b></button>)}</div></div>}
+    {books.length===1?<ReadingBookLine book={book} info={bookmarkWords(book)}/>:<div className="rd-field"><span className="rd-label" id="rd-timer-book">Welches Buch?</span>
+      <div className="rd-timer-books" role="group" aria-labelledby="rd-timer-book">{books.map(other=><button key={other.id} type="button" className="rd-timer-book" aria-pressed={other.id===book.id} onClick={()=>onChoose({...choice,bookId:other.id})}><span aria-hidden="true" style={{background:readingColours(other).background}}/><b>{readingTitle(other)}{bookmarkOf(other)&&<small>Seite {bookmarkOf(other)}</small>}</b></button>)}</div></div>}
     <div className="rd-field"><span className="rd-label" id="rd-timer-rhythm">Welcher Rhythmus?</span>
       <div className="rd-seg rd-timer-three" role="group" aria-labelledby="rd-timer-rhythm">{READING_RHYTHMS.map(([id,label])=>{const {focus,rest}=TIMER_RHYTHMS[id]||{focus:choice.ownFocus,rest:choice.ownRest};return <button key={id} type="button" aria-pressed={choice.rhythm===id} onClick={()=>onChoose({...choice,rhythm:id})}>{label}<small>{focus} + {rest} Min.</small></button>;})}</div></div>
     {choice.rhythm==='eigene'&&<div className="rd-timer-own">
@@ -850,8 +854,8 @@ function ReadingApp({books,settings,sync,protection,syncMessage,onChangeBook,rea
   function change(book,patch,message){
     const previous=onChangeBook(book.id,patch);
     if(!previous){notify('Das Buch gibt es nicht mehr. Es wurde woanders gelöscht.','error');return false;}
-    // Taking back a corrected reading time or a thought is a change too, and the later one counts.
-    notify(message,'ok',{label:'Rückgängig',onClick:()=>{const now=new Date().toISOString();onChangeBook(book.id,{...previous,...('readMinutesSetAt' in patch?{readMinutesSetAt:now}:{}),...('privateReviewSetAt' in patch?{privateReviewSetAt:now}:{})});}});
+    // Taking back a corrected reading time, a thought or a bookmark is a change too, and the later one counts.
+    notify(message,'ok',{label:'Rückgängig',onClick:()=>{const now=new Date().toISOString();onChangeBook(book.id,{...previous,...('readMinutesSetAt' in patch?{readMinutesSetAt:now}:{}),...('privateReviewSetAt' in patch?{privateReviewSetAt:now}:{}),...('bookmark' in patch?{bookmark:{...previous.bookmark,at:now}}:{})});}});
     return true;
   }
   function quote(book,quoteId){setQuoting({id:book.id,quoteId});}
@@ -910,7 +914,7 @@ function ReadingApp({books,settings,sync,protection,syncMessage,onChangeBook,rea
   const activeSegment=segment||periods.defaultSegment;
 
   return <SkyContext.Provider value={sky}><div className="rd-root" lang="de" ref={rootRef}>
-    {session.timer?<ReadingTimerScreen session={session}/>:<><main className="rd-main" ref={mainRef} id="main-content" tabIndex={-1}>
+    {session.timer?<ReadingTimerScreen session={session} book={clean.find(book=>book.id===session.timer.bookId)} onBookmark={(id,page)=>{const now=Date.now();onChangeBook(id,current=>bookmarkPatch(current,page,now));}}/>:<><main className="rd-main" ref={mainRef} id="main-content" tabIndex={-1}>
       {tab==='jetzt'&&<ReadingNow newYear={newYear} books={clean} settings={settings} periods={periods} onFinish={book=>setSheet({kind:'finish',id:book.id})} onEdit={(book,element)=>openSheet('edit',book,element)} onQuote={quote} onStart={start} onOpenStart={()=>setSheet({kind:'start'})} onOpenTimer={()=>setSheet({kind:'timer'})} onOpenShop={onLookupIsbn?()=>setSheet({kind:'shop'}):undefined} onOpenQueue={()=>setSheet({kind:'queue'})} onOpenQueued={(book,element)=>openSheet('queued',book,element)} onOpenPick={()=>setSheet({kind:'pick'})} onOpenMonth={month=>setSheet({kind:'month',month})} onGoRead={()=>go('gelesen')} onGoGoal={()=>{setSegment('ziel');go('jahr');}} onOpenCatalog={onOpenCatalog} sync={sync} atRisk={atRisk} onOpenSync={()=>setSheet({kind:'sync'})}/>}
       {tab==='gelesen'&&<ReadingRead books={clean} today={today} onOpen={(book,element)=>openSheet('book',book,element)} onOpenWords={()=>setSheet({kind:'words'})}/>}
       {tab==='jahr'&&<ReadingYear books={clean} settings={settings} periods={periods} segment={activeSegment} onSegment={setSegment} onOpen={(book,element)=>openSheet('book',book,element)} onShare={year=>setSheet({kind:'picture',year})} onSetGoal={(year,goal)=>{onSetGoal(year,goal);notify(`Ziel für ${year}: ${booksLabel(goal)}`);}}/>}
