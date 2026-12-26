@@ -1,4 +1,5 @@
-import React,{useEffect,useId,useRef} from "react";
+import React,{createContext,useContext,useEffect,useId,useRef} from "react";
+import {blink,rain} from "./surprises.js";
 
 // The drawings of the phone view: ink lines with flat fills, in the manner of a storybook plate.
 // They are built from a few small parts so that every picture can be drawn from the reader's own books.
@@ -76,6 +77,59 @@ function Grass({x,y,blades,colour='teal2',length=30,spread=50}){
 }
 function Sun({x,y,size}){return <g><circle cx={x} cy={y} r={size} style={fill('sun')}/><path strokeWidth=".8" d={`M${round(x-size*.5)} ${round(y-size*.3)} q${round(size*.42)} ${round(-size*.36)} ${round(size*.85)} ${round(-size*.05)}`}/></g>;}
 function Birds({d}){return <path strokeWidth="1.1" d={d}/>;}
+// The sky of the moment, see useSky.js. The world in the window takes the colours of the hour (.rd-world in reading.css); frame and plants keep those of the page.
+export const SkyContext=createContext({phase:'day',season:'summer',falling:'',whale:0,whaleAfter:0});
+// Sun by day, a crescent moon by night, with a pale ring around it. A tap wakes it up.
+function Light({x,y,size,phase}){
+  const night=phase==='night',at=(dx,dy)=>`${round(x+dx*size)} ${round(y+dy*size)}`,fx=night?x-size*.42:x,fy=night?y+size*.2:y+size*.05,f=night?size*.72:size;
+  return <g className="rd-secret" onClick={blink}>
+    <circle cx={x} cy={y} r={round(size*1.7)} stroke="none" style={fill('glow')}/>
+    <g className="rd-disc">
+      {night?<path d={`M${at(.35,-.94)} A${size} ${size} 0 1 0 ${at(.94,.35)} A${round(size*.8)} ${round(size*.8)} 0 0 1 ${at(.35,-.94)}Z`} style={fill('sun')}/>:<Sun x={x} y={y} size={size}/>}
+      <g className="rd-face" opacity="0">
+        {!night&&<circle cx={x} cy={y} r={round(size*.86)} stroke="none" style={fill('sun')}/>}
+        {[-1,1].map(side=><ellipse key={side} className="rd-eye" cx={round(fx+side*f*.33)} cy={round(fy-f*.14)} rx={round(f*.1)} ry={round(f*.17)} stroke="none" style={fill('draw')}/>)}
+        <path strokeWidth="1.2" d={`M${round(fx-f*.26)} ${round(fy+f*.28)} q${round(f*.26)} ${round(f*.24)} ${round(f*.52)} 0`}/>
+      </g>
+    </g>
+  </g>;
+}
+// A cloud with rain in it. Its flat underside shows only when it goes up. `lift` is the way it has above it.
+function RainCloud({x,y,size,lift=30}){
+  return <g className="rd-secret" data-lift={lift} onClick={rain}>
+    {[-46,-34,-22,-10,2,14,26,38,50].map((dx,index)=><path key={dx} className="rd-drop" opacity="0" strokeWidth="1.8" style={{stroke:'var(--rd-rain)'}} d={`M${round(x+dx*size)} ${round(y-8-index%2*4)} l-1.5 6.5`}/>)}
+    <g className="rd-puff"><Cloud x={x} y={y} size={size}/><path d={`M${round(x-60*size)} ${y+1} H${round(x+63*size)}`}/></g>
+  </g>;
+}
+const STARS=[[74,112,1],[92,84,.7],[128,98,1.2],[152,78,.7],[196,84,.8],[212,104,1],[276,112,.8],[282,140,.6],[66,138,.7],[222,72,.6]];
+function Stars({list}){return <g>{list.map(([x,y,size],index)=><path key={index} className="rd-twinkle" stroke="none" style={{...fill('sun'),animationDelay:`${-index*1.7}s`}} d={`M${x} ${round(y-4*size)} Q${round(x+.6*size)} ${round(y-.6*size)} ${round(x+4*size)} ${y} Q${round(x+.6*size)} ${round(y+.6*size)} ${x} ${round(y+4*size)} Q${round(x-.6*size)} ${round(y+.6*size)} ${round(x-4*size)} ${y} Q${round(x-.6*size)} ${round(y-.6*size)} ${x} ${round(y-4*size)}Z`}/>)}</g>;}
+// Snow, blossom or leaves on their way down to the water. Without movement they hang in the air where they are drawn.
+function Falling({kind,left,right,top,bottom}){
+  if(!kind)return null;
+  if(kind==='snow'){
+    // Three sheets of flakes, each drawn twice above itself, so that only three things move and the snow never ends.
+    const tall=bottom-top;
+    return <g>{[0,1,2].map(sheet=><g key={sheet} className="rd-snow" style={{'--rd-down':tall+'px',animationDuration:[13,17,22][sheet]+'s'}}>{Array.from({length:14},(_,index)=>{
+      const at=index%7,x=left+(right-left)*((at*3+sheet)%7+.5+scatter(at,sheet*3+2)*.8)/7,y=top+tall*(at+.5+scatter(at,sheet+9)*.7)/7-(index<7?0:tall);
+      return <circle key={index} cx={round(x)} cy={round(y)} r={round(2.7-sheet*.5)} strokeWidth=".6" style={fill('snow')}/>;
+    })}</g>)}</g>;
+  }
+  const many=9;
+  return <g>{Array.from({length:many},(_,index)=>{
+    const x=round(left+(right-left)*(((index*61)%many)+.5+scatter(index,3)*.6)/many),y=round(top+(bottom-top)*((index*37)%many+.5)/many),time=round(14+scatter(index,8)*5);
+    return <g key={index} className="rd-fall" style={{'--rd-up':`${round(top-y)}px`,'--rd-down':`${round(bottom-y)}px`,animationDuration:time+'s',animationDelay:`${round(-time*(y-top)/(bottom-top))}s`}}><g className="rd-sway" style={{transformOrigin:`${x}px ${y}px`,animationDelay:`${-index*.9}s`}}>
+      <Leaf x={x} y={y} length={kind==='blossom'?7.5:10} width={kind==='blossom'?3.4:3.6} turn={(index*77)%360} colour={kind==='blossom'?'petal':index%2?'must':'coral'} rib={kind!=='blossom'}/>
+    </g></g>;
+  })}</g>;
+}
+// On rare days a whale swims past, once, behind the towers. It is drawn from its waterline up and swims to the left.
+function Whale({after}){
+  return <g className="rd-whale" style={{animationDelay:after+'s'}}><g className="rd-whale-back">
+    <path className="rd-spout" strokeWidth="1.4" style={{stroke:'var(--rd-foam)'}} d="M-10 -19 q-1 -10 -9 -11 M-10 -19 q1 -10 9 -11 M-10 -19 v-12"/>
+    <path d="M28 6 C34 -6 36 -12 35 -18 C30 -18 27 -22 26 -26 C31 -26 35 -24 37 -21 C39 -25 43 -27 48 -27 C47 -22 43 -18 39 -17 C41 -9 40 0 36 6Z" style={fill('blue2')}/>
+    <path d="M-36 6 C-36 -14 -14 -22 6 -16 C20 -12 26 -4 32 6Z" style={fill('blue2')}/><path strokeWidth=".9" d="M-35 1 q8 1 13 -3 M2 -9 q6 1 9 5 M10 -8 q5 1 8 5"/><circle cx="-20" cy="-6" r="1.5" stroke="none" style={fill('draw')}/>
+  </g></g>;
+}
 // The bird that now and then crosses the sea of the year. Without movement it waits outside the window.
 function PassingBird(){
   // A rim in the colour of the sky keeps it visible in front of clouds and moon.
@@ -110,9 +164,11 @@ function Frame({d}){return <g fill="none"><path d={d} strokeWidth="7" style={{st
 // `colours` are their cover colours in reading order; with a book in progress an open book lies on the tallest tower.
 // The scene is alive: the towers bob, the clouds drift, a bird passes (.rd-hero in reading.css). Each tower is cut off at its waterline, so it dips into the sea.
 const HERO_ORDER=['middle','left','middle','right'];
+// Where sun and moon stand, and how large they are.
+const HERO_LIGHT={morning:{x:94,y:116,size:20},day:{x:246,y:86,size:21},evening:{x:250,y:127,size:25},night:{x:248,y:88,size:19}};
 const HERO_ROOM={middle:11,left:6,right:5};
 export function ReadingHero({colours,open}){
-  const picture=useRestOutOfSight();
+  const picture=useRestOutOfSight(),sky=useContext(SkyContext),light=HERO_LIGHT[sky.phase];
   const clip='rd-hero-'+useId().replace(/[^a-zA-Z0-9]/g,'');
   const x=45,y=14,w=260,h=222,r=w/2,sea=170,cx=x+r,cy=y+r;
   const arch=`M${x} ${y+h} V${y+r} A${r} ${r} 0 0 1 ${x+w} ${y+r} V${y+h} Z`;
@@ -132,15 +188,19 @@ export function ReadingHero({colours,open}){
   </g>;
   const top=middle.top;
   return <svg ref={picture} className="rd-hero rd-draw" viewBox="0 0 350 284" aria-hidden="true" focusable="false">
-    <defs><clipPath id={clip}><path d={arch}/></clipPath>{[198,194,216].map(line=><clipPath key={line} id={clip+line}><rect x="0" y="0" width="350" height={line+.7}/></clipPath>)}</defs>
-    <g clipPath={`url(#${clip})`}>
+    <defs><clipPath id={clip}><path d={arch}/></clipPath>{[198,194,216].map(line=><clipPath key={line} id={clip+line}><rect x="0" y="0" width="350" height={line+.7}/></clipPath>)}<clipPath id={clip+'whale'}><rect x="0" y="0" width="350" height="185"/></clipPath></defs>
+    <g className={'rd-world rd-world-'+sky.phase} clipPath={`url(#${clip})`}>
       <rect x={x-2} y={y-2} width={w+4} height={h+4} stroke="none" style={fill('sky')}/>
-      <Sun x={246} y={86} size={21}/>
+      {sky.phase==='night'&&<Stars list={STARS}/>}
+      <Light {...light} phase={sky.phase}/>
       <path d={`M66 ${sea} L88 ${sea-20} L99 ${sea-12} L112 ${sea-17} L126 ${sea}Z`} style={fill('coral')}/>
-      <g className="rd-drift rd-drift-slow"><Cloud x={176} y={sea} size={1.45}/></g><g className="rd-drift"><Cloud x={104} y={sea} size={.82}/></g><g className="rd-drift rd-drift-back"><Cloud x={252} y={sea} size={.74}/></g>
+      <g className="rd-drift rd-drift-slow"><Cloud x={176} y={sea} size={1.45}/></g><g className="rd-drift"><RainCloud x={104} y={sea} size={.82}/></g><g className="rd-drift rd-drift-back"><RainCloud x={252} y={sea} size={.74}/></g>
       <g className="rd-hover"><Birds d="M112 62 q5 -5 9 0 q4 -5 9 0 M140 80 q4 -4 7 0 q3 -4 7 0"/></g><PassingBird/>
+      <Falling kind={sky.falling} left={x} right={x+w} top={y-6} bottom={sea+6}/>
       <rect x={x-2} y={sea} width={w+4} height={y+h-sea+2} stroke="none" style={fill('sea')}/><path d={`M${x} ${sea} H${x+w}`}/>
       <path className="rd-swell" strokeWidth="1" opacity=".55" style={{stroke:'var(--rd-foam)'}} d={`M70 ${sea+14} h16 M262 ${sea+10} h20 M84 ${sea+44} h12 M250 ${sea+48} h18 M150 ${sea+56} h10`}/>
+      {(sky.phase==='evening'||sky.phase==='night')&&<path className="rd-swell" strokeWidth="1.8" style={{stroke:'var(--rd-sun)'}} d={`M${light.x-14} ${sea+7} h28 M${light.x-9} ${sea+13} h20 M${light.x-12} ${sea+19} h15 M${light.x-4} ${sea+37} h12`}/>}
+      {sky.whale>0&&<g clipPath={`url(#${clip}whale)`}><Whale key={sky.whale} after={sky.whaleAfter}/></g>}
       <g className="rd-ring rd-at-left"><Ripple x={126} y={198} size={20}/></g><g className="rd-ring rd-at-right"><Ripple x={232} y={194} size={17}/></g><g className="rd-ring rd-at-middle"><Ripple x={178} y={216} size={26}/></g>
       {!piles.left.length&&<path strokeWidth="1" d="M118 198 q3 -9 8 -6 q5 -2 6 6Z" style={fill('rock')}/>}
       {!piles.right.length&&<path strokeWidth="1" d="M225 194 q3 -8 7 -5 q5 -2 6 5Z" style={fill('rock')}/>}
@@ -153,31 +213,86 @@ export function ReadingHero({colours,open}){
     {corner}<g transform={`translate(${2*cx} 0) scale(-1 1)`}>{corner}</g>
     <Frame d={arch}/>
     <rect x={x-9} y={y+h} width={w+18} height="11" rx="2" style={fill('sea')}/>
+    {sky.season==='winter'&&<path strokeWidth="1.1" d={`M${x-10} ${y+h+1} q3 -7 14 -5 q14 -6 32 -1 q26 -5 48 1 q30 -6 58 0 q26 -5 50 0 q24 -6 44 0 q22 -4 30 0 q3 1 3 5Z`} style={fill('snow')}/>}
     <path strokeWidth=".9" opacity=".7" style={{stroke:'var(--rd-foam)'}} d={hatch(x-9,y+h,26,11,4)+hatch(x+w-17,y+h,26,11,4)}/>
     <Branch x={30} y={284} height={152} pairs={6} turn={-5} colour="blue2" length={30} width={8}/><Grass x={52} y={284} blades={5} length={44}/><Mushroom x={66} y={283} size={1.1}/><Mushroom x={80} y={284} size={.8}/>
     <Leaf x={310} y={284} length={74} width={17} turn={-16} colour="teal2"/><Leaf x={334} y={284} length={58} width={15} turn={14} colour="teal"/><Bud from={[318,284]} to={[300,118]} bend={26} size={9}/><Bud from={[330,284]} to={[338,176]} bend={-22} size={7.5}/>
   </svg>;
 }
 
+const CROWN_STARS=[[110,62,.8],[132,34,.9],[150,22,.6],[206,20,.8],[236,56,.8],[200,60,.6],[96,80,.6]];
 // The pediment over the bookcase: a small sky in an arch, with a knob on either shoulder.
 export function ReadingCrown(){
+  const clip='rd-crown-'+useId().replace(/[^a-zA-Z0-9]/g,''),sky=useContext(SkyContext),arch='M78 92 A97 84 0 0 1 272 92 Z';
   return <svg className="rd-crown rd-draw" viewBox="0 0 350 96" aria-hidden="true" focusable="false">
-    <path strokeWidth="1" d="M78 92 A97 84 0 0 1 272 92 Z" style={fill('sky')}/>
-    <Sun x={175} y={48} size={17}/>
-    <Cloud x={126} y={92} size={.52}/><Cloud x={222} y={92} size={.6}/>
-    <Birds d="M118 50 q4 -4 7 0 q3 -4 7 0 M214 36 q4 -4 7 0 q3 -4 7 0"/>
+    <defs><clipPath id={clip}><path d={arch}/></clipPath></defs>
+    <g className={'rd-world rd-world-'+sky.phase} clipPath={`url(#${clip})`}>
+      <path strokeWidth="1" d={arch} style={fill('sky')}/>
+      {sky.phase==='night'&&<Stars list={CROWN_STARS}/>}
+      <Light x={175} y={sky.phase==='morning'||sky.phase==='evening'?64:48} size={17} phase={sky.phase}/>
+      <RainCloud x={126} y={92} size={.52} lift={24}/><RainCloud x={222} y={92} size={.6} lift={24}/>
+      <Birds d="M118 50 q4 -4 7 0 q3 -4 7 0 M214 36 q4 -4 7 0 q3 -4 7 0"/>
+    </g>
     <circle cx="46" cy="85" r="6" style={fill('cloud')}/><circle cx="304" cy="85" r="6" style={fill('cloud')}/>
     <Frame d="M4.3 92.4 H78 A97 84 0 0 1 272 92.4 H345.7"/>
   </svg>;
 }
-// What grows at the foot of the bookcase, on either side.
-export function ReadingPlant({side}){
-  if(side==='left')return <svg className="rd-plant rd-plant-left rd-draw" viewBox="0 0 74 210" aria-hidden="true" focusable="false">
-    <Bud from={[20,210]} to={[36,18]} bend={-24} size={9}/><Bud from={[14,210]} to={[16,92]} bend={18} size={7.5}/><Leaf x={26} y={210} length={56} width={14} turn={-18} colour="teal2"/><Mushroom x={52} y={209} size={1.15}/><Mushroom x={66} y={210} size={.8}/>
-  </svg>;
-  return <svg className="rd-plant rd-plant-right rd-draw" viewBox="0 0 62 196" aria-hidden="true" focusable="false">
-    <Branch x={38} y={196} height={176} pairs={7} turn={3} colour="blue2" length={28} width={8}/><Grass x={16} y={196} blades={5} length={40}/><Leaf x={52} y={196} length={44} width={11} turn={12} colour="teal"/>
-  </svg>;
+// What grows at the foot of the bookcase, on either side. The garden starts as two seedlings and gains something with every book
+// of the year: the odd books feed the right side, the even ones the left. After 35 books it is in full bloom.
+// What the last book brought is marked (rd-newest), so it can sprout when the book arrives on the shelf.
+function Sprout({x,y,fresh,children}){return fresh?<g className="rd-newest" style={{transformOrigin:`${round(x)}px ${round(y)}px`}}>{children}</g>:children;}
+function Blossom({x,y,size}){return <g><circle cx={x} cy={round(y-size*.55)} r={size} style={fill('cloud')}/><path strokeWidth=".8" d={`M${round(x-size*.5)} ${round(y-size*.7)} q${round(size*.5)} ${round(-size*.5)} ${size} 0`}/></g>;}
+// A stem that ends in a green tip, or in a white blossom once it has opened.
+function Stem({from,to,bend,size,open,fresh}){
+  const [x0,y0]=from,[x1,y1]=to,d=`M${x0} ${y0} C${x0+bend} ${round(y0-(y0-y1)*.4)} ${round(x1-bend)} ${round(y1+(y0-y1)*.35)} ${x1} ${y1}`;
+  return <g>
+    <path strokeWidth="3.6" d={d}/><path strokeWidth="1.9" d={d} style={{stroke:'var(--rd-teal)'}}/>
+    <Leaf x={x1} y={y1+2} length={size*1.5} width={size*.6} turn={open?-140:-35} colour="teal" rib={false}/><Leaf x={x1} y={y1+2} length={size*1.5} width={size*.6} turn={open?140:35} colour="teal" rib={false}/>
+    {open&&<Sprout x={x1} y={y1} fresh={fresh}><Blossom x={x1} y={y1} size={size}/></Sprout>}
+  </g>;
+}
+const onStem=([x0,y0],[x1,y1],bend,t)=>{const u=1-t,mix=(a,b,c,d)=>u*u*u*a+3*u*u*t*b+3*u*t*t*c+t*t*t*d;return [mix(x0,x0+bend,x1-bend,x1),mix(y0,y0-(y0-y1)*.4,y1+(y0-y1)*.35,y1)];};
+function Butterfly({x,y}){return <g transform={`translate(${x} ${y}) rotate(18)`}><path strokeWidth="1" d="M0 0 C-4 -9 -12 -9 -11 -2 C-11 3 -4 3 0 0 C4 -9 12 -9 11 -2 C11 3 4 3 0 0Z" style={fill('coral')}/><path strokeWidth="1" d="M0 0 C-3 2 -8 4 -6 8 C-4 10 -1 6 0 2 C1 6 4 10 6 8 C8 4 3 2 0 0Z" style={fill('must')}/><path strokeWidth="1.8" d="M0 -3 V5"/><path strokeWidth=".7" d="M0 -3 q-1 -4 -4 -5 M0 -3 q1 -4 4 -5"/></g>;}
+function Robin({x,y}){return <g transform={`translate(${x} ${y})`}><path strokeWidth="1" d="M8 -1 L17 3 L8 4Z" style={fill('blue2')}/><path strokeWidth="1.1" d="M-9 -6 C-9 -13 0 -14 3 -8 C9 -7 11 0 7 5 C2 9 -6 8 -8 2 C-9 0 -9 -3 -9 -6Z" style={fill('cloud')}/><path strokeWidth=".9" d="M-8 0 C-4 -3 1 -1 1 6.6 C-4 8 -8 5 -8 0Z" style={fill('coral')}/><path strokeWidth=".9" d="M-9 -7 L-13 -5.5 L-8.8 -4.5Z" style={fill('must')}/><circle cx="-4.6" cy="-7.6" r=".9" style={fill('draw')}/><path strokeWidth=".9" d="M0 7.5 v4 M3 7 v4"/></g>;}
+function Ladybird({x,y}){return <g transform={`translate(${x} ${y}) rotate(-18)`}><circle cy="-4.4" r="2" strokeWidth=".8" style={fill('draw')}/><ellipse rx="3.9" ry="4.5" strokeWidth="1" style={fill('coral')}/><path strokeWidth=".8" d="M0 -4.5 V4.5"/>{[[-1.9,-1],[1.9,-1],[-1.7,2],[1.7,2]].map(([dx,dy])=><circle key={dx+' '+dy} cx={dx} cy={dy} r=".7" stroke="none" style={fill('draw')}/>)}</g>;}
+const LEAF_AT={1:[.42,-1],4:[.58,1],9:[.74,-1],10:[.26,1]};
+function LeftGarden({step,fresh}){
+  const has=at=>step>=at,is=at=>fresh&&step===at,tall=Math.min(1,step/12);
+  const foot=[20,210],head=[round(23+2*tall),round(184-166*tall)],bend=-24*(.3+.7*tall);
+  return <>
+    {has(5)&&<Sprout x={14} y={210} fresh={is(5)}><Stem from={[14,210]} to={[16,round(146-54*tall)]} bend={18} size={7.5} open={has(8)} fresh={is(8)}/></Sprout>}
+    <Stem from={foot} to={head} bend={bend} size={round(6+3*tall)} open={has(3)} fresh={is(3)}/>
+    {Object.entries(LEAF_AT).filter(([at])=>has(Number(at))).map(([at,[t,side]])=>{const [x,y]=onStem(foot,head,bend,t);return <Sprout key={at} x={x} y={y} fresh={is(Number(at))}><Leaf x={x} y={y} length={13+9*tall} width={5+2*tall} turn={side*58} colour="teal2"/></Sprout>;})}
+    {has(7)&&<Sprout x={26} y={210} fresh={is(7)}><Leaf x={26} y={210} length={56} width={14} turn={-18} colour="teal2"/></Sprout>}
+    {has(12)&&<Sprout x={34} y={210} fresh={is(12)}><Stem from={[34,210]} to={[44,168]} bend={-6} size={6.5} open/></Sprout>}
+    {has(2)&&<Sprout x={52} y={209} fresh={is(2)}><Mushroom x={52} y={209} size={1.15}/></Sprout>}
+    {has(6)&&<Sprout x={66} y={210} fresh={is(6)}><Mushroom x={66} y={210} size={.8}/></Sprout>}
+    {has(11)&&<Sprout x={39} y={210} fresh={is(11)}><Mushroom x={39} y={210} size={.65}/></Sprout>}
+    {has(13)&&<Sprout x={8} y={210} fresh={is(13)}><Leaf x={8} y={210} length={36} width={9} turn={-24} colour="mint"/></Sprout>}
+    {[[15,.5,-1],[17,.3,1]].filter(([at])=>has(at)).map(([at,t,side])=>{const [x,y]=onStem([14,210],[16,92],18,t);return <Sprout key={at} x={x} y={y} fresh={is(at)}><Leaf x={x} y={y} length={16} width={5.5} turn={side*62} colour="mint"/></Sprout>;})}
+    {has(16)&&<Sprout x={19} y={186} fresh={is(16)}><Ladybird x={19} y={186}/></Sprout>}
+    {has(14)&&<Sprout x={60} y={190} fresh={is(14)}><Butterfly x={60} y={186}/></Sprout>}
+  </>;
+}
+const RIGHT_GROWTH=['leaf','leaf','leaf','leaf','grass','leaf','leaf','leaf','leaf','blade','leaf','leaf','leaf','leaf','bloom','bloom','bloom','robin'];
+function RightGarden({step,fresh}){
+  const grown=RIGHT_GROWTH.slice(0,step),count=kind=>grown.filter(entry=>entry===kind).length,last=fresh&&step<=RIGHT_GROWTH.length?grown[step-1]:'';
+  const leaves=count('leaf'),blooms=count('bloom'),height=20+leaves*13,at=pair=>-(18+pair*27),size=pair=>1-.4*pair/5;
+  return <>
+    <g transform="translate(38 196) rotate(3)">
+      <path strokeWidth="1.5" d={`M0 0 V${-height}`}/>
+      {Array.from({length:leaves},(_,index)=>{const pair=Math.floor(index/2);return <Sprout key={index} x={0} y={at(pair)} fresh={last==='leaf'&&index===leaves-1}><Leaf x={0} y={at(pair)} length={28*size(pair)} width={8*size(pair)} turn={index%2?-60:60} colour="blue2"/></Sprout>;})}
+      <Leaf x={0} y={-height} length={15} width={4.4} turn={0} colour="blue2"/>
+      {[[4,-1],[2,1],[5,1]].slice(0,blooms).map(([pair,side],index)=>{const x=side*22*size(pair),y=at(pair)-13*size(pair);return <Sprout key={'b'+index} x={x} y={y} fresh={last==='bloom'&&index===blooms-1}><circle cx={round(x)} cy={round(y)} r="5" style={fill('cloud')}/><circle cx={round(x)} cy={round(y)} r="1.7" strokeWidth=".8" style={fill('must')}/></Sprout>;})}
+      {count('robin')>0&&<Sprout x={-14} y={-70} fresh={last==='robin'}><Robin x={-13} y={-82}/></Sprout>}
+    </g>
+    <Sprout x={16} y={196} fresh={last==='grass'}><Grass x={16} y={196} blades={count('grass')?5:2} length={count('grass')?40:18}/></Sprout>
+    {count('blade')>0&&<Sprout x={52} y={196} fresh={last==='blade'}><Leaf x={52} y={196} length={44} width={11} turn={12} colour="teal"/></Sprout>}
+  </>;
+}
+export function ReadingPlant({side,books=0}){
+  if(side==='left')return <svg className="rd-plant rd-plant-left rd-draw" viewBox="0 0 74 210" aria-hidden="true" focusable="false"><LeftGarden step={Math.floor(books/2)} fresh={books>0&&books%2===0}/></svg>;
+  return <svg className="rd-plant rd-plant-right rd-draw" viewBox="0 0 62 196" aria-hidden="true" focusable="false"><RightGarden step={Math.ceil(books/2)} fresh={books%2===1}/></svg>;
 }
 
 // The year as a landscape: for every month a stack of the books finished in it, with a flag on the best month.

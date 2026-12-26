@@ -62,6 +62,8 @@ export function shelveSpine(spine){
     star.animate([{transform:'none'},{transform:'scale(1.75) rotate(36deg)',offset:.35},{transform:'scale(.9) rotate(72deg)',offset:.75},{transform:'scale(1) rotate(72deg)'}],{duration:twinkle*.85,delay:wait,easing:'ease-in-out'});
     [...light.children].forEach((glint,index)=>glint.animate([{transform:'scale(0) rotate(-30deg)'},{transform:'scale(1)',offset:.45},{transform:'scale(0) rotate(30deg)'}],{duration:twinkle*.6,delay:wait+70+index*110,easing:'ease-in-out',fill:'backwards'}));
   }
+  // What the book brings to the garden sprouts once it stands.
+  spine.closest('.rd-case')?.querySelectorAll('.rd-newest').forEach(sprout=>sprout.animate([{transform:'scale(0)'},{transform:'scale(1.18)',offset:.65},{transform:'none'}],{duration:620,delay:impact+120,easing:'ease-out',fill:'backwards'}));
   const total=star?impact+190+twinkle:Math.max(slide,impact+settle);
   setTimeout(()=>{light?.remove();spine.classList.remove('rd-spine-new');},total+50);
   return Math.round(total+rest);
