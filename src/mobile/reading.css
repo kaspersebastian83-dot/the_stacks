@@ -215,6 +215,8 @@ body.theme-dark .rd-world-night{--rd-sky:#272c4c;--rd-glow:#343b62;--rd-cloud:#9
 .rd-foot .rd-link{min-height:40px;display:flex;align-items:center;font-size:13.5px}
 .rd-sync{font-weight:600 !important;color:var(--rd-muted) !important;font-size:14px;text-decoration:none}
 .rd-sync-problem{color:var(--rd-ink) !important;font-weight:700 !important}
+.rd-keep{display:flex;flex-direction:column;gap:6px;margin-top:6px;padding-top:16px;border-top:1.3px solid var(--rd-hair)}
+.rd-keep .rd-h3{margin:0;text-wrap:balance}
 .rd-confirm{display:flex;flex-direction:column;gap:10px}
 .rd-catalog{font-weight:600 !important;color:var(--rd-muted) !important}
 .rd-vignette{display:block;width:100%;height:auto;max-height:118px;margin:-6px 0 -20px}

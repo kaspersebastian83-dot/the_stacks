@@ -30,11 +30,13 @@ const suites=[
   'data-safety-regression.test.js',
   'reading-tracker-regression.test.js',
   'living-picture-regression.test.js',
+  'new-year-regression.test.js',
   'reading-timer-regression.test.js',
   'clockwork-regression.test.js',
   'quotes-regression.test.js',
   'library-sync-regression.test.js',
   'offline-regression.test.js',
+  'storage-protection-regression.test.js',
   'reset-safety-regression.test.js'
 ];
 
