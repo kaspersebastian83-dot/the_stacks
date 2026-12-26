@@ -29,6 +29,7 @@ const suites=[
   'storage-mode-regression.test.js',
   'data-safety-regression.test.js',
   'reading-tracker-regression.test.js',
+  'living-picture-regression.test.js',
   'reading-timer-regression.test.js',
   'clockwork-regression.test.js',
   'quotes-regression.test.js',

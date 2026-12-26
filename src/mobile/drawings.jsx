@@ -254,6 +254,7 @@ function Stem({from,to,bend,size,open,fresh}){
 const onStem=([x0,y0],[x1,y1],bend,t)=>{const u=1-t,mix=(a,b,c,d)=>u*u*u*a+3*u*u*t*b+3*u*t*t*c+t*t*t*d;return [mix(x0,x0+bend,x1-bend,x1),mix(y0,y0-(y0-y1)*.4,y1+(y0-y1)*.35,y1)];};
 function Butterfly({x,y}){return <g transform={`translate(${x} ${y}) rotate(18)`}><path strokeWidth="1" d="M0 0 C-4 -9 -12 -9 -11 -2 C-11 3 -4 3 0 0 C4 -9 12 -9 11 -2 C11 3 4 3 0 0Z" style={fill('coral')}/><path strokeWidth="1" d="M0 0 C-3 2 -8 4 -6 8 C-4 10 -1 6 0 2 C1 6 4 10 6 8 C8 4 3 2 0 0Z" style={fill('must')}/><path strokeWidth="1.8" d="M0 -3 V5"/><path strokeWidth=".7" d="M0 -3 q-1 -4 -4 -5 M0 -3 q1 -4 4 -5"/></g>;}
 function Robin({x,y}){return <g transform={`translate(${x} ${y})`}><path strokeWidth="1" d="M8 -1 L17 3 L8 4Z" style={fill('blue2')}/><path strokeWidth="1.1" d="M-9 -6 C-9 -13 0 -14 3 -8 C9 -7 11 0 7 5 C2 9 -6 8 -8 2 C-9 0 -9 -3 -9 -6Z" style={fill('cloud')}/><path strokeWidth=".9" d="M-8 0 C-4 -3 1 -1 1 6.6 C-4 8 -8 5 -8 0Z" style={fill('coral')}/><path strokeWidth=".9" d="M-9 -7 L-13 -5.5 L-8.8 -4.5Z" style={fill('must')}/><circle cx="-4.6" cy="-7.6" r=".9" style={fill('draw')}/><path strokeWidth=".9" d="M0 7.5 v4 M3 7 v4"/></g>;}
+function Ladybird({x,y}){return <g transform={`translate(${x} ${y}) rotate(-18)`}><circle cy="-4.4" r="2" strokeWidth=".8" style={fill('draw')}/><ellipse rx="3.9" ry="4.5" strokeWidth="1" style={fill('coral')}/><path strokeWidth=".8" d="M0 -4.5 V4.5"/>{[[-1.9,-1],[1.9,-1],[-1.7,2],[1.7,2]].map(([dx,dy])=><circle key={dx+' '+dy} cx={dx} cy={dy} r=".7" stroke="none" style={fill('draw')}/>)}</g>;}
 const LEAF_AT={1:[.42,-1],4:[.58,1],9:[.74,-1],10:[.26,1]};
 function LeftGarden({step,fresh}){
   const has=at=>step>=at,is=at=>fresh&&step===at,tall=Math.min(1,step/12);
@@ -268,6 +269,8 @@ function LeftGarden({step,fresh}){
     {has(6)&&<Sprout x={66} y={210} fresh={is(6)}><Mushroom x={66} y={210} size={.8}/></Sprout>}
     {has(11)&&<Sprout x={39} y={210} fresh={is(11)}><Mushroom x={39} y={210} size={.65}/></Sprout>}
     {has(13)&&<Sprout x={8} y={210} fresh={is(13)}><Leaf x={8} y={210} length={36} width={9} turn={-24} colour="mint"/></Sprout>}
+    {[[15,.5,-1],[17,.3,1]].filter(([at])=>has(at)).map(([at,t,side])=>{const [x,y]=onStem([14,210],[16,92],18,t);return <Sprout key={at} x={x} y={y} fresh={is(at)}><Leaf x={x} y={y} length={16} width={5.5} turn={side*62} colour="mint"/></Sprout>;})}
+    {has(16)&&<Sprout x={19} y={186} fresh={is(16)}><Ladybird x={19} y={186}/></Sprout>}
     {has(14)&&<Sprout x={60} y={190} fresh={is(14)}><Butterfly x={60} y={186}/></Sprout>}
   </>;
 }
