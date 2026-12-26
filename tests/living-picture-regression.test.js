@@ -45,7 +45,7 @@ async function drawings(){
   const {createServer}=await import('vite'),React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
   const server=await createServer({root,configFile:false,logLevel:'error',appType:'custom',server:{middlewareMode:true,hmr:false,ws:false,watch:null},optimizeDeps:{noDiscovery:true},cacheDir:path.join(require('node:os').tmpdir(),'stacks-living-picture-'+process.pid)});
   try{
-    const {ReadingPlant,ReadingHero,ReadingCrown,ReadingLandscape,SkyContext}=await server.ssrLoadModule('/src/mobile/drawings.jsx');
+    const {ReadingPlant,ReadingHero,ReadingCrown,ReadingLandscape,ReadingLighthouse,SkyContext}=await server.ssrLoadModule('/src/mobile/drawings.jsx');
     const plant=(side,books)=>renderToStaticMarkup(React.createElement(ReadingPlant,{side,books}));
     const garden=books=>plant('left',books)+plant('right',books),parts=text=>(text.match(/<(path|circle|ellipse)/g)||[]).length;
     const fresh=text=>(text.match(/rd-newest/g)||[]).length;
@@ -68,6 +68,17 @@ async function drawings(){
     const months=[1,0,2,0,0,0,0,0,0,0,0,1].map((count,index)=>({label:'JFMAMJJASOND'[index],colours:Array(count).fill('#e8c04a')})),land=sky=>under(sky,ReadingLandscape,{months,label:'Bücher je Monat'}),crown=sky=>under(sky,ReadingCrown,{});
     const many=(text,name)=>(text.match(new RegExp(`class="(?:[^"]* )?${name}(?: [^"]*)?"`,'g'))||[]).length;
     for(const phase of ['morning','day','evening','night'])for(const christmas of [false,true])[land,crown].forEach(draw=>{const text=draw({phase,christmas,falling:'snow'});assert.ok(text.includes('rd-world-'+phase)&&many(text,'rd-snow')===3&&!/NaN|undefined/.test(text));});
+    // The lighthouse of the goal: every finished book lies in the wall, for small and large goals.
+    const tower=(goal,done,sky={})=>under(sky,ReadingLighthouse,{goal,colours:Array(done).fill('#e8c04a'),label:'Leuchtturm'});
+    for(const goal of [1,2,12,28,29,52,100,200])for(const done of [0,1,goal-1,goal,goal+3]){
+      const text=tower(goal,done),lit=done>=goal;
+      assert.ok(!/NaN|undefined|Infinity/.test(text)&&/role="img" aria-label="Leuchtturm"/.test(text),`Goal ${goal}, ${done} read`);
+      assert.equal(many(text,'rd-storey'),Math.min(done,goal)+(lit?1:0),`Goal ${goal}: ${done} books are in the tower`);
+      assert.equal(many(text,'rd-beam'),lit?1:0,'The lamp turns only when the goal is reached');
+      const waits=[...text.matchAll(/animation-delay:(\d+)ms/g)].map(match=>Number(match[1]));
+      assert.ok(waits.every(wait=>wait<=1000),'The tower stands soon');
+    }
+    for(const phase of ['morning','day','evening','night'])for(const christmas of [false,true])assert.ok(!/NaN|undefined/.test(tower(12,5,{phase,christmas,falling:'snow',whale:1,fireworks:true})));
     const year=land({});
     assert.ok(/role="img" aria-label="Bücher je Monat"/.test(year),'The landscape still says what it shows');
     assert.equal(many(year,'rd-month-rise'),3,'Only months with books rise from the sea');assert.equal(many(year,'rd-month-rock'),3);
@@ -144,8 +155,9 @@ async function opening(){
   await sky();await drawings();await surprises();await opening();
   // Nothing moves with "reduce motion", and everything rests under a sheet.
   const css=read('src/mobile/reading.css'),from=css.indexOf('@media (prefers-reduced-motion:no-preference){'),moving=css.slice(from,css.indexOf('\n}',from)),still=css.replace(moving,'');
-  ['rd-month-rise','rd-month-rock','rd-flag','rd-boat','rd-boat-rock','rd-breeze','rd-flit','rd-flutter','rd-hop','rd-crawl','rd-spine-star path'].forEach(name=>{assert.ok(moving.includes(`.${name}{`),`${name} moves`);assert.ok(!new RegExp(`\\.${name}\\{[^}]*animation`).test(still),`${name} is still with "reduce motion"`);});
+  ['rd-storey','rd-beam','rd-lamp','rd-month-rise','rd-month-rock','rd-flag','rd-boat','rd-boat-rock','rd-breeze','rd-flit','rd-flutter','rd-hop','rd-crawl','rd-spine-star path'].forEach(name=>{assert.ok(moving.includes(`.${name}{`),`${name} moves`);assert.ok(!new RegExp(`\\.${name}\\{[^}]*animation`).test(still),`${name} is still with "reduce motion"`);});
   assert.ok(moving.includes('.rd-root:has(.rd-sheet-wrap) .rd-land *,.rd-root:has(.rd-sheet-wrap) .rd-case *{animation-play-state:paused}'),'Landscape and bookcase rest under a sheet');
+  assert.ok(moving.includes('.rd-root:has(.rd-sheet-wrap) .rd-light *,'),'So does the lighthouse');
   assert.ok(/\.rd-plant\{[^}]*pointer-events:none/.test(css),'Plants and animals take no taps from the books');
   const app=read('src/mobile/ReadingApp.jsx');
   assert.ok(app.includes('<SkyContext.Provider value={sky}>')&&app.includes('<ReadingPlant side="left" books={entry.books.length}/>')&&app.includes('<ReadingPlant side="right" books={entry.books.length}/>'),'The phone view hands on the sky and the number of books');
