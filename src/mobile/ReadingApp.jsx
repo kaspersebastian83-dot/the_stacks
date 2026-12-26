@@ -57,7 +57,7 @@ function ReadingCover({book,small=false}){
   const [failed,setFailed]=useState(false);
   useEffect(()=>setFailed(false),[book.cover]);
   const size=small?' rd-cover-small':'';
-  if(book.cover&&!failed)return <img className={'rd-cover rd-cover-image'+size} src={book.cover} alt="" loading="lazy" onError={()=>setFailed(true)}/>;
+  if(book.cover&&!failed)return <img className={'rd-cover rd-cover-image'+size} src={book.cover} alt="" loading="lazy" onLoad={event=>{if(event.currentTarget.naturalWidth<=1)setFailed(true);}} onError={()=>setFailed(true)}/>;
   return <div className={'rd-cover rd-cover-drawn'+size} aria-hidden="true" style={readingColours(book)}><span className="rd-cover-title">{readingTitle(book)}</span><span className="rd-cover-author">{readingAuthor(book)}</span></div>;
 }
 function ReadingStars({value,onChange}){
