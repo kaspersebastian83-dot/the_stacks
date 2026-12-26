@@ -9,6 +9,7 @@ import {fitDaysPatch} from "../core/reading-days.mjs";
 import {TIMER_FOCUS,TIMER_REST,TIMER_RHYTHMS,minutesFromFields,readMinutesOf,readingTimeLabel,setMinutesPatch} from "../core/reading-timer.mjs";
 import {bookmarkOf,bookmarkPage,bookmarkPatch,bookmarkWords} from "../core/bookmark.mjs";
 import {keepQuotePatch,keptLabel,keptWords,newQuoteId,quoteOfTheDay,quotePage,quotesOf,removeQuotePatch,thoughtOf,thoughtPatch} from "../core/quotes.mjs";
+import {lookupSeries,nextOffer,volumeLabel} from "../core/series.mjs";
 import {ReadingTimerScreen,useReadingTimer} from "./ReadingTimer.jsx";
 import {shelveSpine} from "./shelving.js";
 import {bookPlace,openBook} from "./opening.js";
@@ -269,6 +270,9 @@ function ReadingStartSheet({books,Scanner,queue=false,onStart,onStartNew,onStart
   </ReadingSheet>;
 }
 
+// How long the offer after finishing waits for an answer about the series once the book stands. After that it goes without.
+const READING_SERIES_WAIT=1200;
+const pause=ms=>new Promise(resolve=>{setTimeout(resolve,ms);});
 function readingPages(book){const pages=readingBookPages(book);return pages?`${formatReadingNumber(pages)} Seiten`:'';}
 // One book of the "Als Nächstes" list: start it, move it to the front, or take it off.
 function ReadingQueuedSheet({book,place,total,tapped,onStart,onFirst,onRemove,onClose}){
@@ -282,12 +286,23 @@ function ReadingQueuedSheet({book,place,total,tapped,onStart,onFirst,onRemove,on
     </div>
   </ReadingSheet>;
 }
-// Shown right after a book went onto the shelf: the first book of the list, one tap away.
-function ReadingOfferSheet({book,done,onStart,onClose}){
-  return <ReadingSheet title="Als Nächstes" onClose={onClose}>
+// Shown right after a book went onto the shelf. When it was a volume of a series, the next one comes first and the first book
+// of the list stands below it, so there is only ever one offer. Otherwise it is the first book of the list, one tap away.
+function ReadingOfferSheet({offer:{volume,listed},done,onStart,onQueue,onQueueVolume,onClose}){
+  // A volume that is not in the catalogue is drawn as a book all the same. Of a mere gap not even the title is known.
+  const missing=volume?.state==='missing',book=volume?(missing?volume.title&&volume:volume.book):listed;
+  const place=volume&&`${volumeLabel(volume.number)} von „${volume.series}“`;
+  return <ReadingSheet title={volume?'So geht es weiter':'Als Nächstes'} onClose={onClose}>
     {done&&<p className="rd-quiet rd-note">„{done}“ steht im Regal.</p>}
-    <div className="rd-offer"><ReadingCover book={book} small={true}/><div className="rd-offer-text"><span className="rd-offer-title">{readingTitle(book)}</span><span className="rd-quiet">{readingAuthor(book)}</span>{readingPages(book)&&<span className="rd-quiet">{readingPages(book)}</span>}</div></div>
-    <div className="rd-now-actions"><button type="button" className="rd-primary" onClick={()=>onStart(book)}>Jetzt anfangen</button><button type="button" className="rd-link rd-center" onClick={onClose}>Später</button></div>
+    {!book&&<p className="rd-offer-gap"><strong>{place}</strong> ist nicht in deinem Katalog. Dort steht erst ein späterer Band.</p>}
+    {book&&<div className="rd-offer"><ReadingCover book={book} small={true}/><div className="rd-offer-text">{place&&<span className="rd-quiet rd-small rd-over">{place}</span>}<span className="rd-offer-title">{readingTitle(book)}</span><span className="rd-quiet">{readingAuthor(book)}</span>{readingPages(book)&&<span className="rd-quiet">{readingPages(book)}</span>}{missing&&<span className="rd-quiet rd-small">Noch nicht in deinem Katalog.</span>}</div></div>}
+    <div className="rd-now-actions">
+      {book&&(missing?<button type="button" className="rd-primary" onClick={()=>onQueueVolume(volume)}>Vormerken</button>:<button type="button" className="rd-primary" onClick={()=>onStart(book)}>Jetzt anfangen</button>)}
+      <span className="rd-offer-links">{volume?.state==='home'&&book.status!=='want'&&<button type="button" className="rd-link rd-center" onClick={()=>onQueue(book)}>Vormerken</button>}
+        <button type="button" className="rd-link rd-center" onClick={onClose}>Später</button></span>
+    </div>
+    {volume&&listed&&<div className="rd-list rd-offer-listed"><span className="rd-quiet rd-list-head">Oder von deiner Liste</span>
+      <button type="button" className="rd-list-row rd-list-row-action" onClick={()=>onStart(listed)}><span className="rd-list-spine" aria-hidden="true" style={{background:readingColours(listed).background}}/><span className="rd-list-text"><span className="rd-list-title">{readingTitle(listed)}</span><span className="rd-quiet">{readingAuthor(listed)}</span></span><span className="rd-list-do">Anfangen</span></button></div>}
   </ReadingSheet>;
 }
 
@@ -769,8 +784,10 @@ function ReadingApp({books,settings,sync,protection,syncMessage,onChangeBook,rea
   const [quoting,setQuoting]=useState(null);
   // The sentence whose picture is open, on top of the sheet it was tapped in.
   const [sharing,setSharing]=useState(null);
-  // The book that was just finished, with the book to offer once it stands: {id,offer}.
+  // The id of the book that was just finished; once it stands, the next one is offered. `landing` counts what calls that off.
   const [shelved,setShelved]=useState(null);const landing=useRef(0);
+  // What is known online about the series of the book that is being finished: {id,answer}. Asked while its sheet is open, so nobody waits.
+  const seriesRef=useRef(null);
   const mainRef=useRef(null);const rootRef=useRef(null);const shownRef=useRef('');
   const clean=useMemo(()=>(books||[]).filter(book=>book&&typeof book==='object'),[books]);
   const oldBooks=useMemo(()=>readInYear(clean,periods.year-1).length>0,[clean,periods.year]);
@@ -779,6 +796,7 @@ function ReadingApp({books,settings,sync,protection,syncMessage,onChangeBook,rea
   const quotingBook=quoting?clean.find(book=>book.id===quoting.id):null;
   const sharingBook=sharing?clean.find(book=>book.id===sharing.id):null,sharedQuote=sharingBook?quotesOf(sharingBook).find(quote=>quote.id===sharing.quoteId):null;
   const queued=useMemo(()=>upNext(clean),[clean]);
+  const offer=useMemo(()=>sheet?.kind==='offer'?nextOffer(clean,sheetBook,sheet.found):null,[clean,sheet,sheetBook]);
   const reading=useMemo(()=>currentlyReading(clean),[clean]);
 
   // Only this browser has the books, and it may clear them.
@@ -802,7 +820,7 @@ function ReadingApp({books,settings,sync,protection,syncMessage,onChangeBook,rea
     return()=>{viewport.removeEventListener('resize',fit);viewport.removeEventListener('scroll',fit);};
   },[]);
   // A sheet about a book closes when the book is gone, or when it left the list on another device.
-  useEffect(()=>{if(sheet?.id&&(!sheetBook||((sheet.kind==='queued'||sheet.kind==='offer')&&sheetBook.status!=='want')))setSheet(null);},[sheet,sheetBook]);
+  useEffect(()=>{if(sheet?.id&&(!sheetBook||(sheet.kind==='queued'&&sheetBook.status!=='want'||sheet.kind==='offer'&&!offer)))setSheet(null);},[sheet,sheetBook,offer]);
   // The same when the sentence itself was deleted on another device.
   useEffect(()=>{if(quoting&&(!quotingBook||quoting.quoteId&&!quotesOf(quotingBook).some(quote=>quote.id===quoting.quoteId)))setQuoting(null);},[quoting,quotingBook]);
   useEffect(()=>{if(sharing&&!sharedQuote)setSharing(null);},[sharing,sharedQuote]);
@@ -814,11 +832,24 @@ function ReadingApp({books,settings,sync,protection,syncMessage,onChangeBook,rea
     if(!spine)return;
     shownRef.current=shelved.id;
     spine.scrollIntoView({block:'center'});
-    const takes=shelveSpine(spine),{id,offer}=shelved;
-    clearTimeout(landing.current);
-    if(offer)landing.current=setTimeout(()=>{if(document.getElementById('rd-spine-'+id))setSheet(open=>open||offer);},takes);
+    const takes=shelveSpine(spine),id=shelved.id,turn=++landing.current;
+    const asked=seriesRef.current?.id===id?seriesRef.current.answer:null;
+    pause(takes).then(()=>Promise.race([asked,pause(READING_SERIES_WAIT)])).then(found=>{
+      // Not after leaving the page or taking the book back, and never over another sheet.
+      if(turn===landing.current&&document.getElementById('rd-spine-'+id))setSheet(open=>open||{kind:'offer',id,found:found||null});
+    });
   },[shelved,tab,clean]);
-  useEffect(()=>()=>clearTimeout(landing.current),[]);
+  useEffect(()=>()=>{landing.current++;},[]);
+  const finishingId=sheet?.kind==='finish'?sheet.id:'';
+  useEffect(()=>{
+    if(!finishingId||seriesRef.current?.id===finishingId)return;
+    const book=clean.find(entry=>entry.id===finishingId);
+    if(!book||navigator.onLine===false)return;
+    const answer=lookupSeries(book);
+    seriesRef.current={id:finishingId,answer};
+    // Without an answer it is asked again the next time.
+    answer.then(found=>{if(!found&&seriesRef.current?.answer===answer)seriesRef.current=null;});
+  },[finishingId]);
 
   function change(book,patch,message){
     const previous=onChangeBook(book.id,patch);
@@ -846,20 +877,19 @@ function ReadingApp({books,settings,sync,protection,syncMessage,onChangeBook,rea
   }
   // `element` is the book under the finger; the sheet opens out of it. A tap on a word such as "Ändern" has none.
   function openSheet(kind,book,element){setSheet({kind,id:book.id,tapped:element?bookPlace(element):null});}
-  function go(next){clearTimeout(landing.current);setSheet(null);setTab(next);}
+  function go(next){landing.current++;setSheet(null);setTab(next);}
   function finish(book,date,stars,time){
     const finishing=book.status!=='read';
     if(!change(book,{...finishReadingPatch(book,date,stars),...time},finishing?'Ins Regal gestellt':'Gespeichert'))return setSheet(null);
     setSheet(null);
     if(finishing){
-      const next=queued.find(other=>other.id!==book.id);
-      shownRef.current='';setShelved({id:book.id,offer:next?{kind:'offer',id:next.id,done:readingTitle(book)}:null});setTab('gelesen');
+      shownRef.current='';setShelved({id:book.id});setTab('gelesen');
     }
   }
   function start(book){if(change(book,startBookPatch(book,today),`Angefangen: ${readingTitle(book)}`)){setSheet(null);setTab('jetzt');}}
   function queue(book){change(book,queuePatch(),`Vorgemerkt: ${readingTitle(book)}`);setSheet(null);}
-  function queueNew(title){
-    const book=onStartNew(title,queuePatch());
+  function queueNew(title,known){
+    const book=onStartNew(title,{...known,...queuePatch()});
     setSheet(null);
     if(book)notify(`Vorgemerkt: ${readingTitle(book)}`,'ok',{label:'Rückgängig',onClick:()=>onRemoveNew(book.id)});
   }
@@ -893,14 +923,14 @@ function ReadingApp({books,settings,sync,protection,syncMessage,onChangeBook,rea
     {children}
     {sheet?.kind==='sync'&&sync?.available&&<ReadingSyncSheet sync={sync} message={syncMessage} today={today} protection={protection} atRisk={atRisk} onClose={()=>setSheet(null)}/>}
     {sheet?.kind==='timer'&&!session.timer&&reading.length>0&&<ReadingTimerSheet books={reading} choice={session.choice} onChoose={session.choose} onStart={book=>{session.choose({...session.choice,bookId:book.id});setSheet(null);session.start({id:book.id,title:readingTitle(book)});}} onClose={()=>setSheet(null)}/>}
-    {sheet?.kind==='shop'&&<ReadingShopSheet books={clean} Scanner={Scanner} onLookupIsbn={onLookupIsbn} onQueueIsbn={queueIsbn} onQueueNew={queueNew} onClose={()=>setSheet(null)}/>}
+    {sheet?.kind==='shop'&&<ReadingShopSheet books={clean} Scanner={Scanner} onLookupIsbn={onLookupIsbn} onQueueIsbn={queueIsbn} onQueueNew={title=>queueNew(title)} onClose={()=>setSheet(null)}/>}
     {sheet?.kind==='pick'&&<ReadingPickSheet books={clean} onStart={start} onFirst={book=>{change(book,queueFirstPatch(clean,book),book.status==='want'?'Steht jetzt oben auf der Liste':`Vorgemerkt: ${readingTitle(book)}`);setSheet(null);}} onClose={()=>setSheet(null)}/>}
     {sheet?.kind==='month'&&<ReadingMonthSheet books={clean} month={sheet.month} today={today} onMonth={month=>setSheet({kind:'month',month})} onOpen={(book,element)=>openSheet('book',book,element)} onClose={()=>setSheet(null)}/>}
     {sheet?.kind==='picture'&&<ReadingYearPictureSheet books={clean} year={sheet.year} onClose={()=>setSheet(null)}/>}
     {sheet?.kind==='start'&&<ReadingStartSheet books={clean} Scanner={Scanner} onStart={start} onStartNew={startNew} onStartIsbn={startIsbn} onClose={()=>setSheet(null)}/>}
-    {sheet?.kind==='queue'&&<ReadingStartSheet queue={true} books={clean} Scanner={Scanner} onStart={queue} onStartNew={queueNew} onStartIsbn={queueIsbn} onClose={()=>setSheet(null)}/>}
+    {sheet?.kind==='queue'&&<ReadingStartSheet queue={true} books={clean} Scanner={Scanner} onStart={queue} onStartNew={title=>queueNew(title)} onStartIsbn={queueIsbn} onClose={()=>setSheet(null)}/>}
     {sheetBook&&sheet.kind==='queued'&&sheetBook.status==='want'&&<ReadingQueuedSheet key={sheetBook.id} book={sheetBook} tapped={sheet.tapped} place={queued.findIndex(book=>book.id===sheetBook.id)+1} total={queued.length} onStart={start} onFirst={book=>{change(book,queueFirstPatch(clean,book),'Steht jetzt oben auf der Liste');setSheet(null);}} onRemove={book=>{change(book,unqueuePatch(),'Von der Liste genommen');setSheet(null);}} onClose={()=>setSheet(null)}/>}
-    {sheetBook&&sheet.kind==='offer'&&sheetBook.status==='want'&&<ReadingOfferSheet key={sheetBook.id} book={sheetBook} done={sheet.done} onStart={start} onClose={()=>setSheet(null)}/>}
+    {sheetBook&&offer&&<ReadingOfferSheet key={sheetBook.id} offer={offer} done={readingTitle(sheetBook)} onStart={start} onQueue={queue} onQueueVolume={({title,authors,cover,series,number})=>queueNew(title,{authors,cover,series,seriesNumber:String(number)})} onClose={()=>setSheet(null)}/>}
     {sheetBook&&(sheet.kind==='finish'||sheet.kind==='book')&&<ReadingFinishSheet key={sheet.kind+sheetBook.id} book={sheetBook} tapped={sheet.tapped} today={today} finishing={sheet.kind==='finish'} onSave={finish} onQuote={quote} onShareQuote={shareQuote} onClose={()=>setSheet(null)}/>}
     {sheetBook&&sheet.kind==='edit'&&<ReadingEditSheet key={sheetBook.id} book={sheetBook} tapped={sheet.tapped} today={today} onSave={(book,date,time)=>{change(book,{startedAt:date,...time},'Gespeichert');setSheet(null);}} onQuote={quote} onShareQuote={shareQuote} onPutAside={book=>{change(book,putAsidePatch(),'Weggelegt. Zählt nicht als gelesen.');setSheet(null);}} onClose={()=>setSheet(null)}/>}
     {sheet?.kind==='words'&&<ReadingWordsSheet books={clean} onQuote={quote} onShareQuote={shareQuote} onOpen={(book,element)=>openSheet(book.status==='read'?'book':'edit',book,element)} onClose={()=>setSheet(null)}/>}

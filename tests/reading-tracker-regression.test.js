@@ -280,7 +280,7 @@ const root=path.join(__dirname,'..');
     assert.ok(Math.min(...turns(row[0]))<0&&Math.max(...turns(row[2]))>0,'The neighbours lean away from the new book');
     assert.ok(Math.abs(Math.min(...turns(row[0])))<=2,'A book at the edge does not lean through the frame of the case');
     global.window=before;
-    assert.ok(/setTimeout\(\(\)=>\{if\(document\.getElementById\('rd-spine-'\+id\)\)setSheet\(open=>open\|\|offer\);\},takes\)/.test(app),'The next book is offered once the finished one stands, and never over another sheet or after taking it back');
+    assert.ok(/pause\(takes\)\.then/.test(app)&&/if\(turn===landing\.current&&document\.getElementById\('rd-spine-'\+id\)\)setSheet\(open=>open\|\|\{kind:'offer',id,/.test(app),'The next book is offered once the finished one stands, and never over another sheet or after taking it back');
   }
   const factsOf=review=>reading.yearPictureFacts(review).map(fact=>`${fact.value} ${fact.label}`);
   assert.deepEqual(factsOf({year:2026,count:24,previousCount:18,pages:9100,fiveStars:[{},{}],topAuthor:{name:'Thomas Mann',books:[{},{}]}}),['9.100 Seiten','2 mit fünf Sternen','6 mehr als 2025']);
@@ -366,9 +366,9 @@ const root=path.join(__dirname,'..');
   assert.ok(/onShare=\{year=>setSheet\(\{kind:'picture',year\}\)\}/.test(phone)&&phone.includes('Als Bild teilen'),'The year review offers the picture');
   assert.ok(phone.includes("navigator.canShare({files:[file]})")&&phone.includes('download={picture.name}')&&phone.includes("canvas.toBlob(resolve,'image/jpeg',.92)")&&phone.includes("${shape==='story'?'-story':''}.jpg"),'The picture can be shared where the phone allows it and saved everywhere');
   assert.match(phone,/const pace=leaving\?`Auf Wiedersehen, \$\{shownYear\}!`:goal\?goalProgress\(\{goal,done:mine\.length,year,today\}\)\.plan:'';/,'The Jetzt tab shows the pace of this year\'s goal');
-  assert.match(phone,/setShelved\(\{id:book\.id,offer:next\?\{kind:'offer',id:next\.id,done:readingTitle\(book\)\}:null\}\)/,'Finishing a book offers the first book of the list');
+  assert.match(phone,/shownRef\.current='';setShelved\(\{id:book\.id\}\);setTab\('gelesen'\);/,'Finishing a book leads to the shelf and to the offer');
   assert.match(phone,/className="rd-cover-button" onClick=\{event=>onOpenQueued\(head,event\.currentTarget\)\}/,'The first book of the list can still be taken off when it is shown as a card');
-  assert.match(phone,/sheetBook\.status!=='want'\)\)\)setSheet\(null\);/,'A sheet about a listed book closes when the book left the list elsewhere');
+  assert.match(phone,/sheet\.kind==='queued'&&sheetBook\.status!=='want'\|\|sheet\.kind==='offer'&&!offer\)\)\)setSheet\(null\);/,'A sheet about a listed book closes when the book left the list elsewhere');
 
   // Catalogue keyboard shortcuts (n = new book, Ctrl+K ...) must not act behind the phone view.
   assert.match(app,/const h=e=>\{if\(activeView==='easy'\|\|deviceView==='reading'\|\|!loadedRef\.current\)return;/,'Catalogue shortcuts are off in the reading view');

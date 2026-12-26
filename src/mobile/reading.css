@@ -369,6 +369,10 @@ body.theme-dark .rd-world-night{--rd-sky:#272c4c;--rd-glow:#343b62;--rd-cloud:#9
 .rd-cover-small{height:144px;width:96px;border-radius:2px 5px 5px 2px}
 .rd-offer-text{display:flex;flex-direction:column;gap:3px;min-width:0}
 .rd-offer-title{font-weight:700;font-size:19px;line-height:1.2;overflow-wrap:anywhere}
+.rd-offer-links{display:flex;gap:0 14px}
+.rd-offer-gap{margin:0;overflow-wrap:anywhere}
+.rd-offer-listed{padding-top:10px;border-top:1px solid var(--rd-hair)}
+.rd-offer-listed .rd-list-row{border-top:0}
 .rd-list{display:flex;flex-direction:column}
 .rd-list-head{padding-bottom:8px}
 .rd-list-row{min-height:60px;padding:6px 0;border:0;border-top:1px solid var(--rd-hair);background:transparent;text-align:left;display:grid;grid-template-columns:14px minmax(0,1fr);gap:14px;align-items:center}

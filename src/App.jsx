@@ -31,13 +31,14 @@ const STORAGE_MODE_KEY='bookCatalog:storageMode:v1';
 const IDB_NAME='the-stacks-catalog-db';
 const IDB_VERSION=1;
 const IDB_STORE='kv';
-const APP_VERSION='3.39.0';
+const APP_VERSION='3.40.0';
 const DEFAULT_SETTINGS={theme:'light',defaultStatus:'unread',defaultCollection:'',defaultLocation:blankLocation(),confirmDestructive:true,autoJsonSnapshot:true,backupReminderDays:14,compactMobile:false,showShortcutHints:true,preferGoogleBooksFallback:true};
 const STATUS=[
   ['unread','Unread'],['want','Want to read'],['reading','Currently reading'],['read','Read'],['dnf','Did not finish'],['reference','Reference only']
 ];
 const STATUS_LABEL=Object.fromEntries(STATUS);
 const CHANGELOG=[
+  {version:'3.40.0',date:'2026-12-26',items:['Phone view: when you finish a volume of a series, the app offers the next one. If it is in your catalogue you can start it right away, if not you can put it on the "Als Nächstes" list. The first book of that list stands below it.','The series comes from the catalogue. For books without one the app asks Open Library while you rate the finished book. Without an answer the offer is the same as before.']},
   {version:'3.39.0',date:'2026-12-26',items:['Missing covers and page counts are looked up in the background, one book at a time, while the app is open and online. Only the exact ISBN counts: books without an ISBN stay as they are, and when the sources contradict each other the gap stays.','What you entered yourself is never replaced, also not when phone and computer are synced.','Phone view: when a stored cover turns out to be an empty picture, the drawn cover is shown.']},
   {version:'3.38.0',date:'2026-12-26',items:['Phone view: when a round of the reading timer ends, you can note the page you stopped at. The next round greets you with it, also on another day and on another device. It is optional, and there is no progress bar.','Once you have read on without noting a new page, the old one is no longer offered as the place to go on from.','The bookmark is part of the sync and of backups. You can correct or remove it in the sheet of a book you are reading.']},
   {version:'3.36.0',date:'2026-12-26',items:['Phone view: a kept sentence can be shared as a picture. The sign beside it draws the cover of its book, in the book\'s colour, with the sentence in the sky over the sea, as a post or as a story.','Long sentences are set smaller. Only what does not fit even then ends with three dots, and the sheet says so.']},
