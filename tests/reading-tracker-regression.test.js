@@ -367,7 +367,7 @@ const root=path.join(__dirname,'..');
   assert.ok(phone.includes("navigator.canShare({files:[file]})")&&phone.includes('download={picture.name}')&&phone.includes("canvas.toBlob(resolve,'image/jpeg',.92)")&&phone.includes("${shape==='story'?'-story':''}.jpg"),'The picture can be shared where the phone allows it and saved everywhere');
   assert.match(phone,/const pace=leaving\?`Auf Wiedersehen, \$\{shownYear\}!`:goal\?goalProgress\(\{goal,done:mine\.length,year,today\}\)\.plan:'';/,'The Jetzt tab shows the pace of this year\'s goal');
   assert.match(phone,/setShelved\(\{id:book\.id,offer:next\?\{kind:'offer',id:next\.id,done:readingTitle\(book\)\}:null\}\)/,'Finishing a book offers the first book of the list');
-  assert.match(phone,/className="rd-cover-button" onClick=\{\(\)=>onOpenQueued\(head\)\}/,'The first book of the list can still be taken off when it is shown as a card');
+  assert.match(phone,/className="rd-cover-button" onClick=\{event=>onOpenQueued\(head,event\.currentTarget\)\}/,'The first book of the list can still be taken off when it is shown as a card');
   assert.match(phone,/sheetBook\.status!=='want'\)\)\)setSheet\(null\);/,'A sheet about a listed book closes when the book left the list elsewhere');
 
   // Catalogue keyboard shortcuts (n = new book, Ctrl+K ...) must not act behind the phone view.
