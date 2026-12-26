@@ -1,0 +1,25 @@
+/* Christmas: from 24 to 26 December the body carries the class "christmas" (useChristmas.js), and slate turns to fir green, coral to red.
+   Only colours change here. Without the class none of these rules apply, so nothing has to be put back. */
+.rd-draw{--rd-bauble:#cf4a3c;--rd-ribbon:#9c3329;--rd-fir:#5c9674;--rd-fir2:#417a5d;--rd-deer:#a9795a}
+.rd-lights-night{--rd-bauble:#ff8a70;--rd-must:#ffd766;--rd-fir:#8fe0b0;--rd-blue2:#a9d2ff}
+.rd-greeting{font-family:var(--rd-heavy,Archivo,'Arial Black',sans-serif);font-stretch:112%;font-weight:900;text-transform:uppercase;fill:#fffaf4}
+
+body.christmas{--blue:#2f6b57;--blue2:#255747}
+body.christmas:not(.theme-dark){--sb-slate:#2f6b57;--sb-coral:#cf4a3c}
+body.christmas .rd-root{--rd-primary:#2f6b57;--rd-title:#a83a30;--rd-coral:#d0574a;--rd-teal:#5f9a7f;--rd-teal2:#8fbf9f}
+body.christmas .rd-root,body.christmas .sb-art{--rd-back:#2f6b57}
+body.christmas.theme-dark{--blue:#9fcfb4;--blue2:#b9dfc9;--sb-slate:#9fcfb4;--sb-coral:#d0574a}
+@media (prefers-color-scheme:dark){
+  body.christmas .rd-root{--rd-primary:#9fcfb4;--rd-title:#f0a08f;--rd-coral:#c4564a;--rd-teal:#4f8a6f;--rd-teal2:#7fb394;--rd-back:#181b2e}
+}
+body.christmas.theme-dark .rd-root{--rd-primary:#9fcfb4;--rd-title:#f0a08f;--rd-coral:#c4564a;--rd-teal:#4f8a6f;--rd-teal2:#7fb394;--rd-back:#181b2e}
+/* The frame of the big window: pillars and sill in fir green. The world inside keeps its own sea. */
+body.christmas .rd-hero{--rd-sea:#3f7a63}
+body.christmas .sb-art{--rd-coral:#d0574a}
+body.christmas.theme-dark .sb-art{--rd-coral:#c4564a;--rd-back:#181b2e}
+
+@media (prefers-reduced-motion:no-preference){
+  /* Written out, because the short form would undo the rest out of sight and under a sheet (reading.css). */
+  .rd-bulbs{animation-name:rdBulbs;animation-duration:4.4s;animation-timing-function:ease-in-out;animation-iteration-count:infinite}
+}
+@keyframes rdBulbs{0%,55%,100%{opacity:1}78%{opacity:.45}}
