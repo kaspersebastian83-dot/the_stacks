@@ -164,7 +164,7 @@ const source=require('./load-production-source');
   assert.match(source,/<h2>Correctly accounted for · \{summary\.accounted\}<\/h2>/,'Section total agrees with the completed-audit headline');
   assert.match(source,/matched automatically by ISBN/,'Automatic ISBN matches remain clearly identified');
   assert.match(source,/marked present manually; these are not ISBN matches/,'Manual confirmations remain visibly distinct from ISBN matches');
-  assert.match(source,/APP_VERSION='3\.32\.0'/);
+  assert.match(source,/APP_VERSION='3\.33\.0'/);
   assert.equal(isbn.toISBN13('0306406152'),'9780306406157');
   console.log('Shelf audit identity, read-only scanning, reconciliation, and exact-Copy correction: PASS');
 })().catch(error=>{console.error(error);process.exitCode=1;});

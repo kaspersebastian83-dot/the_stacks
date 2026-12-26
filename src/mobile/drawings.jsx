@@ -374,15 +374,16 @@ export function ReadingHero({colours,open,goal=0,farewell=null}){
 const CROWN_STARS=[[110,62,.8],[132,34,.9],[150,22,.6],[206,20,.8],[236,56,.8],[200,60,.6],[96,80,.6]];
 // The pediment over the bookcase: a small sky in an arch, with a knob on either shoulder.
 export function ReadingCrown(){
-  const clip='rd-crown-'+useId().replace(/[^a-zA-Z0-9]/g,''),sky=useContext(SkyContext),arch='M78 92 A97 84 0 0 1 272 92 Z';
-  return <svg className="rd-crown rd-draw" viewBox="0 0 350 96" aria-hidden="true" focusable="false">
+  const picture=useRestOutOfSight(),clip='rd-crown-'+useId().replace(/[^a-zA-Z0-9]/g,''),sky=useContext(SkyContext),arch='M78 92 A97 84 0 0 1 272 92 Z';
+  return <svg ref={picture} className="rd-crown rd-draw" viewBox="0 0 350 96" aria-hidden="true" focusable="false">
     <defs><clipPath id={clip}><path d={arch}/></clipPath></defs>
     <g className={'rd-world rd-world-'+sky.phase} clipPath={`url(#${clip})`}>
       <path strokeWidth="1" d={arch} style={fill('sky')}/>
       {sky.phase==='night'&&<Stars list={CROWN_STARS}/>}
       <Light x={175} y={sky.phase==='morning'||sky.phase==='evening'?64:48} size={17} phase={sky.phase} hat={sky.christmas}/>
-      <RainCloud x={126} y={92} size={.52} lift={24}/><RainCloud x={222} y={92} size={.6} lift={24}/>
-      <Birds d="M118 50 q4 -4 7 0 q3 -4 7 0 M214 36 q4 -4 7 0 q3 -4 7 0"/>
+      <g className="rd-drift" style={{'--rd-way':'11px'}}><RainCloud x={126} y={92} size={.52} lift={24}/></g><g className="rd-drift rd-drift-back" style={{'--rd-way':'13px'}}><RainCloud x={222} y={92} size={.6} lift={24}/></g>
+      <g className="rd-hover"><Birds d="M118 50 q4 -4 7 0 q3 -4 7 0 M214 36 q4 -4 7 0 q3 -4 7 0"/></g><g transform="translate(58 -20) scale(.72)">{sky.christmas?<PassingSleigh/>:<PassingBird/>}</g>
+      <Falling kind={sky.falling} left={82} right={268} top={0} bottom={98}/>
     </g>
     {sky.christmas&&<LightChain at={onArch(175,90,91,79,186,354,6)} sag={8} size={2.4} night={sky.phase==='night'}/>}
     <circle cx="46" cy="85" r="6" style={fill('cloud')}/><circle cx="304" cy="85" r="6" style={fill('cloud')}/>
@@ -404,25 +405,28 @@ function Stem({from,to,bend,size,open,fresh}){
   </g>;
 }
 const onStem=([x0,y0],[x1,y1],bend,t)=>{const u=1-t,mix=(a,b,c,d)=>u*u*u*a+3*u*u*t*b+3*u*t*t*c+t*t*t*d;return [mix(x0,x0+bend,x1-bend,x1),mix(y0,y0-(y0-y1)*.4,y1+(y0-y1)*.35,y1)];};
-function Butterfly({x,y}){return <g transform={`translate(${x} ${y}) rotate(18)`}><path strokeWidth="1" d="M0 0 C-4 -9 -12 -9 -11 -2 C-11 3 -4 3 0 0 C4 -9 12 -9 11 -2 C11 3 4 3 0 0Z" style={fill('coral')}/><path strokeWidth="1" d="M0 0 C-3 2 -8 4 -6 8 C-4 10 -1 6 0 2 C1 6 4 10 6 8 C8 4 3 2 0 0Z" style={fill('must')}/><path strokeWidth="1.8" d="M0 -3 V5"/><path strokeWidth=".7" d="M0 -3 q-1 -4 -4 -5 M0 -3 q1 -4 4 -5"/></g>;}
-function Robin({x,y}){return <g transform={`translate(${x} ${y})`}><path strokeWidth="1" d="M8 -1 L17 3 L8 4Z" style={fill('blue2')}/><path strokeWidth="1.1" d="M-9 -6 C-9 -13 0 -14 3 -8 C9 -7 11 0 7 5 C2 9 -6 8 -8 2 C-9 0 -9 -3 -9 -6Z" style={fill('cloud')}/><path strokeWidth=".9" d="M-8 0 C-4 -3 1 -1 1 6.6 C-4 8 -8 5 -8 0Z" style={fill('coral')}/><path strokeWidth=".9" d="M-9 -7 L-13 -5.5 L-8.8 -4.5Z" style={fill('must')}/><circle cx="-4.6" cy="-7.6" r=".9" style={fill('draw')}/><path strokeWidth=".9" d="M0 7.5 v4 M3 7 v4"/></g>;}
-function Ladybird({x,y}){return <g transform={`translate(${x} ${y}) rotate(-18)`}><circle cy="-4.4" r="2" strokeWidth=".8" style={fill('draw')}/><ellipse rx="3.9" ry="4.5" strokeWidth="1" style={fill('coral')}/><path strokeWidth=".8" d="M0 -4.5 V4.5"/>{[[-1.9,-1],[1.9,-1],[-1.7,2],[1.7,2]].map(([dx,dy])=><circle key={dx+' '+dy} cx={dx} cy={dy} r=".7" stroke="none" style={fill('draw')}/>)}</g>;}
+function Butterfly({x,y}){return <g transform={`translate(${x} ${y}) rotate(18)`}><g className="rd-flit"><g className="rd-flutter"><path strokeWidth="1" d="M0 0 C-4 -9 -12 -9 -11 -2 C-11 3 -4 3 0 0 C4 -9 12 -9 11 -2 C11 3 4 3 0 0Z" style={fill('coral')}/><path strokeWidth="1" d="M0 0 C-3 2 -8 4 -6 8 C-4 10 -1 6 0 2 C1 6 4 10 6 8 C8 4 3 2 0 0Z" style={fill('must')}/></g><path strokeWidth="1.8" d="M0 -3 V5"/><path strokeWidth=".7" d="M0 -3 q-1 -4 -4 -5 M0 -3 q1 -4 4 -5"/></g></g>;}
+function Robin({x,y}){return <g transform={`translate(${x} ${y})`}><g className="rd-hop"><path strokeWidth="1" d="M8 -1 L17 3 L8 4Z" style={fill('blue2')}/><path strokeWidth="1.1" d="M-9 -6 C-9 -13 0 -14 3 -8 C9 -7 11 0 7 5 C2 9 -6 8 -8 2 C-9 0 -9 -3 -9 -6Z" style={fill('cloud')}/><path strokeWidth=".9" d="M-8 0 C-4 -3 1 -1 1 6.6 C-4 8 -8 5 -8 0Z" style={fill('coral')}/><path strokeWidth=".9" d="M-9 -7 L-13 -5.5 L-8.8 -4.5Z" style={fill('must')}/><circle cx="-4.6" cy="-7.6" r=".9" style={fill('draw')}/><path strokeWidth=".9" d="M0 7.5 v4 M3 7 v4"/></g></g>;}
+function Ladybird({x,y}){return <g transform={`translate(${x} ${y}) rotate(-18)`}><g className="rd-crawl"><circle cy="-4.4" r="2" strokeWidth=".8" style={fill('draw')}/><ellipse rx="3.9" ry="4.5" strokeWidth="1" style={fill('coral')}/><path strokeWidth=".8" d="M0 -4.5 V4.5"/>{[[-1.9,-1],[1.9,-1],[-1.7,2],[1.7,2]].map(([dx,dy])=><circle key={dx+' '+dy} cx={dx} cy={dy} r=".7" stroke="none" style={fill('draw')}/>)}</g></g>;}
+// Whatever sways in the light wind bends at its foot: a seedling more than a tall stem.
+function Breeze({x=0,y=0,bend,late,children}){return <g className={late?'rd-breeze rd-breeze-late':'rd-breeze'} style={{transformOrigin:`${x}px ${y}px`,'--rd-bend':round(bend)+'deg'}}>{children}</g>;}
 const LEAF_AT={1:[.42,-1],4:[.58,1],9:[.74,-1],10:[.26,1]};
 function LeftGarden({step,fresh}){
   const has=at=>step>=at,is=at=>fresh&&step===at,tall=Math.min(1,step/12);
   const foot=[20,210],head=[round(23+2*tall),round(184-166*tall)],bend=-24*(.3+.7*tall);
+  const leafOn=(at,from,to,way,t,side,look)=>{const [x,y]=onStem(from,to,way,t);return <Sprout key={at} x={x} y={y} fresh={is(at)}><Leaf x={x} y={y} turn={side} {...look}/></Sprout>;};
   return <>
-    {has(5)&&<Sprout x={14} y={210} fresh={is(5)}><Stem from={[14,210]} to={[16,round(146-54*tall)]} bend={18} size={7.5} open={has(8)} fresh={is(8)}/></Sprout>}
-    <Stem from={foot} to={head} bend={bend} size={round(6+3*tall)} open={has(3)} fresh={is(3)}/>
-    {Object.entries(LEAF_AT).filter(([at])=>has(Number(at))).map(([at,[t,side]])=>{const [x,y]=onStem(foot,head,bend,t);return <Sprout key={at} x={x} y={y} fresh={is(Number(at))}><Leaf x={x} y={y} length={13+9*tall} width={5+2*tall} turn={side*58} colour="teal2"/></Sprout>;})}
-    {has(7)&&<Sprout x={26} y={210} fresh={is(7)}><Leaf x={26} y={210} length={56} width={14} turn={-18} colour="teal2"/></Sprout>}
-    {has(12)&&<Sprout x={34} y={210} fresh={is(12)}><Stem from={[34,210]} to={[44,168]} bend={-6} size={6.5} open/></Sprout>}
+    {has(5)&&<Breeze x={14} y={210} bend={1.4} late><Sprout x={14} y={210} fresh={is(5)}><Stem from={[14,210]} to={[16,round(146-54*tall)]} bend={18} size={7.5} open={has(8)} fresh={is(8)}/></Sprout>
+      {[[15,.5,-62],[17,.3,62]].filter(([at])=>has(at)).map(([at,t,side])=>leafOn(at,[14,210],[16,92],18,t,side,{length:16,width:5.5,colour:'mint'}))}</Breeze>}
+    <Breeze x={20} y={210} bend={4-3*tall}><Stem from={foot} to={head} bend={bend} size={round(6+3*tall)} open={has(3)} fresh={is(3)}/>
+      {Object.entries(LEAF_AT).filter(([at])=>has(Number(at))).map(([at,[t,side]])=>leafOn(Number(at),foot,head,bend,t,side*58,{length:13+9*tall,width:5+2*tall,colour:'teal2'}))}</Breeze>
+    {has(7)&&<Breeze x={26} y={210} bend={2} late><Sprout x={26} y={210} fresh={is(7)}><Leaf x={26} y={210} length={56} width={14} turn={-18} colour="teal2"/></Sprout>
+      {has(16)&&<Sprout x={19} y={186} fresh={is(16)}><Ladybird x={19} y={186}/></Sprout>}</Breeze>}
+    {has(12)&&<Breeze x={34} y={210} bend={2.6}><Sprout x={34} y={210} fresh={is(12)}><Stem from={[34,210]} to={[44,168]} bend={-6} size={6.5} open/></Sprout></Breeze>}
     {has(2)&&<Sprout x={52} y={209} fresh={is(2)}><Mushroom x={52} y={209} size={1.15}/></Sprout>}
     {has(6)&&<Sprout x={66} y={210} fresh={is(6)}><Mushroom x={66} y={210} size={.8}/></Sprout>}
     {has(11)&&<Sprout x={39} y={210} fresh={is(11)}><Mushroom x={39} y={210} size={.65}/></Sprout>}
-    {has(13)&&<Sprout x={8} y={210} fresh={is(13)}><Leaf x={8} y={210} length={36} width={9} turn={-24} colour="mint"/></Sprout>}
-    {[[15,.5,-1],[17,.3,1]].filter(([at])=>has(at)).map(([at,t,side])=>{const [x,y]=onStem([14,210],[16,92],18,t);return <Sprout key={at} x={x} y={y} fresh={is(at)}><Leaf x={x} y={y} length={16} width={5.5} turn={side*62} colour="mint"/></Sprout>;})}
-    {has(16)&&<Sprout x={19} y={186} fresh={is(16)}><Ladybird x={19} y={186}/></Sprout>}
+    {has(13)&&<Breeze x={8} y={210} bend={2.6}><Sprout x={8} y={210} fresh={is(13)}><Leaf x={8} y={210} length={36} width={9} turn={-24} colour="mint"/></Sprout></Breeze>}
     {has(14)&&<Sprout x={60} y={190} fresh={is(14)}><Butterfly x={60} y={186}/></Sprout>}
   </>;
 }
@@ -431,52 +435,73 @@ function RightGarden({step,fresh}){
   const grown=RIGHT_GROWTH.slice(0,step),count=kind=>grown.filter(entry=>entry===kind).length,last=fresh&&step<=RIGHT_GROWTH.length?grown[step-1]:'';
   const leaves=count('leaf'),blooms=count('bloom'),height=20+leaves*13,at=pair=>-(18+pair*27),size=pair=>1-.4*pair/5;
   return <>
-    <g transform="translate(38 196) rotate(3)">
+    <g transform="translate(38 196) rotate(3)"><Breeze bend={Math.max(1,4.4-leaves*.27)}>
       <path strokeWidth="1.5" d={`M0 0 V${-height}`}/>
       {Array.from({length:leaves},(_,index)=>{const pair=Math.floor(index/2);return <Sprout key={index} x={0} y={at(pair)} fresh={last==='leaf'&&index===leaves-1}><Leaf x={0} y={at(pair)} length={28*size(pair)} width={8*size(pair)} turn={index%2?-60:60} colour="blue2"/></Sprout>;})}
       <Leaf x={0} y={-height} length={15} width={4.4} turn={0} colour="blue2"/>
       {[[4,-1],[2,1],[5,1]].slice(0,blooms).map(([pair,side],index)=>{const x=side*22*size(pair),y=at(pair)-13*size(pair);return <Sprout key={'b'+index} x={x} y={y} fresh={last==='bloom'&&index===blooms-1}><circle cx={round(x)} cy={round(y)} r="5" style={fill('cloud')}/><circle cx={round(x)} cy={round(y)} r="1.7" strokeWidth=".8" style={fill('must')}/></Sprout>;})}
       {count('robin')>0&&<Sprout x={-14} y={-70} fresh={last==='robin'}><Robin x={-13} y={-82}/></Sprout>}
-    </g>
-    <Sprout x={16} y={196} fresh={last==='grass'}><Grass x={16} y={196} blades={count('grass')?5:2} length={count('grass')?40:18}/></Sprout>
-    {count('blade')>0&&<Sprout x={52} y={196} fresh={last==='blade'}><Leaf x={52} y={196} length={44} width={11} turn={12} colour="teal"/></Sprout>}
+    </Breeze></g>
+    <Breeze x={16} y={196} bend={3} late><Sprout x={16} y={196} fresh={last==='grass'}><Grass x={16} y={196} blades={count('grass')?5:2} length={count('grass')?40:18}/></Sprout></Breeze>
+    {count('blade')>0&&<Breeze x={52} y={196} bend={2.4}><Sprout x={52} y={196} fresh={last==='blade'}><Leaf x={52} y={196} length={44} width={11} turn={12} colour="teal"/></Sprout></Breeze>}
   </>;
 }
 export function ReadingPlant({side,books=0}){
-  if(side==='left')return <svg className="rd-plant rd-plant-left rd-draw" viewBox="0 0 74 210" aria-hidden="true" focusable="false"><LeftGarden step={Math.floor(books/2)} fresh={books>0&&books%2===0}/></svg>;
-  return <svg className="rd-plant rd-plant-right rd-draw" viewBox="0 0 62 196" aria-hidden="true" focusable="false"><RightGarden step={Math.ceil(books/2)} fresh={books%2===1}/></svg>;
+  const picture=useRestOutOfSight();
+  if(side==='left')return <svg ref={picture} className="rd-plant rd-plant-left rd-draw" viewBox="0 0 74 210" aria-hidden="true" focusable="false"><LeftGarden step={Math.floor(books/2)} fresh={books>0&&books%2===0}/></svg>;
+  return <svg ref={picture} className="rd-plant rd-plant-right rd-draw" viewBox="0 0 62 196" aria-hidden="true" focusable="false"><RightGarden step={Math.ceil(books/2)} fresh={books%2===1}/></svg>;
 }
 
 // The year as a landscape: for every month a stack of the books finished in it, with a flag on the best month.
 // months are twelve {label,colours}.
+// It lives like the sea of the year: the same sky, the stacks come up from January to December and then rock one after the other, a paper boat sails through the months.
+const LAND_LIGHT={morning:{x:112,y:102,size:22},day:{x:288,y:50,size:23},evening:{x:270,y:104,size:26},night:{x:288,y:50,size:21}};
+const LAND_STARS=[[30,30,.9],[62,58,.7],[112,24,1.1],[150,48,.7],[196,26,.9],[232,56,1.1],[326,92,.7],[24,96,.8],[330,22,.8],[92,78,.6]];
+function PaperBoat(){
+  return <g className="rd-boat"><g className="rd-boat-rock">
+    <path strokeWidth="1.2" style={{stroke:'var(--rd-foam)'}} opacity=".7" d="M-19 3.4 h-13 M-17 6.4 h-20 M16 5 h8"/>
+    <path strokeWidth="1.1" d="M0 -20 L11 -4 H-11Z" style={fill('cloud')}/><path strokeWidth=".8" d="M0 -20 V-4"/>
+    <path strokeWidth="1.1" d="M-19 -8 L0 -3 L19 -8 L12 4 H-12Z" style={fill('snow')}/><path strokeWidth=".8" d="M0 -3 L-5 4 M0 -3 L5 4"/>
+  </g></g>;
+}
 export function ReadingLandscape({months,label}){
-  const clip='rd-land-'+useId().replace(/[^a-zA-Z0-9]/g,'');
+  const picture=useRestOutOfSight(),sky=useContext(SkyContext),high=LAND_LIGHT[sky.phase],clip='rd-land-'+useId().replace(/[^a-zA-Z0-9]/g,'');
+  // The cap of Christmas needs room above the sun.
+  const light=sky.christmas&&high.y<90?{...high,y:high.y+14}:high;
   const sea=150,foot=304,base=264,most=Math.max(1,...months.map(month=>month.colours.length)),tall=Math.min(15,190/most);
-  const best=months.findIndex(month=>month.colours.length===most&&month.colours.length>0);
+  const best=months.findIndex(month=>month.colours.length===most&&month.colours.length>0),at=index=>round(30+index*26.4);
   const frame=`M5 5 H345 V${foot} H5 Z`;
-  return <svg className="rd-land rd-draw" viewBox="0 0 350 346" role="img" aria-label={label} focusable="false">
-    <defs><clipPath id={clip}><path d={frame}/></clipPath></defs>
+  return <svg ref={picture} className="rd-land rd-draw" viewBox="0 0 350 346" role="img" aria-label={label} focusable="false">
+    <defs><clipPath id={clip}><path d={frame}/></clipPath><clipPath id={clip+'line'}><rect x="0" y="0" width="350" height={base+.7}/></clipPath><clipPath id={clip+'whale'}><rect x="0" y="0" width="350" height="185"/></clipPath></defs>
     <g clipPath={`url(#${clip})`}>
+      <g className={'rd-world rd-world-'+sky.phase}>
       <rect x="3" y="3" width="344" height={foot} stroke="none" style={fill('sky')}/>
-      <Sun x={288} y={50} size={23}/>
+      {sky.phase==='night'&&<Stars list={LAND_STARS}/>}
+      <Light {...light} phase={sky.phase} hat={sky.christmas}/>
       <path d={`M14 ${sea} L40 ${sea-30} L54 ${sea-18} L72 ${sea-27} L94 ${sea}Z`} style={fill('coral')}/><path strokeWidth=".8" d={`M40 ${sea-30} L46 ${sea-12} M72 ${sea-27} L70 ${sea-10}`}/>
-      <Cloud x={190} y={sea} size={1.4}/><Cloud x={76} y={sea} size={.8}/><Cloud x={304} y={sea} size={.78}/>
-      <Birds d="M96 46 q6 -6 11 0 q5 -6 11 0 M144 72 q5 -5 9 0 q4 -5 9 0 M60 84 q4 -4 7 0 q3 -4 7 0"/>
+      <g className="rd-drift rd-drift-slow"><Cloud x={190} y={sea} size={1.4}/></g><g className="rd-drift"><RainCloud x={76} y={sea} size={.8} lift={38}/></g><g className="rd-drift rd-drift-back"><RainCloud x={304} y={sea} size={.78} lift={38}/></g>
+      <g className="rd-hover"><Birds d="M96 46 q6 -6 11 0 q5 -6 11 0 M144 72 q5 -5 9 0 q4 -5 9 0 M60 84 q4 -4 7 0 q3 -4 7 0"/></g><g transform="translate(-26 -24) scale(1.16 1)">{sky.christmas?<PassingSleigh/>:<PassingBird/>}</g>
+      <Falling kind={sky.falling} left={5} right={345} top={-4} bottom={sea+6}/>
       <rect x="3" y={sea} width="344" height={foot-sea} stroke="none" style={fill('sea')}/><path d={`M5 ${sea} H345`}/>
-      <path strokeWidth="1" opacity=".55" style={{stroke:'var(--rd-foam)'}} d={`M22 ${sea+14} h16 M298 ${sea+20} h20 M150 ${sea+12} h12 M214 ${sea+26} h14 M82 ${sea+30} h10`}/>
-      {months.map((month,index)=>{
-        const x=round(30+index*26.4),stack=tower({x,base,colours:month.colours,width:23,height:tall,loose:tall>=9?1.4:0,salt:index});
-        return <g key={index}>
-          <Ripple x={x} y={base} size={10}/>
-          {month.colours.length?stack.books:<path strokeWidth="1" d={`M${x-7} ${base} q3 -9 8 -6 q5 -2 6 6Z`} style={fill('rock')}/>}
-          {index===best&&<g><path d={`M${x} ${round(stack.top)} v-24`}/><path d={`M${x} ${round(stack.top-24)} l15 5.5 l-15 5.5Z`} style={fill('coral')}/></g>}
-        </g>;
-      })}
+      <path className="rd-swell" strokeWidth="1" opacity=".55" style={{stroke:'var(--rd-foam)'}} d={`M22 ${sea+14} h16 M298 ${sea+20} h20 M150 ${sea+12} h12 M214 ${sea+26} h14 M82 ${sea+30} h10 M40 ${sea+62} h14 M172 ${sea+72} h12 M286 ${sea+66} h16`}/>
+      {(sky.phase==='evening'||sky.phase==='night')&&<path className="rd-swell" strokeWidth="1.8" style={{stroke:'var(--rd-sun)'}} d={`M${light.x-14} ${sea+7} h28 M${light.x-9} ${sea+13} h20 M${light.x-12} ${sea+19} h15 M${light.x-4} ${sea+37} h12`}/>}
+      {sky.whale>0&&<g clipPath={`url(#${clip}whale)`}><Whale key={sky.whale} after={sky.whaleAfter} hat={sky.christmas}/></g>}
+      <PaperBoat/>
+      {months.map((month,index)=><g key={index}><Ripple x={at(index)} y={base} size={10}/>{!month.colours.length&&<path strokeWidth="1" d={`M${round(at(index)-7)} ${base} q3 -9 8 -6 q5 -2 6 6Z`} style={fill('rock')}/>}</g>)}
+      <g clipPath={`url(#${clip}line)`}>{months.map((month,index)=>{
+        if(!month.colours.length)return null;
+        const x=at(index),stack=tower({x,base,colours:month.colours,width:23,height:tall,loose:tall>=9?1.4:0,salt:index}),top=round(stack.top-24);
+        return <g key={index} className="rd-month-rise" style={{'--rd-deep':round(base-stack.top+34)+'px',animationDelay:`${index*70}ms`}}><g className="rd-month-rock" style={{transformOrigin:`${x}px ${base}px`,animationDelay:`${round(index*.42-9)}s`}}>
+          {stack.books}
+          {index===best&&<g><path style={{stroke:'var(--rd-place)'}} d={`M${x} ${round(stack.top)} v-24`}/><path className="rd-flag" style={{...fill('coral'),transformOrigin:`${x}px ${top+5.5}px`}} d={`M${x} ${top} l15 5.5 l-15 5.5Z`}/></g>}
+        </g></g>;
+      })}</g>
+      </g>
       <path d={`M3 ${foot} V${foot-16} Q40 ${foot-27} 84 ${foot-13} T180 ${foot-11} T270 ${foot-16} T347 ${foot-13} V${foot}Z`} style={fill('teal2')}/>
-      <Grass x={26} y={foot} blades={4} colour="teal" length={32}/><Mushroom x={52} y={foot-3}/><Grass x={322} y={foot} blades={4} colour="mint" length={30}/><Leaf x={298} y={foot} length={34} width={9} turn={-22} colour="teal"/>
+      <Breeze x={26} y={foot} bend={2.8}><Grass x={26} y={foot} blades={4} colour="teal" length={32}/></Breeze><Mushroom x={52} y={foot-3}/><Breeze x={316} y={foot} bend={2.8} late><Grass x={322} y={foot} blades={4} colour="mint" length={30}/><Leaf x={298} y={foot} length={34} width={9} turn={-22} colour="teal"/></Breeze>
     </g>
     <Frame d={frame}/>
-    {months.map((month,index)=><g key={index} aria-hidden="true"><text x={round(30+index*26.4)} y={foot+19} textAnchor="middle" fontSize="11" fontWeight="700" style={{fill:'var(--rd-muted)'}}>{month.label}</text>{month.colours.length>0&&<text x={round(30+index*26.4)} y={foot+35} textAnchor="middle" fontSize="12" fontWeight="700" style={{fill:'var(--rd-ink)'}}>{month.colours.length}</text>}</g>)}
+    {months.map((month,index)=><g key={index} aria-hidden="true"><text x={at(index)} y={foot+19} textAnchor="middle" fontSize="11" fontWeight="700" style={{fill:'var(--rd-muted)'}}>{month.label}</text>{month.colours.length>0&&<text x={at(index)} y={foot+35} textAnchor="middle" fontSize="12" fontWeight="700" style={{fill:'var(--rd-ink)'}}>{month.colours.length}</text>}</g>)}
   </svg>;
 }
 

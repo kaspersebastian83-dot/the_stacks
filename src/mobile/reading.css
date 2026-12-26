@@ -128,9 +128,36 @@ body.theme-dark .rd-world-night{--rd-sky:#272c4c;--rd-glow:#343b62;--rd-cloud:#9
   .rd-year-light{animation:rdYearLight 5.6s linear both}
   .rd-rise{animation:rdPlaces 1.6s cubic-bezier(.2,.8,.3,1) .3s backwards}
   .rd-plate-turn{animation:rdPlateTurn .7s ease-out}
+  /* The landscape of the year. */
+  .rd-month-rise{animation:rdMonthUp .9s cubic-bezier(.2,.85,.3,1.04) backwards}
+  .rd-month-rock{animation:rdBob 6.2s ease-in-out infinite}
+  .rd-flag{animation:rdFlag 2.4s ease-in-out infinite}
+  .rd-boat{animation:rdBoat 80s linear -21s infinite}
+  .rd-boat-rock{animation:rdBoatRock 4.4s ease-in-out infinite alternate}
+  .rd-breeze{animation:rdBreeze 5.4s ease-in-out infinite alternate}
+  .rd-breeze-late{animation-delay:-3.1s}
+  /* The bookcase: butterfly, robin and ladybird, and the stars on this year's spines. */
+  .rd-flit{animation:rdFlit 27s ease-in-out 6s infinite}
+  .rd-flutter{animation:rdFlutter 3s ease-in-out infinite}
+  .rd-hop{animation:rdHop 11s ease-in-out infinite}
+  .rd-case .rd-spine-star{overflow:visible}
+  .rd-case .rd-spine-star path{transform-origin:6.5px 6.9px;animation:rdStar 9s ease-in-out infinite}
+  .rd-case .rd-spine:nth-child(2n) .rd-spine-star path{animation-delay:-3.4s}.rd-case .rd-spine:nth-child(3n) .rd-spine-star path{animation-delay:-6.1s}
+  .rd-crawl{animation:rdCrawl 19s ease-in-out infinite alternate}
+  .rd-root:has(.rd-sheet-wrap) .rd-land *,.rd-root:has(.rd-sheet-wrap) .rd-case *{animation-play-state:paused}
   .rd-world *{transition:fill 1.6s ease,stroke 1.6s ease}
   .rd-resting *,.rd-root:has(.rd-sheet-wrap) .rd-crown *,.rd-root:has(.rd-sheet-wrap) .rd-hero *{animation-play-state:paused}
 }
+@keyframes rdMonthUp{from{transform:translateY(var(--rd-deep))}to{transform:none}}
+@keyframes rdFlag{0%,100%{transform:skewY(-7deg)}50%{transform:skewY(8deg) scaleX(.84)}}
+@keyframes rdBoat{from{transform:translate(-32px,214px)}to{transform:translate(384px,204px)}}
+@keyframes rdBoatRock{from{transform:translateY(-1px) rotate(-4deg)}to{transform:translateY(1.5px) rotate(4deg)}}
+@keyframes rdBreeze{from{transform:rotate(calc(-1*var(--rd-bend)))}to{transform:rotate(var(--rd-bend))}}
+@keyframes rdStar{0%,84%,100%{transform:none}90%{transform:scale(1.32) rotate(16deg)}95%{transform:scale(.95) rotate(-5deg)}}
+@keyframes rdFlit{0%,66%,100%{transform:none}71%{transform:translate(20px,-34px) rotate(14deg)}78%{transform:translate(52px,-58px) rotate(-8deg)}85%{transform:translate(30px,-86px) rotate(-26deg)}93%{transform:translate(-8px,-40px) rotate(10deg)}}
+@keyframes rdFlutter{0%,30%,44%,58%,72%,86%,100%{transform:none}37%,51%,65%,79%,93%{transform:scaleX(.35)}}
+@keyframes rdHop{0%,52%,60%,68%,100%{transform:none}56%{transform:translate(-1.5px,-5px)}64%{transform:translate(1px,-4px)}20%,34%{transform:rotate(-7deg)}24%,30%{transform:rotate(5deg)}}
+@keyframes rdCrawl{0%,12%{transform:none}50%{transform:translate(-1.5px,-9px) rotate(-10deg)}62%{transform:translate(-1.5px,-9px) rotate(12deg)}100%{transform:translate(1.5px,-16px)}}
 @keyframes rdRocket{0%{transform:translateY(var(--rd-climb));opacity:0}1%{opacity:1}10%{transform:none;opacity:1}10.5%,100%{transform:none;opacity:0}}
 @keyframes rdBurst{0%,10%{transform:scale(.05);opacity:0;animation-timing-function:cubic-bezier(.1,.8,.3,1)}11%{opacity:1}20%{transform:scale(1);opacity:1;animation-timing-function:ease-in}26%{transform:translateY(1.5px) scale(1.03);opacity:1}37%,100%{transform:translateY(10px) scale(1.06);opacity:0}}
 @keyframes rdGleam{0%,10%{opacity:0}14%{opacity:.6}24%{opacity:.5}35%,100%{opacity:0}}
@@ -275,6 +302,7 @@ body.theme-dark .rd-world-night{--rd-sky:#272c4c;--rd-glow:#343b62;--rd-cloud:#9
 /* The year as a landscape: a stack of lying books for every month. */
 .rd-chart{display:flex;flex-direction:column;gap:0}
 .rd-land{display:block;width:100%;height:auto}
+.rd-boat{transform:translate(116px,210px)}
 .rd-land text{font-family:inherit;stroke:none}
 .rd-facts{display:flex;flex-direction:column}
 .rd-fact{display:grid;grid-template-columns:20px minmax(0,1fr);gap:14px;align-items:center;padding:13px 0;border-top:1px solid var(--rd-hair)}
