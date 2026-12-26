@@ -10,18 +10,19 @@ export const YEAR_PICTURE_FORMATS={
 export const YEAR_PICTURE=YEAR_PICTURE_FORMATS.post;
 const EDGE=64,SIDE=20,TOP=22,PAD=10,BOARD=12,CROWN=14,PLINTH=26,OVER=10;
 // The storybook palette of reading.css, as plain colours: paper, ink, slate and a few pastels.
-const PAPER='#f1ece2',PLATE='#e9e2d5',LINE='#3a3f5c',SLATE='#60668a',MUTED='#565c82',TEXT='#33385a',CLOUD='#fcf6ee',CORAL='#e7a08e',MUSTARD='#ebc65a',TEAL='#74a3a1',TEAL2='#a3c8c0';
-const HEAVY='900 expanded',HEAVY_FACE='Archivo, "Arial Black", Impact, sans-serif',SANS='Montserrat, "DM Sans", system-ui, sans-serif';
+export const PAPER='#f1ece2',PLATE='#e9e2d5',LINE='#3a3f5c',SLATE='#60668a',MUTED='#565c82',TEXT='#33385a',CLOUD='#fcf6ee',CORAL='#e7a08e',MUSTARD='#ebc65a',TEAL='#74a3a1',TEAL2='#a3c8c0';
+export const HEAVY='900 expanded',HEAVY_FACE='Archivo, "Arial Black", Impact, sans-serif',SANS='Montserrat, "DM Sans", system-ui, sans-serif';
 
-export async function loadPictureFonts(){
+// `text` are the words to be drawn, so that letters outside the basic set are loaded too.
+export async function loadPictureFonts(text){
   if(!document.fonts?.load)return;
-  try{await Promise.all(['900 expanded 120px Archivo','600 20px Montserrat','700 40px Montserrat','500 30px Montserrat'].map(font=>document.fonts.load(font)));}catch(error){/* the fallback faces are drawn instead */}
+  try{await Promise.all(['900 expanded 120px Archivo','600 20px Montserrat','700 40px Montserrat','500 30px Montserrat'].map(font=>document.fonts.load(font,text||undefined)));}catch(error){/* the fallback faces are drawn instead */}
 }
 
 function roundedTop(ctx,x,y,width,height,radius){
   ctx.beginPath();ctx.moveTo(x,y+height);ctx.lineTo(x,y+radius);ctx.quadraticCurveTo(x,y,x+radius,y);ctx.lineTo(x+width-radius,y);ctx.quadraticCurveTo(x+width,y,x+width,y+radius);ctx.lineTo(x+width,y+height);ctx.closePath();
 }
-function rounded(ctx,x,y,width,height,radius){ctx.beginPath();ctx.moveTo(x+radius,y);ctx.arcTo(x+width,y,x+width,y+height,radius);ctx.arcTo(x+width,y+height,x,y+height,radius);ctx.arcTo(x,y+height,x,y,radius);ctx.arcTo(x,y,x+width,y,radius);ctx.closePath();}
+export function rounded(ctx,x,y,width,height,radius){ctx.beginPath();ctx.moveTo(x+radius,y);ctx.arcTo(x+width,y,x+width,y+height,radius);ctx.arcTo(x+width,y+height,x,y+height,radius);ctx.arcTo(x,y+height,x,y,radius);ctx.arcTo(x,y,x+width,y,radius);ctx.closePath();}
 // A title reads from the foot of the spine to its head. Long titles take two lines, the first one on the left.
 function titleLines(ctx,title,room){
   if(ctx.measureText(title).width<=room)return [title];
@@ -32,7 +33,7 @@ function titleLines(ctx,title,room){
   }
   return best?best.lines:[title];
 }
-const stroke=(ctx,width)=>{ctx.lineWidth=width;ctx.strokeStyle=LINE;ctx.lineJoin='round';ctx.lineCap='round';ctx.stroke();};
+export const stroke=(ctx,width)=>{ctx.lineWidth=width;ctx.strokeStyle=LINE;ctx.lineJoin='round';ctx.lineCap='round';ctx.stroke();};
 function star(ctx,x,y,size,line){
   ctx.beginPath();
   for(let point=0;point<10;point++){const r=point%2?size*.45:size,angle=-Math.PI/2+point*Math.PI/5;ctx[point?'lineTo':'moveTo'](x+r*Math.cos(angle),y+r*Math.sin(angle));}
@@ -73,7 +74,7 @@ function drawSpine(ctx,entry,scale,colours){
 }
 
 // A fine speckle of paper grain, the same on every device. It also keeps the flat colours from banding when an app compresses the picture.
-function speckle(ctx,canvas,width,height){
+export function speckle(ctx,canvas,width,height){
   const tile=canvas.ownerDocument?.createElement?.('canvas');if(!tile)return;
   tile.width=tile.height=160;const tileCtx=tile.getContext('2d'),image=tileCtx.createImageData(160,160);
   let seed=11;const next=()=>(seed=(seed*16807)%2147483647)/2147483647;
@@ -82,7 +83,7 @@ function speckle(ctx,canvas,width,height){
   ctx.fillStyle=ctx.createPattern(tile,'repeat');ctx.fillRect(0,0,width,height);
 }
 // Diagonal ink hatching inside a rectangle.
-function hatch(ctx,x,y,width,height,step,alpha=1,line=1.6){
+export function hatch(ctx,x,y,width,height,step,alpha=1,line=1.6){
   ctx.save();ctx.beginPath();ctx.rect(x,y,width,height);ctx.clip();ctx.globalAlpha=alpha;ctx.beginPath();
   for(let at=step;at<width+height;at+=step){ctx.moveTo(x+at,y);ctx.lineTo(x+at-height,y+height);}
   stroke(ctx,line);ctx.restore();
@@ -90,27 +91,27 @@ function hatch(ctx,x,y,width,height,step,alpha=1,line=1.6){
 // A plate with an ink outline: the boards, the crown and the plinth of the case.
 function plate(ctx,x,y,width,height,colour=PLATE,line=3){ctx.beginPath();ctx.rect(x,y,width,height);ctx.fillStyle=colour;ctx.fill();stroke(ctx,line);}
 // The small things that grow around the case.
-function leaf(ctx,x,y,length,width,turn,colour,rib=true){
+export function leaf(ctx,x,y,length,width,turn,colour,rib=true){
   ctx.save();ctx.translate(x,y);ctx.rotate(turn*Math.PI/180);
   ctx.beginPath();ctx.moveTo(0,0);ctx.bezierCurveTo(width,-length*.25,width,-length*.7,0,-length);ctx.bezierCurveTo(-width,-length*.7,-width,-length*.25,0,0);ctx.closePath();ctx.fillStyle=colour;ctx.fill();stroke(ctx,3);
   if(rib){ctx.beginPath();ctx.moveTo(0,-length*.1);ctx.lineTo(0,-length*.8);stroke(ctx,2);}
   ctx.restore();
 }
-function branch(ctx,x,y,height,pairs,turn,colour,length=64,width=18){
+export function branch(ctx,x,y,height,pairs,turn,colour,length=64,width=18){
   ctx.save();ctx.translate(x,y);ctx.rotate(turn*Math.PI/180);
   ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,-height);stroke(ctx,3.6);
   for(let pair=0;pair<pairs;pair++){const at=(pair+.6)/pairs,size=1-.45*at;leaf(ctx,0,-height*at,length*size,width*size,-60,colour);leaf(ctx,0,-height*at,length*size,width*size,60,colour);}
   leaf(ctx,0,-height,length*.6,width*.6,0,colour);
   ctx.restore();
 }
-function bud(ctx,x0,y0,x1,y1,bend,size){
+export function bud(ctx,x0,y0,x1,y1,bend,size){
   const path=()=>{ctx.beginPath();ctx.moveTo(x0,y0);ctx.bezierCurveTo(x0+bend,y0-(y0-y1)*.4,x1-bend,y1+(y0-y1)*.35,x1,y1);};
   path();stroke(ctx,9);path();ctx.lineWidth=4.6;ctx.strokeStyle=TEAL;ctx.stroke();
   leaf(ctx,x1,y1+5,size*1.5,size*.6,-140,TEAL,false);leaf(ctx,x1,y1+5,size*1.5,size*.6,140,TEAL,false);
   ctx.beginPath();ctx.arc(x1,y1-size*.55,size,0,Math.PI*2);ctx.fillStyle=CLOUD;ctx.fill();stroke(ctx,3);
   ctx.beginPath();ctx.moveTo(x1-size*.5,y1-size*.7);ctx.quadraticCurveTo(x1,y1-size*1.2,x1+size*.5,y1-size*.7);stroke(ctx,2);
 }
-function mushroom(ctx,x,y,size){
+export function mushroom(ctx,x,y,size){
   rounded(ctx,x-5.5*size,y-22*size,11*size,22*size,3);ctx.fillStyle=CLOUD;ctx.fill();stroke(ctx,2.6);
   ctx.beginPath();ctx.moveTo(x-20*size,y-20*size);ctx.quadraticCurveTo(x,y-58*size,x+20*size,y-20*size);ctx.closePath();ctx.fillStyle=MUSTARD;ctx.fill();stroke(ctx,2.8);
   [[-6,-30,2.8],[7,-28,2.2]].forEach(([dx,dy,r])=>{ctx.beginPath();ctx.arc(x+dx*size,y+dy*size,r*size,0,Math.PI*2);ctx.fillStyle=CLOUD;ctx.fill();stroke(ctx,1.5);});
