@@ -1,6 +1,6 @@
 import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {isValidISBN,normalizeISBN} from "../core/isbn.mjs";
-import {READING_GOAL_MAX,READING_GOAL_MIN,booksLabel,clampReadingGoal,currentlyReading,finishReadingPatch,formatReadingDay,formatReadingNumber,goalPace,goalProgress,localISODate,lookBackMonth,monthReview,nextPicks,pickPool,putAsidePatch,queueCandidates,queueFirstPatch,queuePatch,readInYear,readingBookPages,readingCalendar,readingDate,readingGoalFor,readingMonths,readingPeriods,readingShelves,readingTime,shelfLayout,shopCheck,shopHeadline,shopSearch,shopStatus,spineColourIndex,startBookPatch,startCandidates,startedAgo,suggestedReadingGoal,unqueuePatch,upNext,yearPictureFacts,yearPictureMonths,yearReview} from "../core/reading.mjs";
+import {READING_GOAL_MAX,READING_GOAL_MIN,booksLabel,clampReadingGoal,currentlyReading,finishReadingPatch,formatReadingDay,formatReadingNumber,goalPace,goalProgress,localISODate,lookBackMonth,monthBooksTime,monthReview,monthTotals,nextPicks,pickPool,putAsidePatch,queueCandidates,queueFirstPatch,queuePatch,readInYear,readingBookPages,readingCalendar,readingDate,readingGoalFor,readingMonths,readingPeriods,readingShelves,readingTime,shelfLayout,shopCheck,shopHeadline,shopSearch,shopStatus,spineColourIndex,startBookPatch,startCandidates,startedAgo,suggestedReadingGoal,unqueuePatch,upNext,yearPictureFacts,yearPictureMonths,yearReview} from "../core/reading.mjs";
 import {YEAR_PICTURE_FORMATS,drawYearPicture,loadPictureFonts} from "./yearPicture.js";
 import {ReadingCrown,ReadingHero,ReadingLandscape,ReadingLighthouse,ReadingMonthStack,ReadingPickScene,ReadingPlant,ReadingQuoteArt,ReadingSpineStar,ReadingSun,ReadingVignette,SkyContext} from "./drawings.jsx";
 import {fitDaysPatch} from "../core/reading-days.mjs";
@@ -326,6 +326,7 @@ function ReadingMonthSheet({books,month,today,onMonth,onOpen,onClose}){
   const review=useMemo(()=>monthReview(books,month,today),[books,month,today]);
   const months=useMemo(()=>readingMonths(books,today),[books,today]);
   const calendar=useMemo(()=>readingCalendar(books,month,today),[books,month,today]);
+  const totals=monthTotals(review,calendar),booksTime=monthBooksTime(review);
   const at=months.indexOf(month),older=months[at+1],newer=at>0?months[at-1]:'';
   const name=key=>monthReview(books,key,today).label;
   const facts=[];
@@ -333,7 +334,12 @@ function ReadingMonthSheet({books,month,today,onMonth,onOpen,onClose}){
   if(review.fastest)facts.push({key:'Am schnellsten gelesen',book:review.fastest.book,detail:review.fastest.days===1?'An einem Tag':`In ${formatReadingNumber(review.fastest.days)} Tagen`});
   return <ReadingSheet title={`Dein ${review.label}`} onClose={onClose}>
     {calendar&&<ReadingCalendar key={month} calendar={calendar} label={review.label}/>}
-    <div className={'rd-month-sum'+(calendar?' rd-month-books':'')}><strong>{review.count?`${booksLabel(review.count)}${review.running?' bisher':''}`:review.running?'Noch kein Buch fertig gelesen':'Kein Buch fertig gelesen'}{review.pages>0?`, ${formatReadingNumber(review.pages)} Seiten`:''}</strong>{review.time.line&&<span>{review.time.line}{review.time.noted===review.count?review.count===1?' für dieses Buch':' für diese Bücher':''}</span>}{review.comparison&&<span className="rd-quiet">{review.comparison}</span>}</div>
+    <div className={'rd-month-sum'+(calendar?' rd-month-books':'')}>
+      {totals.length>0&&<dl className="rd-totals">{totals.map(total=><div key={total.key}><dt>{total.label}</dt><dd>{total.parts.map(({value,unit},index)=><React.Fragment key={index}>{index>0&&' '}{value}{unit&&<small> {unit}</small>}</React.Fragment>)}</dd></div>)}</dl>}
+      {!review.count&&<span className="rd-quiet">{review.running?'Noch kein Buch fertig gelesen.':'Kein Buch fertig gelesen.'}</span>}
+      {review.comparison&&<span className="rd-quiet">{review.comparison}</span>}
+      {booksTime&&<span className="rd-quiet">{booksTime}</span>}
+    </div>
     {review.count>0&&<div className="rd-case rd-month-case"><ReadingCrown/><ReadingShelf books={review.books} onOpen={onOpen}/></div>}
     {facts.length>0&&<section className="rd-facts">{facts.map(fact=><div key={fact.key} className="rd-fact"><span className="rd-fact-spine" aria-hidden="true" style={{background:readingColours(fact.book).background}}/><div className="rd-fact-text"><span className="rd-quiet rd-small">{fact.key}</span><span className="rd-fact-value">{readingTitle(fact.book)}</span><span className="rd-quiet">{fact.detail}</span></div></div>)}</section>}
     {(older||newer)&&<div className="rd-month-nav">
@@ -546,6 +552,8 @@ function ReadingNow({books,settings,periods,sync,newYear,atRisk,onFinish,onEdit,
   const canPick=pickPool(books).length>1;
   const lookBack=lookBackMonth(books,today),month=lookBack?monthReview(books,lookBack,today):null;
   const days=lookBack?readingCalendar(books,lookBack,today):null;
+  // Once the days are kept, the card speaks of them alone, so that no second reading time of the month stands beside them.
+  const monthTime=days?days.label:month?.time.label?`${month.time.label} Lesezeit`:'';
   // In the first days of January the books of the old year say goodbye, then the places for the new goal are free.
   const leaving=newYear.stage==='sail',shownYear=leaving?year-1:year,shownBooks=leaving?readInYear(books,shownYear):mine,shownGoal=leaving?readingGoalFor(settings,shownYear):goal;
   const askGoal=newYear.stage!==''&&!leaving&&!goal;
@@ -599,7 +607,7 @@ function ReadingNow({books,settings,periods,sync,newYear,atRisk,onFinish,onEdit,
     </section>
     {month&&<button type="button" className="rd-month" onClick={()=>onOpenMonth(lookBack)}>
       <ReadingMonthStack colours={month.books.map(book=>readingColours(book).background)}/>
-      <span className="rd-month-text"><span className="rd-month-name">{month.label}</span>{month.count>0?<><strong>{booksLabel(month.count)}{month.running?' bisher':''}</strong><span className="rd-quiet">{month.comparison||(month.pages>0?`${formatReadingNumber(month.pages)} Seiten`:days?.count||month.time.label?'':'Monat ansehen')}</span>{(days?.count||month.time.label)&&<span className="rd-quiet">{days?.count?days.label:`${month.time.label} Lesezeit`}</span>}</>:<><strong>{days?.label}</strong><span className="rd-quiet">{readingTimeLabel(days?.minutes)} Lesezeit</span></>}</span>
+      <span className="rd-month-text"><span className="rd-month-name">{month.label}</span>{month.count>0?<><strong>{booksLabel(month.count)}{month.running?' bisher':''}</strong><span className="rd-quiet">{month.comparison||(month.pages>0?`${formatReadingNumber(month.pages)} Seiten`:monthTime?'':'Monat ansehen')}</span>{monthTime&&<span className="rd-quiet">{monthTime}</span>}</>:<><strong>{days?.label}</strong><span className="rd-quiet">{readingTimeLabel(days?.minutes)} Lesezeit</span></>}</span>
       <svg aria-hidden="true" width="12" height="20" viewBox="0 0 12 20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 3l7 7-7 7"/></svg>
     </button>}
     <div className="rd-foot">
