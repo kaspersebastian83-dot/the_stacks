@@ -5,6 +5,7 @@
 // That tells apart "changed here", "changed there" and "deleted", which two versions alone cannot.
 
 import {mergeQuotes} from './quotes.mjs';
+import {mergeReadDays} from './reading-days.mjs';
 
 const VOLATILE={
   copies:['updatedAt'],
@@ -84,6 +85,16 @@ function keepMinutes(winner,other){
   return {...rest,...(minutes(other)?{readMinutes:minutes(other)}:{}),...(corrected(other)?{readMinutesSetAt:corrected(other)}:{})};
 }
 
+// The days a book was read are never decided wholesale either (see mergeReadDays), so one device's evening does not wipe out the
+// other's, nor does an app version that does not know the days yet. Two devices may have timed the same book without
+// a connection: then the total is at least what the days add up to.
+function keepDays(kept,winner,other){
+  if(!other.readDays&&!winner.readDays)return kept;
+  const {days,least}=mergeReadDays(winner,other),minutes=Number(kept.readMinutes)||0;
+  const readDays=JSON.stringify(days)===JSON.stringify(stableValue(winner.readDays||{}))?winner.readDays:days;
+  return readDays===winner.readDays&&minutes>=least?kept:{...kept,...(Object.keys(days).length?{readDays}:{}),...(least>minutes?{readMinutes:least}:{})};
+}
+
 // Kept sentences are never decided wholesale: both sides' sentences stay, and a deleted one carries its own mark. That also
 // brings them back when an app version that does not know them yet has written the file without them.
 function keepQuotes(winner,other){
@@ -97,7 +108,7 @@ function keepThought(winner,other){
   if(written(winner)===written(other)?winner.privateReview||!other.privateReview:written(other)<written(winner))return winner;
   return {...winner,privateReview:other.privateReview||'',...(written(other)?{privateReviewSetAt:written(other)}:{})};
 }
-function keepReading(winner,other){return keepThought(keepQuotes(keepMinutes(winner,other),other),other);}
+function keepReading(winner,other){return keepThought(keepQuotes(keepDays(keepMinutes(winner,other),winner,other),other),other);}
 
 // Decides, for one kind of record, which side each id comes from.
 function mergeKeyed({base={},local,remote,kind,canDelete,applyLocalDeletions,applyRemoteDeletions,report}){
@@ -109,7 +120,7 @@ function mergeKeyed({base={},local,remote,kind,canDelete,applyLocalDeletions,app
       if(hl===hr){out.set(id,l);return;}
       const localChanged=was!==hl,remoteChanged=was!==hr;
       if(localChanged&&!remoteChanged){out.set(id,l);return;}
-      if(remoteChanged&&!localChanged){out.set(id,keepQuotes(r,l));report?.updatedHere.push(id);return;}
+      if(remoteChanged&&!localChanged){out.set(id,keepQuotes(keepDays(r,r,l),l));report?.updatedHere.push(id);return;}
       if(newer(l,r)==='remote'){out.set(id,keepReading(r,l));report?.updatedHere.push(id);report?.conflicts.push(id);}
       else{out.set(id,keepReading(l,r));report?.conflicts.push(id);}
       return;

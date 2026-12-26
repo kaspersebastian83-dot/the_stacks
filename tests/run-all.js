@@ -32,6 +32,7 @@ const suites=[
   'living-picture-regression.test.js',
   'new-year-regression.test.js',
   'reading-timer-regression.test.js',
+  'reading-days-regression.test.js',
   'clockwork-regression.test.js',
   'quotes-regression.test.js',
   'library-sync-regression.test.js',

@@ -429,6 +429,9 @@ export function ReadingMonthStack({colours}){
     <Frame d={arch}/>
   </svg>;
 }
+// The sun of a day that was read on, in the calendar of the month. The number of the day stands on it.
+const DAY_RAYS=Array.from({length:12},(_,index)=>{const turn=index*Math.PI/6,at=(r)=>`${round(20+Math.cos(turn)*r)} ${round(20+Math.sin(turn)*r)}`;return `M${at(15.2)} L${at(index%2?17.4:18.8)}`;}).join('');
+export function ReadingSun(){return <svg className="rd-day-sun rd-draw" viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d={DAY_RAYS}/><circle cx="20" cy="20" r="12.6" style={fill('must')}/></svg>;}
 // The kept sentences: an open book on the sea under an arch, with quotation marks in the sky.
 export function ReadingQuoteArt(){
   const clip='rd-words-'+useId().replace(/[^a-zA-Z0-9]/g,''),arch='M4 78 V40 A36 36 0 0 1 76 40 V78 Z';

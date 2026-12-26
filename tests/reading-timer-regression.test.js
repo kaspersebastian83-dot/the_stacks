@@ -164,7 +164,7 @@ const root=path.join(__dirname,'..');
   // The app: the field sits on the copy, only when there are minutes.
   const app=fs.readFileSync(path.join(root,'src/App.jsx'),'utf8');
   assert.ok(app.includes('if(readMinutes)copy.readMinutes=readMinutes;else delete copy.readMinutes;')&&app.includes('readMinutes:copy.readMinutes||0,'),'The minutes are part of the copy and of the book view');
-  assert.ok(app.includes("finishedAt:'',readMinutes:0,readMinutesSetAt:'',readCount:0"),'A second physical copy starts without reading time');
+  assert.ok(app.includes("finishedAt:'',readMinutes:0,readMinutesSetAt:'',readDays:{},readCount:0"),'A second physical copy starts without reading time');
   const phone=fs.readFileSync(path.join(root,'src/mobile/ReadingApp.jsx'),'utf8');
   assert.ok(phone.includes('onOpenTimer&&reading.length>0'),'Without a book in progress there is nothing to time');
   assert.ok(/onOpenTimer&&reading\.length>0\s*\?<button type="button" className="rd-hero rd-hero-button" onClick=\{onOpenTimer\} aria-label="Lesezeit starten">/.test(phone),'The picture on the Jetzt page opens the timer');
