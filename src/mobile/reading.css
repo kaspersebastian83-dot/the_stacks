@@ -553,7 +553,9 @@ body.theme-dark .rd-night{--rd-sky:#1c2036;--rd-cloud:#9a9fc0;--rd-sea:#12152a;-
 .rd-now-stand .rd-quote-knob{bottom:10px;right:-13px}
 .rd-quote-knob::after{content:"";position:absolute;inset:-7px}
 .rd-quotes{display:flex;flex-direction:column;gap:8px;padding-top:14px;border-top:1px solid var(--rd-hair)}
-.rd-quote{width:100%;padding:2px 0 2px 13px;border:0;border-left:4px solid var(--rd-must);background:transparent;text-align:left}
+.rd-quote-row{display:flex;align-items:flex-start;gap:4px}
+.rd-quote-share{flex:none;width:44px;height:44px;margin-right:-10px;padding:0;border:0;background:transparent;color:var(--rd-muted) !important;display:grid;place-items:center}
+.rd-quote{flex:1 1 0;min-width:0;padding:2px 0 2px 13px;border:0;border-left:4px solid var(--rd-must);background:transparent;text-align:left}
 .rd-quote-text{display:block;min-height:40px;padding:3px 0;font-weight:500;font-size:15.5px;line-height:1.45;white-space:pre-line;overflow-wrap:anywhere;font-style:italic}
 .rd-quote-page{display:block;font-style:normal}
 .rd-words{display:flex;flex-direction:column;gap:12px;padding-bottom:18px;border-bottom:1px solid var(--rd-hair)}
