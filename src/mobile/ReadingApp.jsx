@@ -8,6 +8,7 @@ import {keepQuotePatch,keptLabel,keptWords,newQuoteId,quoteOfTheDay,quotePage,qu
 import {ReadingTimerScreen,useReadingTimer} from "./ReadingTimer.jsx";
 import {shelveSpine} from "./shelving.js";
 import {useSky} from "./useSky.js";
+import {useNewYear} from "./useNewYear.js";
 import "./reading.css";
 
 // Phone view of The Stacks: what I am reading now, what I have read, the year review and the reading goal.
@@ -477,7 +478,7 @@ function ReadingNowCard({book,today,stand=false,onFinish,onEdit,onQuote}){
     </div>
   </article>;
 }
-function ReadingNow({books,settings,periods,sync,onFinish,onEdit,onQuote,onStart,onOpenStart,onOpenTimer,onOpenQueue,onOpenQueued,onOpenPick,onOpenMonth,onOpenShop,onGoRead,onGoGoal,onOpenCatalog,onOpenSync}){
+function ReadingNow({books,settings,periods,sync,newYear,onFinish,onEdit,onQuote,onStart,onOpenStart,onOpenTimer,onOpenQueue,onOpenQueued,onOpenPick,onOpenMonth,onOpenShop,onGoRead,onGoGoal,onOpenCatalog,onOpenSync}){
   const {today,year,isDecember,goalYear}=periods;
   const reading=currentlyReading(books);
   const [allNext,setAllNext]=useState(false);
@@ -489,8 +490,11 @@ function ReadingNow({books,settings,periods,sync,onFinish,onEdit,onQuote,onStart
   const nextGoal=isDecember?readingGoalFor(settings,goalYear):0;
   const canPick=pickPool(books).length>1;
   const lookBack=lookBackMonth(books,today),month=lookBack?monthReview(books,lookBack,today):null;
-  const hero=<ReadingHero colours={mine.map(book=>readingColours(book).background)} open={reading.length>0}/>;
-  const pace=goal?goalProgress({goal,done:mine.length,year,today}).plan:'';
+  // In the first days of January the books of the old year say goodbye, then the places for the new goal are free.
+  const leaving=newYear.stage==='sail',shownYear=leaving?year-1:year,shownBooks=leaving?readInYear(books,shownYear):mine,shownGoal=leaving?readingGoalFor(settings,shownYear):goal;
+  const askGoal=newYear.stage!==''&&!leaving&&!goal;
+  const hero=<ReadingHero colours={shownBooks.map(book=>readingColours(book).background)} open={reading.length>0} goal={newYear.stage==='done'?goal:0} farewell={newYear.stage?{stage:newYear.stage,year,onNext:newYear.next}:null}/>;
+  const pace=leaving?`Auf Wiedersehen, ${shownYear}!`:goal?goalProgress({goal,done:mine.length,year,today}).plan:'';
   return <div className="rd-page rd-page-now">
     <div className="rd-head">
     <div className="rd-top"><span className="rd-brand">The Stacks</span>{onOpenShop&&<button type="button" className="rd-round rd-shop" onClick={onOpenShop} aria-label="Im Buchladen prüfen, ob du ein Buch schon hast"><svg aria-hidden="true" width="24" height="20" viewBox="0 0 24 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M3 3v14M7 3v14M10.5 3v14M14 3v6M17.5 3v4M21 3v3"/><circle cx="17.5" cy="14" r="3.6"/><path d="m20.2 16.8 2.3 2.3"/></svg></button>}</div>
@@ -499,9 +503,10 @@ function ReadingNow({books,settings,periods,sync,onFinish,onEdit,onQuote,onStart
       ?<button type="button" className="rd-hero rd-hero-button" onClick={onOpenTimer} aria-label="Lesezeit starten">{hero}<span className="rd-hero-sign" aria-hidden="true">Lesezeit</span></button>
       :hero}
     {/* The drawing shows the books of this year, the plate under it says how many they are. */}
-    <button type="button" className="rd-yearline" onClick={onGoRead}>
-      <span>{year} gelesen: <strong>{goal?`${formatReadingNumber(mine.length)} von ${goal===1?'1 Buch':`${formatReadingNumber(goal)} Büchern`}`:booksLabel(mine.length)}</strong></span>
-      {pace&&<span className="rd-quiet rd-pace">{pace}</span>}
+    <button type="button" key={shownYear} className={'rd-yearline'+(newYear.stage==='year'?' rd-plate-turn':'')} onClick={askGoal?onGoGoal:onGoRead}>
+      {askGoal?<><strong>Ziel für {year} festlegen</strong><span className="rd-quiet rd-pace">Wie viele Bücher sollen es werden?</span></>:<>
+      <span>{shownYear} gelesen: <strong>{shownGoal?`${formatReadingNumber(shownBooks.length)} von ${shownGoal===1?'1 Buch':`${formatReadingNumber(shownGoal)} Büchern`}`:booksLabel(shownBooks.length)}</strong></span>
+      {pace&&<span className="rd-quiet rd-pace">{pace}</span>}</>}
     </button>
     </div>
     <h1 className="rd-h1 rd-hero-title">Ich lese gerade</h1>
@@ -669,7 +674,7 @@ function ReadingTimerSheet({books,choice,onChoose,onStart,onClose}){
 }
 
 function ReadingApp({books,settings,sync,syncMessage,onChangeBook,readingMinutes,onSetGoal,onStartNew,onRemoveNew,onStartIsbn,onLookupIsbn,onOpenCatalog,notify,Scanner,children}){
-  const today=useReadingToday(),sky=useSky();
+  const today=useReadingToday(),daylight=useSky();
   const periods=useMemo(()=>readingPeriods(today),[today]);
   const [tab,setTab]=useState('jetzt');
   const [segment,setSegment]=useState(null);
@@ -680,6 +685,8 @@ function ReadingApp({books,settings,sync,syncMessage,onChangeBook,readingMinutes
   const [shelved,setShelved]=useState(null);const landing=useRef(0);
   const mainRef=useRef(null);const rootRef=useRef(null);const shownRef=useRef('');
   const clean=useMemo(()=>(books||[]).filter(book=>book&&typeof book==='object'),[books]);
+  const oldBooks=useMemo(()=>readInYear(clean,periods.year-1).length>0,[clean,periods.year]);
+  const newYear=useNewYear(today,oldBooks),sky=useMemo(()=>({...daylight,fireworks:newYear.fireworks}),[daylight,newYear.fireworks]);
   const sheetBook=sheet?.id?clean.find(book=>book.id===sheet.id):null;
   const quotingBook=quoting?clean.find(book=>book.id===quoting.id):null;
   const queued=useMemo(()=>upNext(clean),[clean]);
@@ -782,7 +789,7 @@ function ReadingApp({books,settings,sync,syncMessage,onChangeBook,readingMinutes
 
   return <SkyContext.Provider value={sky}><div className="rd-root" lang="de" ref={rootRef}>
     {session.timer?<ReadingTimerScreen session={session}/>:<><main className="rd-main" ref={mainRef} id="main-content" tabIndex={-1}>
-      {tab==='jetzt'&&<ReadingNow books={clean} settings={settings} periods={periods} onFinish={book=>setSheet({kind:'finish',id:book.id})} onEdit={book=>setSheet({kind:'edit',id:book.id})} onQuote={quote} onStart={start} onOpenStart={()=>setSheet({kind:'start'})} onOpenTimer={()=>setSheet({kind:'timer'})} onOpenShop={onLookupIsbn?()=>setSheet({kind:'shop'}):undefined} onOpenQueue={()=>setSheet({kind:'queue'})} onOpenQueued={book=>setSheet({kind:'queued',id:book.id})} onOpenPick={()=>setSheet({kind:'pick'})} onOpenMonth={month=>setSheet({kind:'month',month})} onGoRead={()=>go('gelesen')} onGoGoal={()=>{setSegment('ziel');go('jahr');}} onOpenCatalog={onOpenCatalog} sync={sync} onOpenSync={()=>setSheet({kind:'sync'})}/>}
+      {tab==='jetzt'&&<ReadingNow newYear={newYear} books={clean} settings={settings} periods={periods} onFinish={book=>setSheet({kind:'finish',id:book.id})} onEdit={book=>setSheet({kind:'edit',id:book.id})} onQuote={quote} onStart={start} onOpenStart={()=>setSheet({kind:'start'})} onOpenTimer={()=>setSheet({kind:'timer'})} onOpenShop={onLookupIsbn?()=>setSheet({kind:'shop'}):undefined} onOpenQueue={()=>setSheet({kind:'queue'})} onOpenQueued={book=>setSheet({kind:'queued',id:book.id})} onOpenPick={()=>setSheet({kind:'pick'})} onOpenMonth={month=>setSheet({kind:'month',month})} onGoRead={()=>go('gelesen')} onGoGoal={()=>{setSegment('ziel');go('jahr');}} onOpenCatalog={onOpenCatalog} sync={sync} onOpenSync={()=>setSheet({kind:'sync'})}/>}
       {tab==='gelesen'&&<ReadingRead books={clean} today={today} onOpen={book=>setSheet({kind:'book',id:book.id})} onOpenWords={()=>setSheet({kind:'words'})}/>}
       {tab==='jahr'&&<ReadingYear books={clean} settings={settings} periods={periods} segment={activeSegment} onSegment={setSegment} onOpen={book=>setSheet({kind:'book',id:book.id})} onShare={year=>setSheet({kind:'picture',year})} onSetGoal={(year,goal)=>{onSetGoal(year,goal);notify(`Ziel für ${year}: ${booksLabel(goal)}`);}}/>}
     </main>

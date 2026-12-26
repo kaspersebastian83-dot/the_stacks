@@ -70,11 +70,11 @@ body.theme-dark .rd-root{--rd-bg:#22263a;--rd-ink:#efe9dc;--rd-muted:#b6bad6;--r
 .rd-hero{display:block;width:100%;max-width:min(330px,32vh,calc(100% - 104px));height:auto;margin:-4px 0 0}
 .rd-hero-title{text-align:center}
 /* The world in the window has the colours of the hour, whatever the page wears; at night the page's own dark dress makes it darker still. */
-.rd-world{--rd-snow:#fffaf4;--rd-petal:#fdeeea;stroke:var(--rd-draw)}
+.rd-world{--rd-place:var(--rd-draw);--rd-place-fill:rgba(255,250,244,.3);--rd-fire-gold:#ffd766;--rd-fire-rose:#ffab98;--rd-fire-mint:#b4eccb;--rd-fire-sky:#a9d2ff;--rd-snow:#fffaf4;--rd-petal:#fdeeea;stroke:var(--rd-draw)}
 .rd-world-morning{--rd-sky:#f6d3c6;--rd-glow:#fbe6d3;--rd-cloud:#fff6ec;--rd-sun:#f7c79a;--rd-sea:#7f86ad;--rd-rain:#5d79ad}
 .rd-world-day{--rd-sky:#cbe0ee;--rd-glow:#e2eef2;--rd-cloud:#fffaf1;--rd-sun:#f3cf6b;--rd-sea:#6b8db8;--rd-rain:#4d6ba3}
 .rd-world-evening{--rd-sky:#eeb09a;--rd-glow:#f6cda4;--rd-cloud:#f7d9cb;--rd-sun:#f2b950;--rd-sea:#665b88;--rd-rain:#5b5f96;--rd-coral:#c97b72}
-.rd-world-night{--rd-draw:#141730;--rd-sky:#3b4168;--rd-glow:#4a5180;--rd-cloud:#b9bdd9;--rd-sun:#f6ecc9;--rd-sea:#22263f;--rd-foam:#d9dbec;--rd-rock:#565c82;--rd-coral:#8d6b86;--rd-rain:#a9c1ea;--rd-snow:#eceefa;--rd-line:#d6d0c3}
+.rd-world-night{--rd-place:#d9dbec;--rd-place-fill:rgba(217,219,236,.14);--rd-draw:#141730;--rd-sky:#3b4168;--rd-glow:#4a5180;--rd-cloud:#b9bdd9;--rd-sun:#f6ecc9;--rd-sea:#22263f;--rd-foam:#d9dbec;--rd-rock:#565c82;--rd-coral:#8d6b86;--rd-rain:#a9c1ea;--rd-snow:#eceefa;--rd-line:#d6d0c3}
 @media (prefers-color-scheme:dark){
   .rd-world-morning{--rd-sky:#8d6b80;--rd-glow:#a78089;--rd-cloud:#dcc3c0;--rd-sun:#f4cda6;--rd-sea:#30345a;--rd-rain:#a9c1ea}
   .rd-world-day{--rd-sky:#5c7aa3;--rd-glow:#7190b4;--rd-cloud:#cdd7e6;--rd-sun:#f3dc9a;--rd-sea:#263655;--rd-rain:#c3d6f2}
@@ -89,6 +89,8 @@ body.theme-dark .rd-world-night{--rd-sky:#272c4c;--rd-glow:#343b62;--rd-cloud:#9
 /* A tap on the big cloud reaches the evening sun behind it. */
 .rd-drift-slow{pointer-events:none}
 .rd-secret{cursor:pointer}
+.rd-clouds-down{transform:translateY(100px)}
+.rd-sail-year{font-family:var(--rd-heavy);font-stretch:112%;font-weight:900;fill:var(--rd-draw)}
 .rd-disc,.rd-eye{transform-box:fill-box;transform-origin:center}
 .rd-whale{transform:translate(400px,186px)}
 /* The sea of the year is alive, slowly: only this one picture moves, never what carries words or takes taps. It rests out of sight and under a sheet. */
@@ -113,9 +115,31 @@ body.theme-dark .rd-world-night{--rd-sky:#272c4c;--rd-glow:#343b62;--rd-cloud:#9
   .rd-whale{animation:rdWhale 17s linear backwards}
   .rd-whale-back{animation:rdSurface 5.6s ease-in-out infinite}
   .rd-spout{animation:rdSpout 5.6s ease-out infinite;transform-origin:-10px -19px}
+  /* New Year: seven shells follow each other, then the round begins again. */
+  .rd-rocket{animation:rdRocket 9.5s ease-out infinite backwards}
+  .rd-shell{animation:rdBurst 9.5s linear infinite backwards}
+  .rd-gleam{animation:rdGleam 9.5s linear infinite backwards}
+  .rd-clouds{transition:transform 3.2s cubic-bezier(.4,0,.2,1)}
+  .rd-ship{animation:rdSailOff 5.6s cubic-bezier(.5,.05,.75,.7) 2.6s both}
+  .rd-ship-middle{animation-delay:3.5s}.rd-ship-left{animation-delay:4.4s}
+  .rd-sail{animation:rdUnfurl 1s cubic-bezier(.3,1.5,.5,1) .7s backwards}
+  .rd-ship-middle .rd-sail{animation-delay:1.1s}.rd-ship-left .rd-sail{animation-delay:1.5s}
+  .rd-wake{animation:rdWake 5s ease-in 3s both}
+  .rd-year-light{animation:rdYearLight 5.6s linear both}
+  .rd-rise{animation:rdPlaces 1.6s cubic-bezier(.2,.8,.3,1) .3s backwards}
+  .rd-plate-turn{animation:rdPlateTurn .7s ease-out}
   .rd-world *{transition:fill 1.6s ease,stroke 1.6s ease}
   .rd-resting *,.rd-root:has(.rd-sheet-wrap) .rd-crown *,.rd-root:has(.rd-sheet-wrap) .rd-hero *{animation-play-state:paused}
 }
+@keyframes rdRocket{0%{transform:translateY(var(--rd-climb));opacity:0}1%{opacity:1}10%{transform:none;opacity:1}10.5%,100%{transform:none;opacity:0}}
+@keyframes rdBurst{0%,10%{transform:scale(.05);opacity:0;animation-timing-function:cubic-bezier(.1,.8,.3,1)}11%{opacity:1}20%{transform:scale(1);opacity:1;animation-timing-function:ease-in}26%{transform:translateY(1.5px) scale(1.03);opacity:1}37%,100%{transform:translateY(10px) scale(1.06);opacity:0}}
+@keyframes rdGleam{0%,10%{opacity:0}14%{opacity:.6}24%{opacity:.5}35%,100%{opacity:0}}
+@keyframes rdSailOff{from{transform:none}to{transform:translate(206px,-19px) scale(.5)}}
+@keyframes rdUnfurl{from{transform:scaleY(0)}to{transform:none}}
+@keyframes rdWake{from{opacity:0}30%,to{opacity:.8}}
+@keyframes rdYearLight{0%{transform:scale(.05);opacity:0;animation-timing-function:cubic-bezier(.2,1.5,.4,1)}2%{opacity:1}12%{transform:none;opacity:1}78%{transform:none;opacity:1;animation-timing-function:ease-in}100%{transform:translateY(20px);opacity:0}}
+@keyframes rdPlaces{from{transform:translateY(150px)}to{transform:none}}
+@keyframes rdPlateTurn{from{transform:scaleY(.1);opacity:0}60%{transform:scaleY(1.06);opacity:1}to{transform:none}}
 @keyframes rdSnow{from{transform:none}25%{transform:translate(7px,calc(var(--rd-down)*.25))}75%{transform:translate(-6px,calc(var(--rd-down)*.75))}to{transform:translate(0,var(--rd-down))}}
 @keyframes rdFall{from{transform:translateY(var(--rd-up))}to{transform:translateY(var(--rd-down))}}
 @keyframes rdSway{from{transform:translateX(-5px) rotate(-30deg)}to{transform:translateX(6px) rotate(40deg)}}
