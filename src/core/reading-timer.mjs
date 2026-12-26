@@ -48,8 +48,8 @@ export function advanceTimer(timer,now){
 }
 export function restTimer(timer,now){return stretch(timer,'break',timer.rest,now);}
 export function nextRoundTimer(timer,now){
-  // After four rounds a new pile begins, and with it a new count.
-  if(timer.finished>=TIMER_ROUNDS)return stretch({...timer,round:1,finished:0,read:0,credited:0},'focus',timer.focus,now);
+  // After four rounds a new pile begins, and with it a new count under a name of its own (the same in every open tab).
+  if(timer.finished>=TIMER_ROUNDS)return stretch({...timer,id:timer.id+'+',round:1,finished:0,read:0,credited:0},'focus',timer.focus,now);
   return stretch({...timer,round:timer.finished+1},'focus',timer.focus,now);
 }
 export function readOnTimer(timer,now){return stretch(timer,'focus',TIMER_MORE_MINUTES*MINUTE,now);}
