@@ -6,6 +6,7 @@
 
 import {mergeQuotes} from './quotes.mjs';
 import {mergeReadDays} from './reading-days.mjs';
+import {keepEntered} from './fill-gaps.mjs';
 
 const VOLATILE={
   copies:['updatedAt'],
@@ -121,8 +122,9 @@ function mergeKeyed({base={},local,remote,kind,canDelete,applyLocalDeletions,app
       const localChanged=was!==hl,remoteChanged=was!==hr;
       if(localChanged&&!remoteChanged){out.set(id,l);return;}
       if(remoteChanged&&!localChanged){out.set(id,keepQuotes(keepDays(r,r,l),l));report?.updatedHere.push(id);return;}
-      if(newer(l,r)==='remote'){out.set(id,keepReading(r,l));report?.updatedHere.push(id);report?.conflicts.push(id);}
-      else{out.set(id,keepReading(l,r));report?.conflicts.push(id);}
+      const keep=kind==='editions'?keepEntered:keepReading;
+      if(newer(l,r)==='remote'){out.set(id,keep(r,l));report?.updatedHere.push(id);report?.conflicts.push(id);}
+      else{out.set(id,keep(l,r));report?.conflicts.push(id);}
       return;
     }
     if(l){
