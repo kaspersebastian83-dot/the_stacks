@@ -45,7 +45,7 @@ async function drawings(){
   const {createServer}=await import('vite'),React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
   const server=await createServer({root,configFile:false,logLevel:'error',appType:'custom',server:{middlewareMode:true,hmr:false,ws:false,watch:null},optimizeDeps:{noDiscovery:true},cacheDir:path.join(require('node:os').tmpdir(),'stacks-living-picture-'+process.pid)});
   try{
-    const {ReadingPlant,ReadingHero,SkyContext}=await server.ssrLoadModule('/src/mobile/drawings.jsx');
+    const {ReadingPlant,ReadingHero,ReadingCrown,ReadingLandscape,SkyContext}=await server.ssrLoadModule('/src/mobile/drawings.jsx');
     const plant=(side,books)=>renderToStaticMarkup(React.createElement(ReadingPlant,{side,books}));
     const garden=books=>plant('left',books)+plant('right',books),parts=text=>(text.match(/<(path|circle|ellipse)/g)||[]).length;
     const fresh=text=>(text.match(/rd-newest/g)||[]).length;
@@ -63,6 +63,24 @@ async function drawings(){
     assert.equal((hero({season:'winter',falling:'snow'}).match(/class="rd-snow"/g)||[]).length,3,'Snow moves as three sheets, not flake by flake');
     assert.equal((hero({season:'spring',falling:'blossom'}).match(/class="rd-fall"/g)||[]).length,9);
     assert.equal((hero({}).match(/class="rd-secret"/g)||[]).length,3,'The sun and two small clouds hide something');
+    // The landscape of the year and the arch of the bookcase live under the same sky.
+    const under=(sky,Drawing,props)=>renderToStaticMarkup(React.createElement(SkyContext.Provider,{value:{phase:'day',season:'summer',falling:'',whale:0,whaleAfter:15,...sky}},React.createElement(Drawing,props)));
+    const months=[1,0,2,0,0,0,0,0,0,0,0,1].map((count,index)=>({label:'JFMAMJJASOND'[index],colours:Array(count).fill('#e8c04a')})),land=sky=>under(sky,ReadingLandscape,{months,label:'Bücher je Monat'}),crown=sky=>under(sky,ReadingCrown,{});
+    const many=(text,name)=>(text.match(new RegExp(`class="(?:[^"]* )?${name}(?: [^"]*)?"`,'g'))||[]).length;
+    for(const phase of ['morning','day','evening','night'])for(const christmas of [false,true])[land,crown].forEach(draw=>{const text=draw({phase,christmas,falling:'snow'});assert.ok(text.includes('rd-world-'+phase)&&many(text,'rd-snow')===3&&!/NaN|undefined/.test(text));});
+    const year=land({});
+    assert.ok(/role="img" aria-label="Bücher je Monat"/.test(year),'The landscape still says what it shows');
+    assert.equal(many(year,'rd-month-rise'),3,'Only months with books rise from the sea');assert.equal(many(year,'rd-month-rock'),3);
+    assert.equal(many(year,'rd-flag'),1,'One month carries the flag');assert.equal(many(year,'rd-boat'),1);
+    const rises=[...year.matchAll(/--rd-deep:([\d.]+)px;animation-delay:(\d+)ms/g)].map(match=>[Number(match[1]),Number(match[2])]);
+    assert.ok(rises.length===3&&rises.every(([deep,wait],index)=>deep>34&&(!index||wait>rises[index-1][1])&&wait<=770),'The months come up in order, from below the water, within two seconds');
+    // The numbers under the picture stand still and are there at once.
+    assert.ok(!/<text[^>]*(class|animation)/.test(year)&&(year.match(/<text/g)||[]).length===15);
+    const none=under({},ReadingLandscape,{months:months.map(month=>({...month,colours:[]})),label:'leer'});
+    assert.ok(many(none,'rd-month-rise')===0&&many(none,'rd-flag')===0&&!/NaN|undefined/.test(none),'A year without books is a calm sea');
+    assert.equal(many(crown({}),'rd-drift'),2);assert.equal(many(crown({}),'rd-bird'),1);
+    [0,2,13,35].forEach(books=>assert.ok(many(garden(books),'rd-breeze')>=3,'The garden sways from the first seedling on'));
+    assert.deepEqual(['rd-flit','rd-hop','rd-crawl'].map(name=>[many(garden(13),name),many(garden(35),name)]),[[0,1],[0,1],[0,1]],'The animals come with the full garden');
   }finally{await server.close();}
 }
 
@@ -124,6 +142,11 @@ async function opening(){
 
 (async()=>{
   await sky();await drawings();await surprises();await opening();
+  // Nothing moves with "reduce motion", and everything rests under a sheet.
+  const css=read('src/mobile/reading.css'),from=css.indexOf('@media (prefers-reduced-motion:no-preference){'),moving=css.slice(from,css.indexOf('\n}',from)),still=css.replace(moving,'');
+  ['rd-month-rise','rd-month-rock','rd-flag','rd-boat','rd-boat-rock','rd-breeze','rd-flit','rd-flutter','rd-hop','rd-crawl','rd-spine-star path'].forEach(name=>{assert.ok(moving.includes(`.${name}{`),`${name} moves`);assert.ok(!new RegExp(`\\.${name}\\{[^}]*animation`).test(still),`${name} is still with "reduce motion"`);});
+  assert.ok(moving.includes('.rd-root:has(.rd-sheet-wrap) .rd-land *,.rd-root:has(.rd-sheet-wrap) .rd-case *{animation-play-state:paused}'),'Landscape and bookcase rest under a sheet');
+  assert.ok(/\.rd-plant\{[^}]*pointer-events:none/.test(css),'Plants and animals take no taps from the books');
   const app=read('src/mobile/ReadingApp.jsx');
   assert.ok(app.includes('<SkyContext.Provider value={sky}>')&&app.includes('<ReadingPlant side="left" books={entry.books.length}/>')&&app.includes('<ReadingPlant side="right" books={entry.books.length}/>'),'The phone view hands on the sky and the number of books');
   assert.ok(read('src/mobile/reading.css').includes('.rd-drift-slow{pointer-events:none}'),'The big cloud does not keep taps from the evening sun behind it');
