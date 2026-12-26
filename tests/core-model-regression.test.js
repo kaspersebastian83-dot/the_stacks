@@ -163,10 +163,53 @@ assert.equal(JSON.stringify(quotedAgain.copies.filter(copy=>'quotes' in copy).ma
 const emptied=api.nativeCatalogFromBookViews(api.nativeCatalogToBookViews(quoted).map(book=>({...book,quotes:[],privateReview:''})),quoted).copies.find(copy=>copy.id==='copy-hardcover-a');
 assert.ok(!('quotes' in emptied)&&emptied.privateReview==='','Emptied means empty');
 
+// What was emptied in the book details stays empty, on the Copy, its Edition and its Work, also after the next change.
+const plain=value=>JSON.parse(JSON.stringify(value));
+const change=(catalog,id,patch,front=false)=>{const now=api.nativeCatalogToBookViews(catalog),next=now.map(book=>book.copyId===id?{...book,...patch}:book);return api.nativeCatalogFromBookViews(front?[...next.filter(book=>book.copyId===id),...next.filter(book=>book.copyId!==id)]:next,catalog);};
+const view=(catalog,id)=>plain(api.nativeCatalogToBookViews(catalog).find(book=>book.copyId===id));
+const A='copy-hardcover-a',B='copy-hardcover-b',C='copy-paperback-a';
+const full=change(rebuilt,A,{condition:'Good',acquisitionDate:'2026-01-02',acquisitionSource:'Shop',copyNotes:'Mine',lentTo:'Anna',lentDate:'2026-02-01',dueDate:'2026-03-01',returnedDate:'2026-02-20',publisher:'Penguin',year:'1999',language:'English',pages:'500',cover:'https://example.test/a.jpg',notes:'About Troy',series:'Epics',seriesNumber:'2',originalPublicationYear:'1900',translators:['Fagles'],tags:['Classics','Greek']});
+assert.equal(view(full,B).publisher,'Penguin','Copies of one Edition share its details, whichever of them was edited');
+assert.deepEqual([view(full,C).series,view(full,C).notes,view(full,C).tags,view(full,C).publisher],['Epics','About Troy',['Classics','Greek'],''],'Series, notes and tags belong to the Work');
+const EMPTY={condition:'',acquisitionDate:'',acquisitionSource:'',copyNotes:'',lentTo:'',lentDate:'',dueDate:'',returnedDate:'',publisher:'',year:'',language:'',format:'',edition:'',pages:'',cover:'',notes:'',series:'',seriesNumber:'',originalPublicationYear:'',translators:[],authors:'',isbn:''};
+for(const front of [true,false]){
+  const blank=change(full,A,EMPTY,front),later=change(change(blank,B,{rating:2}),C,{rating:3},true);
+  for(const catalog of [blank,later,api.normalizeNativeCatalog(plain(later))])for(const [key,value] of Object.entries(EMPTY))assert.deepEqual(view(catalog,A)[key],value,key+' stays empty');
+  assert.deepEqual([view(later,B).publisher,view(later,B).notes,view(later,B).copyNotes],['','','Reading copy'],'Shared values are gone from the sibling, its own stay');
+  assert.deepEqual([view(later,C).isbn,view(later,C).format,view(later,C).authors],['9780140268867','Paperback','Homer'],'Another Edition keeps its details');
+}
+assert.equal(view(change(full,B,{notes:'About Ithaca'}),C).notes,'About Ithaca','Copies that showed the same note go on sharing it');
+const apart=plain(full);apart.copies.find(copy=>copy.id===B).notes='My own';
+assert.equal(view(change(apart,A,{notes:''}),B).notes,'My own','A note of its own on a sibling is not lost');
+// Tags: taken off, renamed, and untouched ones.
+assert.deepEqual([A,B,C].map(id=>view(change(full,A,{tags:['Greek']}),id).tags),[['Greek'],['Greek'],['Greek']],'A removed tag is gone from every Copy of the Work');
+const renamed=api.nativeCatalogFromBookViews(api.nativeCatalogToBookViews(full).map(book=>({...book,tags:Array.from(book.tags,tag=>tag==='Greek'?'Hellas':tag)})),full);
+assert.deepEqual([...view(renamed,C).tags].sort(),['Classics','Hellas'],'A renamed tag does not leave the old one behind');
+assert.deepEqual([...view(change(full,C,{tags:['Classics','Greek','War']}),A).tags].sort(),['Classics','Greek','War'],'Adding a tag removes none');
+// A new Copy brings what it knows. What it does not know stays.
+const known=api.nativeCatalogToBookViews(full);
+const added=api.nativeCatalogFromBookViews([{id:'new-1',title:'The Odyssey',authors:'Homer',workId:'work-odyssey',editionId:'edition-new',isbn:'9780306406157'},{id:'new-2',title:'The Odyssey',authors:'Homer',workId:'work-odyssey',editionId:'edition-hardcover'},...known],full);
+for(const id of ['new-1',A,C])assert.deepEqual([view(added,id).series,view(added,id).seriesNumber,view(added,id).originalPublicationYear,view(added,id).tags],['Epics','2','1900',['Classics','Greek']],'A new Edition does not wipe the series');
+assert.deepEqual([view(added,A).publisher,view(added,A).translators,view(added,'new-2').pages],['Penguin',['Fagles'],'500'],'A new Copy does not wipe its Edition');
+
 const duplicateCopyFixture={...fixture,copies:[...fixture.copies,{...fixture.copies[0]}]};
 const duplicateValidation=api.validateNativeBackupCatalog(duplicateCopyFixture);
 assert.equal(duplicateValidation.valid,false);
 assert.ok(duplicateValidation.issues.includes('Duplicate copy ID: copy-hardcover-a'));
+
+// Found in the sweep of 3.40.0: a new manual entry is only a draft, letters are no shortcuts behind a dialog, days are local days.
+{
+  const app=fs.readFileSync(path.join(__dirname,'..','src','App.jsx'),'utf8'),css=fs.readFileSync(path.join(__dirname,'..','src','styles.css'),'utf8');
+  const manual=app.match(/  function addManual\(\)\{.*/)[0];
+  assert.match(manual,/setEditing\(book\)/);assert.doesNotMatch(manual,/setBooks/,'Cancelling a new entry leaves nothing behind');
+  assert.match(app,/function todayISO\(\)\{return localISODate\(\);\}/);assert.doesNotMatch(app,/new Date\(\)\.toISOString\(\)\.slice\(0,10\)/,'No day is taken from Greenwich time');
+  assert.match(app,/e\.altKey\|\|document\.querySelector\('\[aria-modal="true"\]'\)\)return;if\(!typing&&key==='n'\)/);
+  const lend=vm.runInNewContext(app.match(/function lendTodayPatch.*/)[0]+';lendTodayPatch',{todayISO:()=>'2026-12-26'});
+  assert.deepEqual({...lend({lentDate:'2026-01-01',dueDate:'2026-02-01',returnedDate:'2026-01-20'})},{lentDate:'2026-12-26',dueDate:'',returnedDate:''},'A returned book goes out anew');
+  assert.deepEqual({...lend({lentDate:'2026-12-20',dueDate:'2027-01-20',returnedDate:''})},{lentDate:'2026-12-20',dueDate:'2027-01-20',returnedDate:''},'A running loan keeps its dates');
+  assert.match(css,/\.book-detail-cover-action-menu\[hidden\]\{display:none\}/);
+  assert.match(css,/\.tr\.action-row>:nth-child\(n\+5\)\{display:block\}/,'Buttons at the end of a row stay visible on a phone');
+}
 
 console.log('CORE_MODEL_REGRESSION_PASS');
 console.log('Work → Edition → Copy identity and multi-Edition/multi-Copy relationships: PASS');
