@@ -26,11 +26,11 @@ export function noteTry(log,isbn,state,now){
   return {...kept,[isbn]:state==='retry'?{at:now,state,tries:(kept[isbn]?.state==='retry'?Number(kept[isbn].tries)||1:0)+1}:{at:now,state}};
 }
 
-// The next edition with a gap, or null. Copies of one edition are asked for together.
-export function nextGap(books,log,now){
+// The next edition with a gap, or null. Copies of one edition are asked for together; ISBNs in `skip` had their turn.
+export function nextGap(books,log,now,skip=new Set()){
   const open=(books||[]).filter(book=>book&&!book.demo&&!book.needsIdentification&&isbnOf(book)&&text(book.title)&&!PLACEHOLDER.test(text(book.title)));
   const missing=book=>!text(book.pages)||!text(book.cover)||isGuessedCover(book.cover);
-  const first=open.find(book=>missing(book)&&!isWaiting(log?.[isbnOf(book)],now));
+  const first=open.find(book=>missing(book)&&!skip.has(isbnOf(book))&&!isWaiting(log?.[isbnOf(book)],now));
   if(!first)return null;
   const isbn=isbnOf(first),same=open.filter(book=>isbnOf(book)===isbn);
   return {isbn,title:text(first.title),pages:same.some(book=>!text(book.pages)),cover:same.some(book=>!text(book.cover)),guessedCover:text(same.find(book=>isGuessedCover(book.cover))?.cover)};
@@ -54,11 +54,13 @@ function inOrder(candidates,order){return order.flatMap(provider=>candidates.fil
 export function choosePages(candidates,isbn,title){
   const counts=inOrder(aboutThisEdition(candidates,isbn,title),PAGES_ORDER)
     .filter(candidate=>!/e-?book|online|electronic|audio/i.test(text(candidate.format)))
-    .map(candidate=>Number(text(candidate.pages))).filter(count=>Number.isInteger(count)&&count>=10&&count<10000);
-  if(counts.length<2)return counts.length?String(counts[0]):'';
+    .map(candidate=>({provider:candidate.metadataProvider,count:Number(text(candidate.pages))})).filter(({count})=>Number.isInteger(count)&&count>=10&&count<10000);
   // Sources count blank and front pages differently. Further apart than that, they mean different books.
-  const agreed=counts.find((count,index)=>counts.some((other,place)=>place!==index&&Math.abs(count-other)<=Math.max(count,other)*.1));
-  return agreed?String(agreed):'';
+  const close=(a,b)=>Math.abs(a.count-b.count)<=Math.max(a.count,b.count)*.1;
+  // A source may have several records. They do not confirm each other against another source.
+  const alone=new Set(counts.map(({provider})=>provider)).size===1;
+  const agreed=counts.find(one=>alone?counts.every(other=>close(one,other)):counts.some(other=>other.provider!==one.provider&&close(one,other)));
+  return agreed?String(agreed.count):'';
 }
 export function coverChoices(candidates,isbn,title){
   const urls=inOrder(aboutThisEdition(candidates,isbn,title),COVER_ORDER).map(candidate=>text(candidate.cover).replace(/^http:/,'https:'))
@@ -90,7 +92,16 @@ export async function findFill({gap,quick,slow,loadCover}){
     found.pages=choosePages(candidates,gap.isbn,gap.title);
     for(const lookup of slow){if(found.pages)break;await ask(lookup);found.pages=choosePages(candidates,gap.isbn,gap.title);}
   }
-  if(cover)for(const url of coverChoices(candidates,gap.isbn,gap.title))if(url!==found.blankCover&&await loadCover(url)==='ok'){found.cover=url;break;}
+  if(cover){
+    let unseen=false;
+    for(const url of coverChoices(candidates,gap.isbn,gap.title)){
+      if(url===found.blankCover)continue;
+      const seen=await loadCover(url);
+      if(seen==='ok'){found.cover=url;break;}
+      if(seen==='failed')unseen=true;
+    }
+    if(unseen&&!found.cover)found.state='retry';
+  }
   return found;
 }
 

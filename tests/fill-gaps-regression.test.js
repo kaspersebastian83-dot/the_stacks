@@ -37,6 +37,8 @@ const root=path.join(__dirname,'..');
   assert.equal(next([book()],log),null,'A source that keeps failing is asked less and less often');assert.ok(next([book()],gaps.noteTry(gaps.noteTry({},ISBN,'retry',NOW-3*DAY),ISBN,'retry',NOW-25*3600000)));
   for(const broken of [null,[],'x',{[ISBN]:7}])assert.ok(next([book()],broken));
 
+  assert.equal(gaps.nextGap([book(),book({id:'x',isbn:OTHER})],{},NOW,new Set([ISBN])).isbn,OTHER,'Where nothing can be noted, one open gap does not hold up the others');
+
   // What the sources say. Shapes as the app's own lookups return them.
   const said=(provider,patch={})=>({metadataProvider:provider,title:'The morning star',reportedIsbns:[ISBN],isbn:ISBN,pages:'',cover:'',format:'',...patch});
   const pages=list=>gaps.choosePages(list,ISBN,'The Morning Star');
@@ -44,6 +46,9 @@ const root=path.join(__dirname,'..');
   assert.equal(pages([said('google',{pages:672}),said('dnb',{pages:'666'})]),'666','The library that had the book in hand comes first');
   assert.equal(pages([said('google',{pages:320}),said('openlibrary',{pages:666})]),'','Two sources that contradict each other prove nothing');
   assert.equal(pages([said('google',{pages:320}),said('openlibrary',{pages:666}),said('loc',{pages:'664'})]),'664','A third source settles it');
+  assert.equal(pages([said('openlibrary',{pages:666}),said('google',{pages:320}),said('google',{pages:320})]),'','One source cannot confirm itself');
+  assert.equal(pages([said('google',{pages:320}),said('google',{pages:322})]),'320');
+  assert.equal(pages([said('google',{pages:320}),said('google',{pages:666})]),'','A source that contradicts itself');
   assert.equal(pages([said('google',{pages:666,reportedIsbns:[OTHER]})]),'','Another edition');
   assert.equal(pages([said('loc',{pages:666,reportedIsbns:[ISBN,OTHER]})]),'','A record for several editions');
   assert.equal(pages([said('dnb',{pages:666,reportedIsbns:[]})]),'','A record without an ISBN');
@@ -74,6 +79,8 @@ const root=path.join(__dirname,'..');
   found=await ask(gap,{openlibrary:null});assert.equal(found.state,'retry','A source that did not answer is asked again');
   found=await ask(gap,{openlibrary:new Error('offline')});assert.deepEqual([found.pages,found.state],['','retry']);
   found=await ask({...gap,pages:false},{});assert.deepEqual(found.asked,['openlibrary','google'],'Libraries have no covers');
+  found=await ask({...gap,pages:false},{},{[guess]:'failed'});assert.deepEqual([found.cover,found.state],['','retry'],'A picture that did not load is no answer');
+  found=await ask({...gap,pages:false},{openlibrary:said('openlibrary',{cover:real})},{[real]:'failed',[guess]:'ok'});assert.deepEqual([found.cover,found.state],[guess,'done']);
   const doubt={...gap,pages:false,cover:false,guessedCover:guess};
   found=await ask(doubt,{},{[guess]:'ok'});assert.deepEqual([found.cover,found.blankCover,found.asked],['','',[]],'The picture is there, nothing to do');
   found=await ask(doubt,{},{[guess]:'failed'});assert.deepEqual([found.cover,found.blankCover,found.asked,found.state],['','',[],'retry'],'No connection is no proof of an empty picture');

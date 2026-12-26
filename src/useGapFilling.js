@@ -24,6 +24,7 @@ export function loadCover(url){
 // quick, slow: see findFill. write(found) resolves false when the library could not take the values right now.
 export function useGapFilling({ready,books,quick,slow,write}){
   const [turn,setTurn]=useState(0);
+  // Asked once per visit, also where nothing can be noted.
   const running=useRef(false),asked=useRef(new Set()),latest=useRef(null);latest.current={books,write};
   useEffect(()=>{
     if(!ready)return undefined;
@@ -35,9 +36,8 @@ export function useGapFilling({ready,books,quick,slow,write}){
     if(!ready||running.current||asked.current.size>=BOOKS_PER_VISIT)return undefined;
     const step=async()=>{
       if(running.current||document.visibilityState!=='visible'||navigator.onLine===false)return;
-      const gap=nextGap(latest.current.books,readLog(),Date.now());
-      // Asked once per visit, also where nothing can be noted.
-      if(!gap||asked.current.has(gap.isbn))return;
+      const gap=nextGap(latest.current.books,readLog(),Date.now(),asked.current);
+      if(!gap)return;
       running.current=true;asked.current.add(gap.isbn);
       try{
         const found=await findFill({gap,quick,slow,loadCover});
