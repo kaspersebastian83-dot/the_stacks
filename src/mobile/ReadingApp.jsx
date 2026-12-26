@@ -1,8 +1,8 @@
 import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {isValidISBN,normalizeISBN} from "../core/isbn.mjs";
-import {READING_GOAL_MAX,READING_GOAL_MIN,booksLabel,clampReadingGoal,currentlyReading,emptySlotSize,finishReadingPatch,formatReadingDay,formatReadingNumber,goalPace,goalProgress,localISODate,lookBackMonth,monthReview,nextPicks,pickPool,putAsidePatch,queueCandidates,queueFirstPatch,queuePatch,readInYear,readingBookPages,readingCalendar,readingDate,readingGoalFor,readingMonths,readingPeriods,readingShelves,readingTime,shelfLayout,shopCheck,shopHeadline,shopSearch,shopStatus,spineColourIndex,spineSize,startBookPatch,startCandidates,startedAgo,suggestedReadingGoal,unqueuePatch,upNext,yearPictureFacts,yearPictureMonths,yearReview} from "../core/reading.mjs";
+import {READING_GOAL_MAX,READING_GOAL_MIN,booksLabel,clampReadingGoal,currentlyReading,finishReadingPatch,formatReadingDay,formatReadingNumber,goalPace,goalProgress,localISODate,lookBackMonth,monthReview,nextPicks,pickPool,putAsidePatch,queueCandidates,queueFirstPatch,queuePatch,readInYear,readingBookPages,readingCalendar,readingDate,readingGoalFor,readingMonths,readingPeriods,readingShelves,readingTime,shelfLayout,shopCheck,shopHeadline,shopSearch,shopStatus,spineColourIndex,startBookPatch,startCandidates,startedAgo,suggestedReadingGoal,unqueuePatch,upNext,yearPictureFacts,yearPictureMonths,yearReview} from "../core/reading.mjs";
 import {YEAR_PICTURE_FORMATS,drawYearPicture,loadPictureFonts} from "./yearPicture.js";
-import {ReadingCrown,ReadingHero,ReadingLandscape,ReadingMonthStack,ReadingPickScene,ReadingPlant,ReadingQuoteArt,ReadingSpineStar,ReadingSun,ReadingVignette,SkyContext} from "./drawings.jsx";
+import {ReadingCrown,ReadingHero,ReadingLandscape,ReadingLighthouse,ReadingMonthStack,ReadingPickScene,ReadingPlant,ReadingQuoteArt,ReadingSpineStar,ReadingSun,ReadingVignette,SkyContext} from "./drawings.jsx";
 import {fitDaysPatch} from "../core/reading-days.mjs";
 import {TIMER_FOCUS,TIMER_REST,TIMER_RHYTHMS,minutesFromFields,readMinutesOf,readingTimeLabel,setMinutesPatch} from "../core/reading-timer.mjs";
 import {keepQuotePatch,keptLabel,keptWords,newQuoteId,quoteOfTheDay,quotePage,quotesOf,removeQuotePatch,thoughtOf,thoughtPatch} from "../core/quotes.mjs";
@@ -670,7 +670,6 @@ function ReadingGoal({books,settings,periods,onSetGoal}){
   const lastYear=readInYear(books,reviewYear).length;
   const progress=goalProgress({goal:count,done:done.length,year:goalYear,today});
   const step=delta=>setDraft(clampReadingGoal(Math.max(READING_GOAL_MIN,Math.min(READING_GOAL_MAX,count+delta))));
-  const emptySlots=Math.max(0,count-done.length);
   return <div className="rd-stack rd-stack-goal">
     {planning?<div className="rd-stack rd-stack-plan">
       <h1 className="rd-h1 rd-question">Wie viele Bücher willst du {goalYear} lesen?</h1>
@@ -682,10 +681,7 @@ function ReadingGoal({books,settings,periods,onSetGoal}){
       <p className="rd-empty rd-centered">{goalPace(count)}{lastYear>0&&<><br/>{reviewYear} {isDecember?'sind es bisher':'waren es'} {formatReadingNumber(lastYear)}.</>}</p>
       <button type="button" className="rd-primary" onClick={()=>{onSetGoal(goalYear,count);setDraft(null);}}>Ziel festlegen</button>
     </div>:<div className="rd-stack rd-stack-tight"><h1 className="rd-h1 rd-big rd-balance">{progress.headline}</h1><p className="rd-empty">{progress.detail}</p></div>}
-    <div role="img" aria-label={`Regal mit ${count} Plätzen, ${Math.min(done.length,count)} gefüllt`} className="rd-goalshelf">
-      {done.map(book=>{const size=spineSize(book);return <span key={book.id} className="rd-goal-slot"><span style={{width:size.slotWidth,height:size.slotHeight,background:readingColours(book).background}}/></span>;})}
-      {Array.from({length:emptySlots},(_,index)=>{const size=emptySlotSize(index+done.length);return <span key={'empty'+index} className="rd-goal-slot"><span className="rd-empty-slot" style={{width:size.width,height:size.height}}/></span>;})}
-    </div>
+    <ReadingLighthouse goal={count} colours={done.map(book=>readingColours(book).background)} label={`Leuchtturm aus Büchern: ${formatReadingNumber(Math.min(done.length,count))} von ${formatReadingNumber(count)} Plätzen gefüllt${done.length>=count?', die Lampe leuchtet':''}`}/>
     {!planning&&<button type="button" className="rd-secondary rd-start" onClick={()=>setDraft(stored)}>Ziel ändern</button>}
   </div>;
 }
