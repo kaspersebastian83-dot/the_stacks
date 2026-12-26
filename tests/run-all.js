@@ -32,6 +32,7 @@ const suites=[
   'reading-timer-regression.test.js',
   'clockwork-regression.test.js',
   'library-sync-regression.test.js',
+  'offline-regression.test.js',
   'reset-safety-regression.test.js'
 ];
 

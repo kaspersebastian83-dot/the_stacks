@@ -362,7 +362,7 @@ export function shopCheck(books,{isbn='',title='',authors=''}={}){
   const verdict=same.some(home)?'owned':other.some(home)?'edition':same.length||other.length?'listed':'new';
   return {isbn:code,verdict,same,other};
 }
-export function shopHeadline(verdict){return verdict==='owned'?'Hast du schon':verdict==='edition'?'Hast du in einer anderen Ausgabe':verdict==='listed'?'Steht auf deiner Liste':'Noch nicht bei dir';}
+export function shopHeadline(verdict,titleKnown=true){return verdict==='owned'?'Hast du schon':verdict==='edition'?'Hast du in einer anderen Ausgabe':verdict==='listed'?'Steht auf deiner Liste':titleKnown?'Noch nicht bei dir':'Diese Ausgabe hast du nicht';}
 // One line on where a book of mine stands: read when and how liked, being read, on the list, or just in the catalogue.
 export function shopStatus(book,books){
   const status=book?.status;

@@ -293,10 +293,11 @@ function ReadingShopSheet({books,Scanner,onLookupIsbn,onQueueIsbn,onQueueNew,onC
     if(first.same.length){setChecked({isbn:first.isbn,title:'',authors:'',looked:false});return;}
     busyRef.current=true;setBusy(true);setChecked(null);setNote('Suche das Buch …');
     let meta=null;
-    try{meta=await onLookupIsbn(first.isbn);}catch{meta=null;}
+    const offline=navigator.onLine===false;
+    if(!offline)try{meta=await onLookupIsbn(first.isbn);}catch{meta=null;}
     busyRef.current=false;setBusy(false);setNote('');
     const title=String(meta?.title||'').trim();
-    setChecked({isbn:first.isbn,title,authors:String(meta?.authors||'').trim(),looked:true});
+    setChecked({isbn:first.isbn,title,authors:String(meta?.authors||'').trim(),looked:true,offline});
   }
   async function list(){
     if(busyRef.current)return;
@@ -315,11 +316,11 @@ function ReadingShopSheet({books,Scanner,onLookupIsbn,onQueueIsbn,onQueueNew,onC
     {!checked&&Scanner&&scanning&&<div className="rd-scan"><Scanner active={scanning&&!busy} minimal={true} onDetected={code=>check(code)} onInvalidDetected={()=>setNote(READING_NO_BARCODE)} onStop={()=>setScanning(false)} onUnavailable={()=>{setScanning(false);setNote('Die Kamera lässt sich nicht starten. Erlaube den Kamerazugriff im Browser oder tippe ISBN oder Titel ein.');}}/></div>}
     {note&&<p className="rd-quiet rd-note" role="status">{note}</p>}
     {result&&<div className={'rd-verdict rd-verdict-'+result.verdict} role="status">
-      <div className="rd-verdict-head"><span className="rd-verdict-badge" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">{READING_VERDICT_ICONS[result.verdict]}</svg></span><h3>{shopHeadline(result.verdict)}</h3></div>
+      <div className="rd-verdict-head"><span className="rd-verdict-badge" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">{READING_VERDICT_ICONS[result.verdict]}</svg></span><h3>{shopHeadline(result.verdict,Boolean(checked.title))}</h3></div>
       {!result.same.length&&<p className="rd-verdict-book">{mine.length>0&&<span className="rd-verdict-label">Im Laden</span>}{checked.title?<><span>„{checked.title}“</span>{checked.authors&&<span className="rd-quiet">{checked.authors}</span>}</>:<span>ISBN {checked.isbn}</span>}</p>}
       {!result.same.length&&mine.length>0&&<span className="rd-verdict-label rd-verdict-rule">Bei dir</span>}
       {mine.map(book=><div key={book.id} className="rd-shop-row"><span className="rd-shop-cover" aria-hidden="true" style={{background:readingColours(book).background}}/><span className="rd-list-text"><span className="rd-list-title">{readingTitle(book)}</span><span className="rd-quiet">{readingAuthor(book)}</span><span className="rd-shop-state">{shopStatus(book,books)}</span>{readingPlace(book)&&book.status!=='want'&&<span className="rd-quiet">Steht hier: {readingPlace(book)}</span>}</span></div>)}
-      {result.verdict==='new'&&checked.looked&&!checked.title&&<p className="rd-quiet">Zu dieser ISBN finde ich gerade keinen Titel. Eine andere Ausgabe erkenne ich nur am Titel, tippe ihn dafür ein.</p>}
+      {result.verdict==='new'&&checked.looked&&!checked.title&&<p className="rd-quiet">{checked.offline?'Ohne Internet finde ich zu dieser ISBN keinen Titel.':'Zu dieser ISBN finde ich gerade keinen Titel.'} Eine andere Ausgabe erkenne ich nur am Titel, tippe ihn dafür ein.</p>}
       {result.verdict==='new'&&checked.title&&<p className="rd-quiet">Weder diese noch eine andere Ausgabe steht in deinem Katalog.</p>}
     </div>}
     {result&&<div className="rd-now-actions">
