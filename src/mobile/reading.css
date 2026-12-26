@@ -462,6 +462,9 @@ a.rd-primary,a.rd-secondary{text-decoration:none}
 .rd-timer-face{flex:1 0 auto;width:100%;padding:12px 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
 .rd-root button.rd-timer-number{border:0;background:transparent;padding:0 6px;font-family:var(--rd-heavy);font-weight:900;font-size:min(50px,14vw);line-height:1;color:var(--rd-title);-webkit-text-stroke-width:1.2px;text-shadow:1px 1px 0 var(--rd-title-edge),2px 2px 0 var(--rd-title-edge),3px 3px 0 var(--rd-title-edge)}
 .rd-timer-face p{min-height:2.7em;max-width:300px;color:var(--rd-muted);font-size:15.5px;text-wrap:balance}
+/* The bookmark under the words of a finished round: one short line, easy to pass over. */
+.rd-bookmark{display:flex;align-items:center;justify-content:center;gap:10px;font-weight:600;font-size:14.5px}
+.rd-bookmark .rd-input{width:76px;min-height:44px;padding:0 6px;text-align:center}
 .rd-timer-do{flex:none;width:100%;display:flex;flex-direction:column;align-items:center;gap:6px}
 .rd-timer-do .rd-primary{width:250px;max-width:calc(100% - 8px)}
 .rd-timer-do .rd-link{align-self:center;padding:0 12px;text-align:center}
@@ -470,6 +473,8 @@ a.rd-primary,a.rd-secondary{text-decoration:none}
 .rd-timer-book[aria-pressed="true"]{border-style:solid;background:var(--rd-surface);box-shadow:inset 0 0 0 3px var(--rd-bg),inset 0 0 0 4.3px var(--rd-line)}
 .rd-timer-book span{display:block;width:38px;height:56px;border:1.3px solid var(--rd-draw);border-radius:2px 4px 4px 2px;box-shadow:inset 5px 0 0 rgba(20,23,48,.2),inset 6.2px 0 0 var(--rd-draw)}
 .rd-timer-book b{font-weight:700;font-size:13.5px;line-height:1.2;overflow-wrap:anywhere;hyphens:auto;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+/* Inside the title, so that a very long title cuts it off instead of growing the card. */
+.rd-timer-book small{display:block;font-size:12.5px;font-weight:600;color:var(--rd-muted)}
 .rd-timer-three{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .rd-timer-three button{padding:7px 2px;font-size:12px;letter-spacing:.03em;line-height:1.25}
 .rd-timer-three small{display:block;font-size:12.5px;font-weight:600;letter-spacing:0;text-transform:none}

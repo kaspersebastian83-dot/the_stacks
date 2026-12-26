@@ -4,6 +4,7 @@
 // Every record is compared with a fingerprint taken at the last successful sync ("base").
 // That tells apart "changed here", "changed there" and "deleted", which two versions alone cannot.
 
+import {laterBookmark} from './bookmark.mjs';
 import {mergeQuotes} from './quotes.mjs';
 import {mergeReadDays} from './reading-days.mjs';
 
@@ -108,7 +109,13 @@ function keepThought(winner,other){
   if(written(winner)===written(other)?winner.privateReview||!other.privateReview:written(other)<written(winner))return winner;
   return {...winner,privateReview:other.privateReview||'',...(written(other)?{privateReviewSetAt:written(other)}:{})};
 }
-function keepReading(winner,other){return keepThought(keepQuotes(keepDays(keepMinutes(winner,other),winner,other),other),other);}
+// The page to go on from: the bookmark that was set last, whatever else changed on the other side afterwards. An app version
+// that does not know bookmarks yet writes the book without one; that does not take it out.
+function keepBookmark(winner,other){
+  const bookmark=laterBookmark(winner.bookmark,other.bookmark);
+  return !bookmark||bookmark===winner.bookmark?winner:{...winner,bookmark};
+}
+function keepReading(winner,other){return keepBookmark(keepThought(keepQuotes(keepDays(keepMinutes(winner,other),winner,other),other),other),other);}
 
 // Decides, for one kind of record, which side each id comes from.
 function mergeKeyed({base={},local,remote,kind,canDelete,applyLocalDeletions,applyRemoteDeletions,report}){
@@ -120,7 +127,7 @@ function mergeKeyed({base={},local,remote,kind,canDelete,applyLocalDeletions,app
       if(hl===hr){out.set(id,l);return;}
       const localChanged=was!==hl,remoteChanged=was!==hr;
       if(localChanged&&!remoteChanged){out.set(id,l);return;}
-      if(remoteChanged&&!localChanged){out.set(id,keepQuotes(keepDays(r,r,l),l));report?.updatedHere.push(id);return;}
+      if(remoteChanged&&!localChanged){out.set(id,keepBookmark(keepQuotes(keepDays(r,r,l),l),l));report?.updatedHere.push(id);return;}
       if(newer(l,r)==='remote'){out.set(id,keepReading(r,l));report?.updatedHere.push(id);report?.conflicts.push(id);}
       else{out.set(id,keepReading(l,r));report?.conflicts.push(id);}
       return;
