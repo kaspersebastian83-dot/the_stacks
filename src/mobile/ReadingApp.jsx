@@ -154,7 +154,7 @@ function ReadingQuoteSheet({book,quoteId,onSave,onRemove,onClose}){
 function ReadingWordsSheet({books,onOpen,onQuote,onClose}){
   const kept=useMemo(()=>keptWords(books),[books]);
   return <ReadingSheet title="Sätze und Gedanken" onClose={onClose}>
-    {!kept.books.length&&<p className="rd-empty">Hier steht noch nichts.</p>}
+    {!kept.books.length&&<p className="rd-empty rd-words-none">Hier steht noch nichts.</p>}
     {kept.books.map(({book,quotes,thought})=><section key={book.id} className="rd-words" aria-label={readingLabel(book)}>
       {book.status==='read'||book.status==='reading'?<button type="button" className="rd-words-book" onClick={()=>onOpen(book)}><ReadingBookLine book={book}/></button>:<ReadingBookLine book={book}/>}
       {quotes.map(quote=><button key={quote.id} type="button" className="rd-quote" onClick={()=>onQuote(book,quote.id)}><ReadingQuoteText quote={quote}/></button>)}

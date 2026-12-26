@@ -406,4 +406,4 @@ body.theme-dark .rd-night{--rd-sky:#1c2036;--rd-cloud:#9a9fc0;--rd-sea:#12152a;-
 .rd-thought .rd-label{display:block}
 .rd-words-daily{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin:2px 0;font-weight:600;font-size:15px;line-height:1.35;font-style:italic;overflow-wrap:anywhere}
 /* A sentence can be deleted while a sheet stays open, so "Rückgängig" has to be within reach there. */
-.rd-root:has(.rd-quotes,.rd-words) .toast-wrap{z-index:30;bottom:max(12px,env(safe-area-inset-bottom))}
+.rd-root:has(.rd-quotes,.rd-words,.rd-words-none) .toast-wrap{z-index:30;bottom:max(12px,env(safe-area-inset-bottom))}
