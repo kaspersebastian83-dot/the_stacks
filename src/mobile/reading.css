@@ -385,3 +385,25 @@ body.theme-dark .rd-night{--rd-sky:#1c2036;--rd-cloud:#9a9fc0;--rd-sea:#12152a;-
 .rd-month-sum strong{font-weight:700;font-size:17px}
 .rd-month-case{padding-bottom:0}
 .rd-month-nav{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--rd-hair)}
+
+/* Sätze und Gedanken */
+.rd-textarea{display:block;min-height:76px;max-height:42vh;padding:11px 12px;line-height:1.4;font-weight:500;resize:none;overflow-y:auto}
+.rd-textarea::placeholder{color:var(--rd-muted);opacity:1}
+.rd-page-field .rd-input{width:120px}
+.rd-now-cover{position:relative}
+/* A small knob on the lower edge of the cover, clear of the title. */
+.rd-quote-knob{position:absolute;bottom:-14px;right:-6px;width:34px;height:34px;padding:0;border:1.3px solid var(--rd-line);border-radius:50%;background:var(--rd-must);color:#141730 !important;box-shadow:0 0 0 2.2px var(--rd-surface);display:grid;place-items:center}
+.rd-now-stand .rd-quote-knob{bottom:10px;right:-13px}
+.rd-quote-knob::after{content:"";position:absolute;inset:-7px}
+.rd-quotes{display:flex;flex-direction:column;gap:8px;padding-top:14px;border-top:1px solid var(--rd-hair)}
+.rd-quote{width:100%;padding:2px 0 2px 13px;border:0;border-left:4px solid var(--rd-must);background:transparent;text-align:left}
+.rd-quote-text{display:block;min-height:40px;padding:3px 0;font-weight:500;font-size:15.5px;line-height:1.45;white-space:pre-line;overflow-wrap:anywhere;font-style:italic}
+.rd-quote-page{display:block;font-style:normal}
+.rd-words{display:flex;flex-direction:column;gap:12px;padding-bottom:18px;border-bottom:1px solid var(--rd-hair)}
+.rd-words:last-child{border-bottom:0;padding-bottom:0}
+.rd-words-book{padding:0;border:0;background:transparent;text-align:left}
+.rd-thought{font-size:15.5px;line-height:1.45;white-space:pre-line;overflow-wrap:anywhere}
+.rd-thought .rd-label{display:block}
+.rd-words-daily{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin:2px 0;font-weight:600;font-size:15px;line-height:1.35;font-style:italic;overflow-wrap:anywhere}
+/* A sentence can be deleted while a sheet stays open, so "Rückgängig" has to be within reach there. */
+.rd-root:has(.rd-quotes,.rd-words,.rd-words-none) .toast-wrap{z-index:30;bottom:max(12px,env(safe-area-inset-bottom))}

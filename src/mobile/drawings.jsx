@@ -204,6 +204,22 @@ export function ReadingMonthStack({colours}){
     <Frame d={arch}/>
   </svg>;
 }
+// The kept sentences: an open book on the sea under an arch, with quotation marks in the sky.
+export function ReadingQuoteArt(){
+  const clip='rd-words-'+useId().replace(/[^a-zA-Z0-9]/g,''),arch='M4 78 V40 A36 36 0 0 1 76 40 V78 Z';
+  return <svg className="rd-month-art rd-draw" viewBox="0 0 80 82" aria-hidden="true" focusable="false">
+    <defs><clipPath id={clip}><path d={arch}/></clipPath></defs>
+    <g clipPath={`url(#${clip})`}>
+      <rect x="2" y="2" width="76" height="78" stroke="none" style={fill('sky')}/><Cloud x={14} y={56} size={.36}/><Cloud x={66} y={56} size={.36}/>
+      <rect x="2" y="56" width="76" height="24" stroke="none" style={fill('sea')}/><path d="M4 56 H76"/><Ripple x={40} y={72} size={20}/>
+      <path strokeWidth="1.1" d="M27 34 31 15 h8 l-5 19z M42 34 46 15 h8 l-5 19z" style={fill('must')}/>
+      <path d="M14 47 Q28 43 40 49 Q52 43 66 47 V68 Q52 64 40 70 Q28 64 14 68Z" style={fill('coral')}/>
+      <path d="M17 45 Q29 41 40 47 Q51 41 63 45 V64 Q51 60 40 66 Q29 60 17 64Z M40 47 V66" style={fill('cloud')}/>
+      <path strokeWidth=".8" d="M21 49.5 q8 -2 15 1.4 M21 54 q8 -2 15 1.4 M21 58.5 q8 -2 11 .4 M44 50.9 q7 -3.4 15 -1.4 M44 55.4 q7 -3.4 15 -1.4 M44 59.9 q5 -2.6 10 -1.8"/>
+    </g>
+    <Frame d={arch}/>
+  </svg>;
+}
 // The stage for a suggested book: an arched window on the sea with a shelf board in front. The cover stands on the board at y=170.
 export function ReadingPickScene(){
   const clip='rd-pick-'+useId().replace(/[^a-zA-Z0-9]/g,''),arch='M65 170 V118 A110 110 0 0 1 285 118 V170 Z';

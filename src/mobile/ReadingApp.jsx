@@ -2,8 +2,9 @@ import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {isValidISBN,normalizeISBN} from "../core/isbn.mjs";
 import {READING_GOAL_MAX,READING_GOAL_MIN,booksLabel,clampReadingGoal,currentlyReading,emptySlotSize,finishReadingPatch,formatReadingDay,formatReadingNumber,goalPace,goalProgress,localISODate,lookBackMonth,monthReview,nextPicks,pickPool,putAsidePatch,queueCandidates,queueFirstPatch,queuePatch,readInYear,readingBookPages,readingDate,readingGoalFor,readingMonths,readingPeriods,readingShelves,readingTime,shelfLayout,shopCheck,shopHeadline,shopSearch,shopStatus,spineColourIndex,spineSize,startBookPatch,startCandidates,startedAgo,suggestedReadingGoal,unqueuePatch,upNext,yearPictureFacts,yearPictureMonths,yearReview} from "../core/reading.mjs";
 import {YEAR_PICTURE_FORMATS,drawYearPicture,loadPictureFonts} from "./yearPicture.js";
-import {ReadingCrown,ReadingHero,ReadingLandscape,ReadingMonthStack,ReadingPickScene,ReadingPlant,ReadingSpineStar,ReadingVignette} from "./drawings.jsx";
+import {ReadingCrown,ReadingHero,ReadingLandscape,ReadingMonthStack,ReadingPickScene,ReadingPlant,ReadingQuoteArt,ReadingSpineStar,ReadingVignette} from "./drawings.jsx";
 import {TIMER_FOCUS,TIMER_REST,TIMER_RHYTHMS,minutesFromFields,readMinutesOf,readingTimeLabel,setMinutesPatch} from "../core/reading-timer.mjs";
+import {keepQuotePatch,keptLabel,keptWords,newQuoteId,quoteOfTheDay,quotePage,quotesOf,removeQuotePatch,thoughtOf,thoughtPatch} from "../core/quotes.mjs";
 import {ReadingTimerScreen,useReadingTimer} from "./ReadingTimer.jsx";
 import "./reading.css";
 
@@ -100,10 +101,77 @@ function ReadingTimeField({book,value,running=false,onChange}){
     {running&&<span className="rd-quiet rd-small">Weitere Runden mit dem Timer kommen dazu.</span>}</div>;
 }
 function readingTimePatch(book,value){return value?setMinutesPatch(value.from,minutesFromFields(value.hours,value.minutes),readMinutesOf(book)):{};}
-function ReadingFinishSheet({book,today,finishing,onSave,onClose}){
+// Words that are typed but not saved yet. An accidental tap beside the sheet or an app that the phone closed must not cost them,
+// so they are kept on this device until they are saved. `base` is the saved text they started from; once that has changed, they are stale.
+const READING_DRAFTS_KEY='bookCatalog:readingDrafts:v1';
+function loadDrafts(){try{const stored=JSON.parse(localStorage.getItem(READING_DRAFTS_KEY)||'{}');return stored&&typeof stored==='object'&&!Array.isArray(stored)?stored:{};}catch{return {};}}
+function loadDraft(key,base){const draft=loadDrafts()[key];return draft&&typeof draft==='object'&&typeof draft.text==='string'&&draft.base===base?draft:null;}
+function keepDraft(key,draft){
+  try{
+    const all=loadDrafts();if(draft)all[key]=draft;else delete all[key];
+    if(Object.keys(all).length)localStorage.setItem(READING_DRAFTS_KEY,JSON.stringify(all));else localStorage.removeItem(READING_DRAFTS_KEY);
+  }catch{/* Private mode or a full store: the words then live only as long as the sheet. */}
+}
+// A field for words that grows with them.
+function ReadingTextArea({value,onChange,fieldRef,...rest}){
+  const own=useRef(null),ref=fieldRef||own;
+  useLayoutEffect(()=>{const field=ref.current;if(!field)return;field.style.height='auto';field.style.height=field.scrollHeight+3+'px';},[value]);
+  return <textarea ref={ref} className="rd-input rd-textarea" rows={2} maxLength={8000} value={value} onChange={event=>onChange(event.target.value)} {...rest}/>;
+}
+function ReadingQuoteText({quote}){return <span className="rd-quote-text">„{quote.text}“{quote.page&&<span className="rd-quiet rd-small rd-quote-page">Seite {quote.page}</span>}</span>;}
+// The kept sentences of one book, with the way to the next one. Tapping a sentence opens it to be changed or deleted.
+function ReadingQuotes({book,onQuote}){
+  const quotes=quotesOf(book);
+  return <section className="rd-quotes" aria-label="Lieblingssätze">
+    <span className="rd-label">Lieblingssätze</span>
+    {quotes.map(quote=><button key={quote.id} type="button" className="rd-quote" onClick={()=>onQuote(book,quote.id)}><ReadingQuoteText quote={quote}/></button>)}
+    <button type="button" className="rd-link" onClick={()=>onQuote(book)}>Satz festhalten</button>
+  </section>;
+}
+// Keep a sentence from a book, or change one that was kept.
+function ReadingQuoteSheet({book,quoteId,onSave,onRemove,onClose}){
+  const quote=quoteId?quotesOf(book).find(entry=>entry.id===quoteId):null;
+  const [from]=useState(()=>({text:quote?.text||'',page:quote?.page||''}));
+  const draftKey=`quote:${book.id}:${quoteId||'new'}`;
+  const [draft]=useState(()=>loadDraft(draftKey,from.text));
+  const [text,setText]=useState(draft?draft.text:from.text);
+  const [page,setPage]=useState(draft?quotePage(draft.page):from.page);
+  const field=useRef(null);
+  useEffect(()=>{if(!quoteId)field.current?.focus();},[]);
+  const type=(nextText,nextPage)=>{setText(nextText);setPage(nextPage);keepDraft(draftKey,nextText===from.text&&nextPage===from.page?null:{base:from.text,text:nextText,page:nextPage});};
+  const done=action=>{keepDraft(draftKey,null);action();};
+  return <ReadingSheet title={quoteId?'Satz ändern':'Satz festhalten'} onClose={onClose}>
+    <ReadingBookLine book={book}/>
+    {draft&&<p className="rd-quiet rd-note" role="status">Dein Entwurf von vorhin, noch nicht gespeichert.</p>}
+    <label className="rd-field"><span className="rd-label">Der Satz</span><ReadingTextArea fieldRef={field} value={text} onChange={value=>type(value,page)}/></label>
+    {!quoteId&&!text&&<p className="rd-quiet rd-small rd-note">Auf dem iPhone musst du nicht abtippen: Halte den Finger ins Feld und wähle „Text scannen“.</p>}
+    <label className="rd-field rd-page-field"><span className="rd-label">Seite, wenn du magst</span><input className="rd-input" type="text" inputMode="numeric" autoComplete="off" value={page} onChange={event=>type(text,quotePage(event.target.value))}/></label>
+    <button type="button" className="rd-primary" disabled={!text.trim()} onClick={()=>done(()=>onSave(book,{id:quoteId,text,page}))}>{quoteId?'Speichern':'Festhalten'}</button>
+    {quoteId&&<button type="button" className="rd-link rd-center" onClick={()=>done(()=>onRemove(book,quoteId))}>Satz löschen</button>}
+  </ReadingSheet>;
+}
+// All kept sentences and thoughts, book by book.
+function ReadingWordsSheet({books,onOpen,onQuote,onClose}){
+  const kept=useMemo(()=>keptWords(books),[books]);
+  return <ReadingSheet title="Sätze und Gedanken" onClose={onClose}>
+    {!kept.books.length&&<p className="rd-empty rd-words-none">Hier steht noch nichts.</p>}
+    {kept.books.map(({book,quotes,thought})=><section key={book.id} className="rd-words" aria-label={readingLabel(book)}>
+      {book.status==='read'||book.status==='reading'?<button type="button" className="rd-words-book" onClick={()=>onOpen(book)}><ReadingBookLine book={book}/></button>:<ReadingBookLine book={book}/>}
+      {quotes.map(quote=><button key={quote.id} type="button" className="rd-quote" onClick={()=>onQuote(book,quote.id)}><ReadingQuoteText quote={quote}/></button>)}
+      {thought&&<p className="rd-thought"><span className="rd-label">Mein Gedanke</span>{thought}</p>}
+    </section>)}
+  </ReadingSheet>;
+}
+function ReadingFinishSheet({book,today,finishing,onSave,onQuote,onClose}){
   const [date,setDate]=useState(()=>finishing?today:readingDate(book.finishedAt));
   const [stars,setStars]=useState(()=>finishing?0:Math.max(0,Math.min(5,Number(book.rating)||0)));
   const [time,setTime]=useState(null);
+  const draftKey='thought:'+book.id;
+  const [from]=useState(()=>thoughtOf(book));
+  const [draft]=useState(()=>loadDraft(draftKey,from));
+  const [thought,setThought]=useState(draft?draft.text:from);
+  const think=text=>{setThought(text);keepDraft(draftKey,text===from?null:{base:from,text});};
+  const save=()=>{keepDraft(draftKey,null);onSave(book,date>today?today:date,stars,{...readingTimePatch(book,time),...thoughtPatch(from,thought)});};
   const pages=readingBookPages(book);
   const info=[pages?`${formatReadingNumber(pages)} Seiten`:'',readingDate(book.startedAt)?`angefangen am ${formatReadingDay(book.startedAt)}`:'',readMinutesOf(book)?`in ${readingTimeLabel(readMinutesOf(book)).replace(/ /g,'\u00a0')} gelesen`:''].filter(Boolean).join(', ');
   return <ReadingSheet title={finishing?'Fertig gelesen':'Gelesenes Buch'} onClose={onClose}>
@@ -111,11 +179,14 @@ function ReadingFinishSheet({book,today,finishing,onSave,onClose}){
     <label className="rd-field"><span className="rd-label">Fertig gelesen am</span><input className="rd-input" type="date" value={date} max={today} onChange={event=>setDate(event.target.value)}/></label>
     {!finishing&&!date&&<p className="rd-quiet rd-note">Ohne Datum zählt das Buch in keinem Jahr mit.</p>}
     <ReadingStars value={stars} onChange={setStars}/>
+    <label className="rd-field"><span className="rd-label">Mein Gedanke dazu</span><ReadingTextArea value={thought} placeholder="Was bleibt dir von diesem Buch?" onChange={think}/></label>
+    {draft&&thought!==from&&<p className="rd-quiet rd-small rd-note" role="status">Noch nicht gespeichert.</p>}
     <ReadingTimeField book={book} value={time} onChange={setTime}/>
-    <button type="button" className="rd-primary" onClick={()=>onSave(book,date>today?today:date,stars,readingTimePatch(book,time))}>{finishing?'Ins Regal stellen':'Speichern'}</button>
+    <button type="button" className="rd-primary" onClick={save}>{finishing?'Ins Regal stellen':'Speichern'}</button>
+    {!finishing&&<ReadingQuotes book={book} onQuote={onQuote}/>}
   </ReadingSheet>;
 }
-function ReadingEditSheet({book,today,onSave,onPutAside,onClose}){
+function ReadingEditSheet({book,today,onSave,onQuote,onPutAside,onClose}){
   const [date,setDate]=useState(()=>readingDate(book.startedAt));
   const [time,setTime]=useState(null);
   return <ReadingSheet title="Ich lese gerade" onClose={onClose}>
@@ -123,6 +194,7 @@ function ReadingEditSheet({book,today,onSave,onPutAside,onClose}){
     <label className="rd-field"><span className="rd-label">Angefangen am</span><input className="rd-input" type="date" value={date} max={today} onChange={event=>setDate(event.target.value)}/></label>
     <ReadingTimeField running={true} book={book} value={time} onChange={setTime}/>
     <button type="button" className="rd-primary" onClick={()=>onSave(book,date&&date<=today?date:readingDate(book.startedAt)||today,readingTimePatch(book,time))}>Speichern</button>
+    <ReadingQuotes book={book} onQuote={onQuote}/>
     <div className="rd-aside"><button type="button" className="rd-link" onClick={()=>onPutAside(book)}>Weglegen</button><span className="rd-quiet">Das Buch verschwindet aus „Ich lese gerade“ und zählt nicht als gelesen. Du kannst es später wieder anfangen.</span></div>
   </ReadingSheet>;
 }
@@ -393,17 +465,17 @@ function ReadingPictureSheet({books,year,onClose}){
 // Books in progress, two to a shelf. An odd last book gets a row of its own.
 function readingRows(books){const rows=[];for(let index=0;index<books.length;index+=2)rows.push(books.slice(index,index+2));return rows;}
 // One book in progress. Standing on the shared shelf (stand) the column is narrow, so the time since the start is written shorter.
-function ReadingNowCard({book,today,stand=false,onFinish,onEdit}){
+function ReadingNowCard({book,today,stand=false,onFinish,onEdit,onQuote}){
   const since=startedAgo(book.startedAt,today,stand);
   return <article className={'rd-now'+(stand?' rd-now-stand':'')}>
-    <ReadingCover book={book}/>
+    <div className="rd-now-cover"><ReadingCover book={book}/><button type="button" className="rd-quote-knob" onClick={()=>onQuote(book)} aria-label={`Satz aus ${readingTitle(book)} festhalten`}><svg aria-hidden="true" width="18" height="14" viewBox="0 0 18 14" fill="currentColor"><path d="M1 13.2 3.2 1h4.6L5 13.2zM10 13.2 12.2 1h4.6L14 13.2z"/></svg></button></div>
     <div className="rd-now-side">
       <div className="rd-now-text"><h2>{readingTitle(book)}</h2><span className="rd-quiet">{readingAuthor(book)}</span>{since&&<span className="rd-since">{since}</span>}{readMinutesOf(book)>0&&<span className="rd-quiet">{readingTimeLabel(readMinutesOf(book))} gelesen</span>}</div>
       <div className="rd-now-actions"><button type="button" className="rd-primary rd-compact" onClick={()=>onFinish(book)}>Fertig gelesen</button><button type="button" className="rd-link rd-center" onClick={()=>onEdit(book)} aria-label={`${readingTitle(book)} ändern`}>Ändern</button></div>
     </div>
   </article>;
 }
-function ReadingNow({books,settings,periods,sync,onFinish,onEdit,onStart,onOpenStart,onOpenTimer,onOpenQueue,onOpenQueued,onOpenPick,onOpenMonth,onOpenShop,onGoRead,onGoGoal,onOpenCatalog,onOpenSync}){
+function ReadingNow({books,settings,periods,sync,onFinish,onEdit,onQuote,onStart,onOpenStart,onOpenTimer,onOpenQueue,onOpenQueued,onOpenPick,onOpenMonth,onOpenShop,onGoRead,onGoGoal,onOpenCatalog,onOpenSync}){
   const {today,year,isDecember,goalYear}=periods;
   const reading=currentlyReading(books);
   const [allNext,setAllNext]=useState(false);
@@ -445,8 +517,8 @@ function ReadingNow({books,settings,periods,sync,onFinish,onEdit,onStart,onOpenS
     </div>}
     {/* Two books at a time stand side by side on one shelf board. A single book, or the odd one out, keeps the wide card. */}
     {readingRows(reading).map(row=>row.length===2
-      ?<div key={row[0].id} className="rd-pair">{row.map(book=><ReadingNowCard key={book.id} book={book} today={today} stand onFinish={onFinish} onEdit={onEdit}/>)}</div>
-      :<ReadingNowCard key={row[0].id} book={row[0]} today={today} onFinish={onFinish} onEdit={onEdit}/>)}
+      ?<div key={row[0].id} className="rd-pair">{row.map(book=><ReadingNowCard key={book.id} book={book} today={today} stand onFinish={onFinish} onEdit={onEdit} onQuote={onQuote}/>)}</div>
+      :<ReadingNowCard key={row[0].id} book={row[0]} today={today} onFinish={onFinish} onEdit={onEdit} onQuote={onQuote}/>)}
     {!free&&<div className="rd-stack">
       <button type="button" className="rd-add" onClick={onOpenStart}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 3v12M3 9h12"/></svg>Buch anfangen</button>
     </div>}
@@ -476,12 +548,19 @@ function ReadingNow({books,settings,periods,sync,onFinish,onEdit,onStart,onOpenS
   </div>;
 }
 
-function ReadingRead({books,onOpen}){
+function ReadingRead({books,today,onOpen,onOpenWords}){
   const shelves=readingShelves(books);
+  const kept=useMemo(()=>keptWords(books),[books]),daily=quoteOfTheDay(books,today);
   const spineId=book=>'rd-spine-'+book.id;
   return <div className="rd-page rd-page-read">
     <div className="rd-headrow"><h1 className="rd-h1">Gelesen</h1>{shelves.total>0&&<span className="rd-quiet rd-count">{booksLabel(shelves.total)}</span>}</div>
     {!shelves.total&&<><p className="rd-empty">Noch kein Buch im Regal. Sobald du eins fertig gelesen hast, steht es hier.</p><div className="rd-case" aria-hidden="true"><ReadingCrown/><div className="rd-shelf rd-shelf-empty"/><ReadingPlant side="left"/><ReadingPlant side="right"/></div></>}
+    {/* One of the kept sentences, another one every day, and the way to all of them. */}
+    {kept.books.length>0&&<button type="button" className="rd-month rd-words-card" onClick={onOpenWords}>
+      <ReadingQuoteArt/>
+      <span className="rd-month-text"><span className="rd-month-name">Sätze und Gedanken</span>{daily&&<><span className="rd-words-daily">„{daily.quote.text}“</span><span className="rd-quiet">{readingTitle(daily.book)}</span></>}<span className="rd-quiet">{keptLabel(kept)}</span></span>
+      <svg aria-hidden="true" width="12" height="20" viewBox="0 0 12 20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 3l7 7-7 7"/></svg>
+    </button>}
     {shelves.years.some(entry=>entry.books.some(readingFiveStars))&&<p className="rd-quiet rd-small rd-starnote">Ein Stern am Buchrücken heißt fünf Sterne.</p>}
     {shelves.years.map((entry,index)=>{const time=readingTime(entry.books).label;return <section key={entry.year} className="rd-year" aria-label={`${entry.year}, ${booksLabel(entry.books.length)}`}>
       <div className="rd-headrow"><h2 className="rd-h2">{entry.year}</h2><span className="rd-quiet rd-count">{booksLabel(entry.books.length)}{time&&`, ${time}`}</span></div>
@@ -593,10 +672,13 @@ function ReadingApp({books,settings,sync,syncMessage,onChangeBook,readingMinutes
   const [tab,setTab]=useState('jetzt');
   const [segment,setSegment]=useState(null);
   const [sheet,setSheet]=useState(null);
+  // A sentence is written on top of whatever is open, so half-filled fields underneath stay as they are.
+  const [quoting,setQuoting]=useState(null);
   const [shelved,setShelved]=useState('');
   const mainRef=useRef(null);const rootRef=useRef(null);const shownRef=useRef('');
   const clean=useMemo(()=>(books||[]).filter(book=>book&&typeof book==='object'),[books]);
   const sheetBook=sheet?.id?clean.find(book=>book.id===sheet.id):null;
+  const quotingBook=quoting?clean.find(book=>book.id===quoting.id):null;
   const queued=useMemo(()=>upNext(clean),[clean]);
   const reading=useMemo(()=>currentlyReading(clean),[clean]);
 
@@ -619,6 +701,8 @@ function ReadingApp({books,settings,sync,syncMessage,onChangeBook,readingMinutes
   },[]);
   // A sheet about a book closes when the book is gone, or when it left the list on another device.
   useEffect(()=>{if(sheet?.id&&(!sheetBook||((sheet.kind==='queued'||sheet.kind==='offer')&&sheetBook.status!=='want')))setSheet(null);},[sheet,sheetBook]);
+  // The same when the sentence itself was deleted on another device.
+  useEffect(()=>{if(quoting&&(!quotingBook||quoting.quoteId&&!quotesOf(quotingBook).some(quote=>quote.id===quoting.quoteId)))setQuoting(null);},[quoting,quotingBook]);
   useEffect(()=>{if(mainRef.current)mainRef.current.scrollTop=0;},[tab]);
   // A freshly finished book drops into its place on the shelf.
   useEffect(()=>{
@@ -633,9 +717,25 @@ function ReadingApp({books,settings,sync,syncMessage,onChangeBook,readingMinutes
   function change(book,patch,message){
     const previous=onChangeBook(book.id,patch);
     if(!previous){notify('Das Buch gibt es nicht mehr. Es wurde woanders gelöscht.','error');return false;}
-    // Taking back a corrected reading time is a correction too, and the later one counts.
-    notify(message,'ok',{label:'Rückgängig',onClick:()=>onChangeBook(book.id,'readMinutesSetAt' in patch?{...previous,readMinutesSetAt:new Date().toISOString()}:previous)});
+    // Taking back a corrected reading time or a thought is a change too, and the later one counts.
+    notify(message,'ok',{label:'Rückgängig',onClick:()=>{const now=new Date().toISOString();onChangeBook(book.id,{...previous,...('readMinutesSetAt' in patch?{readMinutesSetAt:now}:{}),...('privateReviewSetAt' in patch?{privateReviewSetAt:now}:{})});}});
     return true;
+  }
+  function quote(book,quoteId){setQuoting({id:book.id,quoteId});}
+  // Sentences change one at a time, on the book as it is at that moment, so none that arrived from another device is lost.
+  function changeQuote(book,make,undo,message){
+    setQuoting(null);
+    const now=Date.now();
+    if(!onChangeBook(book.id,current=>make(current,now))){notify('Das Buch gibt es nicht mehr. Es wurde woanders gelöscht.','error');return;}
+    notify(message,'ok',{label:'Rückgängig',onClick:()=>{const later=Date.now();onChangeBook(book.id,current=>undo(current,later));}});
+  }
+  function saveQuote(book,entry){
+    const before=quotesOf(book).find(quote=>quote.id===entry.id),id=entry.id||newQuoteId();
+    changeQuote(book,(current,now)=>keepQuotePatch(current,{...entry,id},now),(current,now)=>before?keepQuotePatch(current,before,now):removeQuotePatch(current,id,now),before?'Satz gespeichert':'Satz festgehalten');
+  }
+  function removeQuote(book,id){
+    const before=quotesOf(book).find(quote=>quote.id===id);if(!before){setQuoting(null);return;}
+    changeQuote(book,(current,now)=>removeQuotePatch(current,id,now),(current,now)=>keepQuotePatch(current,before,now),'Satz gelöscht');
   }
   function go(next){setSheet(null);setTab(next);}
   function finish(book,date,stars,time){
@@ -677,8 +777,8 @@ function ReadingApp({books,settings,sync,syncMessage,onChangeBook,readingMinutes
 
   return <div className="rd-root" lang="de" ref={rootRef}>
     {session.timer?<ReadingTimerScreen session={session}/>:<><main className="rd-main" ref={mainRef} id="main-content" tabIndex={-1}>
-      {tab==='jetzt'&&<ReadingNow books={clean} settings={settings} periods={periods} onFinish={book=>setSheet({kind:'finish',id:book.id})} onEdit={book=>setSheet({kind:'edit',id:book.id})} onStart={start} onOpenStart={()=>setSheet({kind:'start'})} onOpenTimer={()=>setSheet({kind:'timer'})} onOpenShop={onLookupIsbn?()=>setSheet({kind:'shop'}):undefined} onOpenQueue={()=>setSheet({kind:'queue'})} onOpenQueued={book=>setSheet({kind:'queued',id:book.id})} onOpenPick={()=>setSheet({kind:'pick'})} onOpenMonth={month=>setSheet({kind:'month',month})} onGoRead={()=>go('gelesen')} onGoGoal={()=>{setSegment('ziel');go('jahr');}} onOpenCatalog={onOpenCatalog} sync={sync} onOpenSync={()=>setSheet({kind:'sync'})}/>}
-      {tab==='gelesen'&&<ReadingRead books={clean} onOpen={book=>setSheet({kind:'book',id:book.id})}/>}
+      {tab==='jetzt'&&<ReadingNow books={clean} settings={settings} periods={periods} onFinish={book=>setSheet({kind:'finish',id:book.id})} onEdit={book=>setSheet({kind:'edit',id:book.id})} onQuote={quote} onStart={start} onOpenStart={()=>setSheet({kind:'start'})} onOpenTimer={()=>setSheet({kind:'timer'})} onOpenShop={onLookupIsbn?()=>setSheet({kind:'shop'}):undefined} onOpenQueue={()=>setSheet({kind:'queue'})} onOpenQueued={book=>setSheet({kind:'queued',id:book.id})} onOpenPick={()=>setSheet({kind:'pick'})} onOpenMonth={month=>setSheet({kind:'month',month})} onGoRead={()=>go('gelesen')} onGoGoal={()=>{setSegment('ziel');go('jahr');}} onOpenCatalog={onOpenCatalog} sync={sync} onOpenSync={()=>setSheet({kind:'sync'})}/>}
+      {tab==='gelesen'&&<ReadingRead books={clean} today={today} onOpen={book=>setSheet({kind:'book',id:book.id})} onOpenWords={()=>setSheet({kind:'words'})}/>}
       {tab==='jahr'&&<ReadingYear books={clean} settings={settings} periods={periods} segment={activeSegment} onSegment={setSegment} onOpen={book=>setSheet({kind:'book',id:book.id})} onShare={year=>setSheet({kind:'picture',year})} onSetGoal={(year,goal)=>{onSetGoal(year,goal);notify(`Ziel für ${year}: ${booksLabel(goal)}`);}}/>}
     </main>
     <nav className="rd-nav" aria-label="Bereiche">{READING_TABS.map(([id,label,icon])=><button key={id} type="button" aria-current={tab===id?'page':undefined} onClick={()=>go(id)}><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" strokeLinecap="round">{icon}</svg>{label}</button>)}</nav></>}
@@ -693,8 +793,10 @@ function ReadingApp({books,settings,sync,syncMessage,onChangeBook,readingMinutes
     {sheet?.kind==='queue'&&<ReadingStartSheet queue={true} books={clean} Scanner={Scanner} onStart={queue} onStartNew={queueNew} onStartIsbn={queueIsbn} onClose={()=>setSheet(null)}/>}
     {sheetBook&&sheet.kind==='queued'&&sheetBook.status==='want'&&<ReadingQueuedSheet key={sheetBook.id} book={sheetBook} place={queued.findIndex(book=>book.id===sheetBook.id)+1} total={queued.length} onStart={start} onFirst={book=>{change(book,queueFirstPatch(clean,book),'Steht jetzt oben auf der Liste');setSheet(null);}} onRemove={book=>{change(book,unqueuePatch(),'Von der Liste genommen');setSheet(null);}} onClose={()=>setSheet(null)}/>}
     {sheetBook&&sheet.kind==='offer'&&sheetBook.status==='want'&&<ReadingOfferSheet key={sheetBook.id} book={sheetBook} done={sheet.done} onStart={start} onClose={()=>setSheet(null)}/>}
-    {sheetBook&&(sheet.kind==='finish'||sheet.kind==='book')&&<ReadingFinishSheet key={sheet.kind+sheetBook.id} book={sheetBook} today={today} finishing={sheet.kind==='finish'} onSave={finish} onClose={()=>setSheet(null)}/>}
-    {sheetBook&&sheet.kind==='edit'&&<ReadingEditSheet key={sheetBook.id} book={sheetBook} today={today} onSave={(book,date,time)=>{change(book,{startedAt:date,...time},'Gespeichert');setSheet(null);}} onPutAside={book=>{change(book,putAsidePatch(),'Weggelegt. Zählt nicht als gelesen.');setSheet(null);}} onClose={()=>setSheet(null)}/>}
+    {sheetBook&&(sheet.kind==='finish'||sheet.kind==='book')&&<ReadingFinishSheet key={sheet.kind+sheetBook.id} book={sheetBook} today={today} finishing={sheet.kind==='finish'} onSave={finish} onQuote={quote} onClose={()=>setSheet(null)}/>}
+    {sheetBook&&sheet.kind==='edit'&&<ReadingEditSheet key={sheetBook.id} book={sheetBook} today={today} onSave={(book,date,time)=>{change(book,{startedAt:date,...time},'Gespeichert');setSheet(null);}} onQuote={quote} onPutAside={book=>{change(book,putAsidePatch(),'Weggelegt. Zählt nicht als gelesen.');setSheet(null);}} onClose={()=>setSheet(null)}/>}
+    {sheet?.kind==='words'&&<ReadingWordsSheet books={clean} onQuote={quote} onOpen={book=>setSheet({kind:book.status==='read'?'book':'edit',id:book.id})} onClose={()=>setSheet(null)}/>}
+    {quotingBook&&<ReadingQuoteSheet key={'quote'+quoting.id+(quoting.quoteId||'')} book={quotingBook} quoteId={quoting.quoteId} onSave={saveQuote} onRemove={removeQuote} onClose={()=>setQuoting(null)}/>}
   </div>;
 }
 

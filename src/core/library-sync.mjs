@@ -4,6 +4,8 @@
 // Every record is compared with a fingerprint taken at the last successful sync ("base").
 // That tells apart "changed here", "changed there" and "deleted", which two versions alone cannot.
 
+import {mergeQuotes} from './quotes.mjs';
+
 const VOLATILE={
   copies:['updatedAt'],
   editions:['updatedAt','createdAt','bookIds','copyIds','signature'],
@@ -82,6 +84,21 @@ function keepMinutes(winner,other){
   return {...rest,...(minutes(other)?{readMinutes:minutes(other)}:{}),...(corrected(other)?{readMinutesSetAt:corrected(other)}:{})};
 }
 
+// Kept sentences are never decided wholesale: both sides' sentences stay, and a deleted one carries its own mark. That also
+// brings them back when an app version that does not know them yet has written the file without them.
+function keepQuotes(winner,other){
+  if(!other.quotes?.length)return winner;
+  const quotes=mergeQuotes(winner.quotes,other.quotes);
+  return !quotes.length||JSON.stringify(stableValue(quotes))===JSON.stringify(stableValue(winner.quotes||[]))?winner:{...winner,quotes};
+}
+// The thought about a book: the side that wrote it last is right, whatever else changed on the other one afterwards.
+function keepThought(winner,other){
+  const written=copy=>String(copy.privateReviewSetAt||'');
+  if(written(winner)===written(other)?winner.privateReview||!other.privateReview:written(other)<written(winner))return winner;
+  return {...winner,privateReview:other.privateReview||'',...(written(other)?{privateReviewSetAt:written(other)}:{})};
+}
+function keepReading(winner,other){return keepThought(keepQuotes(keepMinutes(winner,other),other),other);}
+
 // Decides, for one kind of record, which side each id comes from.
 function mergeKeyed({base={},local,remote,kind,canDelete,applyLocalDeletions,applyRemoteDeletions,report}){
   const out=new Map();const ids=new Set([...local.keys(),...remote.keys()]);
@@ -92,9 +109,9 @@ function mergeKeyed({base={},local,remote,kind,canDelete,applyLocalDeletions,app
       if(hl===hr){out.set(id,l);return;}
       const localChanged=was!==hl,remoteChanged=was!==hr;
       if(localChanged&&!remoteChanged){out.set(id,l);return;}
-      if(remoteChanged&&!localChanged){out.set(id,r);report?.updatedHere.push(id);return;}
-      if(newer(l,r)==='remote'){out.set(id,keepMinutes(r,l));report?.updatedHere.push(id);report?.conflicts.push(id);}
-      else{out.set(id,keepMinutes(l,r));report?.conflicts.push(id);}
+      if(remoteChanged&&!localChanged){out.set(id,keepQuotes(r,l));report?.updatedHere.push(id);return;}
+      if(newer(l,r)==='remote'){out.set(id,keepReading(r,l));report?.updatedHere.push(id);report?.conflicts.push(id);}
+      else{out.set(id,keepReading(l,r));report?.conflicts.push(id);}
       return;
     }
     if(l){
