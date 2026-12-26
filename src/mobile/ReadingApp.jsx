@@ -2,11 +2,12 @@ import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {isValidISBN,normalizeISBN} from "../core/isbn.mjs";
 import {READING_GOAL_MAX,READING_GOAL_MIN,booksLabel,clampReadingGoal,currentlyReading,emptySlotSize,finishReadingPatch,formatReadingDay,formatReadingNumber,goalPace,goalProgress,localISODate,lookBackMonth,monthReview,nextPicks,pickPool,putAsidePatch,queueCandidates,queueFirstPatch,queuePatch,readInYear,readingBookPages,readingDate,readingGoalFor,readingMonths,readingPeriods,readingShelves,readingTime,shelfLayout,shopCheck,shopHeadline,shopSearch,shopStatus,spineColourIndex,spineSize,startBookPatch,startCandidates,startedAgo,suggestedReadingGoal,unqueuePatch,upNext,yearPictureFacts,yearPictureMonths,yearReview} from "../core/reading.mjs";
 import {YEAR_PICTURE_FORMATS,drawYearPicture,loadPictureFonts} from "./yearPicture.js";
-import {ReadingCrown,ReadingHero,ReadingLandscape,ReadingMonthStack,ReadingPickScene,ReadingPlant,ReadingQuoteArt,ReadingSpineStar,ReadingVignette} from "./drawings.jsx";
+import {ReadingCrown,ReadingHero,ReadingLandscape,ReadingMonthStack,ReadingPickScene,ReadingPlant,ReadingQuoteArt,ReadingSpineStar,ReadingVignette,SkyContext} from "./drawings.jsx";
 import {TIMER_FOCUS,TIMER_REST,TIMER_RHYTHMS,minutesFromFields,readMinutesOf,readingTimeLabel,setMinutesPatch} from "../core/reading-timer.mjs";
 import {keepQuotePatch,keptLabel,keptWords,newQuoteId,quoteOfTheDay,quotePage,quotesOf,removeQuotePatch,thoughtOf,thoughtPatch} from "../core/quotes.mjs";
 import {ReadingTimerScreen,useReadingTimer} from "./ReadingTimer.jsx";
 import {shelveSpine} from "./shelving.js";
+import {useSky} from "./useSky.js";
 import "./reading.css";
 
 // Phone view of The Stacks: what I am reading now, what I have read, the year review and the reading goal.
@@ -566,7 +567,7 @@ function ReadingRead({books,today,onOpen,onOpenWords}){
     {shelves.years.map((entry,index)=>{const time=readingTime(entry.books).label;return <section key={entry.year} className="rd-year" aria-label={`${entry.year}, ${booksLabel(entry.books.length)}`}>
       <div className="rd-headrow"><h2 className="rd-h2">{entry.year}</h2><span className="rd-quiet rd-count">{booksLabel(entry.books.length)}{time&&`, ${time}`}</span></div>
       {/* The newest year stands in the full bookcase, with its pediment and what grows around it. */}
-      {index===0?<div className="rd-case"><ReadingCrown/><ReadingShelf books={entry.books} onOpen={onOpen} spineId={spineId}/><ReadingPlant side="left"/><ReadingPlant side="right"/></div>:<ReadingShelf books={entry.books} onOpen={onOpen} spineId={spineId}/>}
+      {index===0?<div className="rd-case"><ReadingCrown/><ReadingShelf books={entry.books} onOpen={onOpen} spineId={spineId}/><ReadingPlant side="left" books={entry.books.length}/><ReadingPlant side="right" books={entry.books.length}/></div>:<ReadingShelf books={entry.books} onOpen={onOpen} spineId={spineId}/>}
     </section>;})}
     {shelves.undated.length>0&&<section className="rd-year" aria-label={`Ohne Datum, ${booksLabel(shelves.undated.length)}`}>
       <div className="rd-headrow"><h2 className="rd-h2">Ohne Datum</h2><span className="rd-quiet rd-count">{booksLabel(shelves.undated.length)}</span></div>
@@ -668,7 +669,7 @@ function ReadingTimerSheet({books,choice,onChoose,onStart,onClose}){
 }
 
 function ReadingApp({books,settings,sync,syncMessage,onChangeBook,readingMinutes,onSetGoal,onStartNew,onRemoveNew,onStartIsbn,onLookupIsbn,onOpenCatalog,notify,Scanner,children}){
-  const today=useReadingToday();
+  const today=useReadingToday(),sky=useSky();
   const periods=useMemo(()=>readingPeriods(today),[today]);
   const [tab,setTab]=useState('jetzt');
   const [segment,setSegment]=useState(null);
@@ -779,7 +780,7 @@ function ReadingApp({books,settings,sync,syncMessage,onChangeBook,readingMinutes
   }
   const activeSegment=segment||periods.defaultSegment;
 
-  return <div className="rd-root" lang="de" ref={rootRef}>
+  return <SkyContext.Provider value={sky}><div className="rd-root" lang="de" ref={rootRef}>
     {session.timer?<ReadingTimerScreen session={session}/>:<><main className="rd-main" ref={mainRef} id="main-content" tabIndex={-1}>
       {tab==='jetzt'&&<ReadingNow books={clean} settings={settings} periods={periods} onFinish={book=>setSheet({kind:'finish',id:book.id})} onEdit={book=>setSheet({kind:'edit',id:book.id})} onQuote={quote} onStart={start} onOpenStart={()=>setSheet({kind:'start'})} onOpenTimer={()=>setSheet({kind:'timer'})} onOpenShop={onLookupIsbn?()=>setSheet({kind:'shop'}):undefined} onOpenQueue={()=>setSheet({kind:'queue'})} onOpenQueued={book=>setSheet({kind:'queued',id:book.id})} onOpenPick={()=>setSheet({kind:'pick'})} onOpenMonth={month=>setSheet({kind:'month',month})} onGoRead={()=>go('gelesen')} onGoGoal={()=>{setSegment('ziel');go('jahr');}} onOpenCatalog={onOpenCatalog} sync={sync} onOpenSync={()=>setSheet({kind:'sync'})}/>}
       {tab==='gelesen'&&<ReadingRead books={clean} today={today} onOpen={book=>setSheet({kind:'book',id:book.id})} onOpenWords={()=>setSheet({kind:'words'})}/>}
@@ -801,7 +802,7 @@ function ReadingApp({books,settings,sync,syncMessage,onChangeBook,readingMinutes
     {sheetBook&&sheet.kind==='edit'&&<ReadingEditSheet key={sheetBook.id} book={sheetBook} today={today} onSave={(book,date,time)=>{change(book,{startedAt:date,...time},'Gespeichert');setSheet(null);}} onQuote={quote} onPutAside={book=>{change(book,putAsidePatch(),'Weggelegt. Zählt nicht als gelesen.');setSheet(null);}} onClose={()=>setSheet(null)}/>}
     {sheet?.kind==='words'&&<ReadingWordsSheet books={clean} onQuote={quote} onOpen={book=>setSheet({kind:book.status==='read'?'book':'edit',id:book.id})} onClose={()=>setSheet(null)}/>}
     {quotingBook&&<ReadingQuoteSheet key={'quote'+quoting.id+(quoting.quoteId||'')} book={quotingBook} quoteId={quoting.quoteId} onSave={saveQuote} onRemove={removeQuote} onClose={()=>setQuoting(null)}/>}
-  </div>;
+  </div></SkyContext.Provider>;
 }
 
 export default ReadingApp;

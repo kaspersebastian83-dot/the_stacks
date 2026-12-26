@@ -69,6 +69,26 @@ body.theme-dark .rd-root{--rd-bg:#22263a;--rd-ink:#efe9dc;--rd-muted:#b6bad6;--r
 @media (max-width:350px){.rd-head .rd-brand{font-size:10.5px}}
 .rd-hero{display:block;width:100%;max-width:min(330px,32vh,calc(100% - 104px));height:auto;margin:-4px 0 0}
 .rd-hero-title{text-align:center}
+/* The world in the window has the colours of the hour, whatever the page wears; at night the page's own dark dress makes it darker still. */
+.rd-world{--rd-snow:#fffaf4;--rd-petal:#fdeeea;stroke:var(--rd-draw)}
+.rd-world-morning{--rd-sky:#f6d3c6;--rd-glow:#fbe6d3;--rd-cloud:#fff6ec;--rd-sun:#f7c79a;--rd-sea:#7f86ad;--rd-rain:#5d79ad}
+.rd-world-day{--rd-sky:#cbe0ee;--rd-glow:#e2eef2;--rd-cloud:#fffaf1;--rd-sun:#f3cf6b;--rd-sea:#6b8db8;--rd-rain:#4d6ba3}
+.rd-world-evening{--rd-sky:#eeb09a;--rd-glow:#f6cda4;--rd-cloud:#f7d9cb;--rd-sun:#f2b950;--rd-sea:#665b88;--rd-rain:#5b5f96;--rd-coral:#c97b72}
+.rd-world-night{--rd-draw:#141730;--rd-sky:#3b4168;--rd-glow:#4a5180;--rd-cloud:#b9bdd9;--rd-sun:#f6ecc9;--rd-sea:#22263f;--rd-foam:#d9dbec;--rd-rock:#565c82;--rd-coral:#8d6b86;--rd-rain:#a9c1ea;--rd-snow:#eceefa;--rd-line:#d6d0c3}
+@media (prefers-color-scheme:dark){
+  .rd-world-morning{--rd-sky:#8d6b80;--rd-glow:#a78089;--rd-cloud:#dcc3c0;--rd-sun:#f4cda6;--rd-sea:#30345a;--rd-rain:#a9c1ea}
+  .rd-world-day{--rd-sky:#5c7aa3;--rd-glow:#7190b4;--rd-cloud:#cdd7e6;--rd-sun:#f3dc9a;--rd-sea:#263655;--rd-rain:#c3d6f2}
+  .rd-world-evening{--rd-sky:#87536a;--rd-glow:#a5696f;--rd-cloud:#cf9f9d;--rd-sun:#f1b765;--rd-sea:#2b2547;--rd-rain:#a9b4e6;--rd-coral:#9c5b62}
+  .rd-world-night{--rd-sky:#272c4c;--rd-glow:#343b62;--rd-cloud:#9fa4c6;--rd-sun:#f6ecc9;--rd-sea:#12152a;--rd-coral:#6f5672;--rd-rain:#a9c1ea}
+}
+body.theme-dark .rd-world-morning{--rd-sky:#8d6b80;--rd-glow:#a78089;--rd-cloud:#dcc3c0;--rd-sun:#f4cda6;--rd-sea:#30345a;--rd-rain:#a9c1ea}
+body.theme-dark .rd-world-day{--rd-sky:#5c7aa3;--rd-glow:#7190b4;--rd-cloud:#cdd7e6;--rd-sun:#f3dc9a;--rd-sea:#263655;--rd-rain:#c3d6f2}
+body.theme-dark .rd-world-evening{--rd-sky:#87536a;--rd-glow:#a5696f;--rd-cloud:#cf9f9d;--rd-sun:#f1b765;--rd-sea:#2b2547;--rd-rain:#a9b4e6;--rd-coral:#9c5b62}
+body.theme-dark .rd-world-night{--rd-sky:#272c4c;--rd-glow:#343b62;--rd-cloud:#9fa4c6;--rd-sun:#f6ecc9;--rd-sea:#12152a;--rd-coral:#6f5672;--rd-rain:#a9c1ea}
+.rd-hero{--rd-snow:#fffaf4}
+.rd-secret{cursor:pointer}
+.rd-disc,.rd-eye{transform-box:fill-box;transform-origin:center}
+.rd-whale{transform:translate(400px,186px)}
 /* The sea of the year is alive, slowly: only this one picture moves, never what carries words or takes taps. It rests out of sight and under a sheet. */
 .rd-bird{transform:translate(20px,0)}
 @media (prefers-reduced-motion:no-preference){
@@ -84,8 +104,23 @@ body.theme-dark .rd-root{--rd-bg:#22263a;--rd-ink:#efe9dc;--rd-muted:#b6bad6;--r
   .rd-bird-rise{animation:rdRise 4.2s ease-in-out infinite alternate}
   .rd-wing{animation:rdFlap 2.6s ease-in-out infinite}
   .rd-wing-left{--rd-turn:-1}
-  .rd-resting *,.rd-root:has(.rd-sheet-wrap) .rd-hero *{animation-play-state:paused}
+  .rd-snow{animation:rdSnow 13s linear infinite}
+  .rd-fall{animation:rdFall 12s linear infinite}
+  .rd-sway{animation:rdSway 4.6s ease-in-out infinite alternate}
+  .rd-twinkle{animation:rdTwinkle 5.2s ease-in-out infinite}
+  .rd-whale{animation:rdWhale 17s linear backwards}
+  .rd-whale-back{animation:rdSurface 5.6s ease-in-out infinite}
+  .rd-spout{animation:rdSpout 5.6s ease-out infinite;transform-origin:-10px -19px}
+  .rd-world *{transition:fill 1.6s ease,stroke 1.6s ease}
+  .rd-resting *,.rd-root:has(.rd-sheet-wrap) .rd-crown *,.rd-root:has(.rd-sheet-wrap) .rd-hero *{animation-play-state:paused}
 }
+@keyframes rdSnow{from{transform:none}25%{transform:translate(7px,calc(var(--rd-down)*.25))}75%{transform:translate(-6px,calc(var(--rd-down)*.75))}to{transform:translate(0,var(--rd-down))}}
+@keyframes rdFall{from{transform:translateY(var(--rd-up))}to{transform:translateY(var(--rd-down))}}
+@keyframes rdSway{from{transform:translateX(-5px) rotate(-30deg)}to{transform:translateX(6px) rotate(40deg)}}
+@keyframes rdTwinkle{0%,70%,100%{opacity:1}85%{opacity:.25}}
+@keyframes rdWhale{from{transform:translate(372px,186px)}to{transform:translate(-20px,186px)}}
+@keyframes rdSurface{0%,100%{transform:translateY(7px) rotate(-3deg)}40%{transform:translateY(-1px) rotate(2deg)}}
+@keyframes rdSpout{0%,22%{transform:scale(0);opacity:1}40%{transform:scale(1.1);opacity:1}62%,100%{transform:scale(1.25);opacity:0}}
 @keyframes rdBob{0%,100%{transform:translateY(0) rotate(-1.1deg)}50%{transform:translateY(3.4px) rotate(1.1deg)}}
 @keyframes rdRing{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.13);opacity:.72}}
 @keyframes rdDrift{from{transform:translateX(calc(-1*var(--rd-way,20px)))}to{transform:translateX(var(--rd-way,20px))}}
@@ -163,7 +198,7 @@ body.theme-dark .rd-root{--rd-bg:#22263a;--rd-ink:#efe9dc;--rd-muted:#b6bad6;--r
 .rd-case{position:relative;display:flex;flex-direction:column;padding-bottom:18px}
 .rd-crown{display:block;width:100%;height:auto;margin-bottom:-5.6px}
 .rd-shelf-empty{height:172px}
-.rd-plant{position:absolute;bottom:0;height:auto;pointer-events:none}
+.rd-plant{position:absolute;bottom:0;height:auto;pointer-events:none;overflow:visible}
 .rd-plant-left{left:-14px;width:74px}
 .rd-plant-right{right:-14px;width:62px}
 /* A bookcase seen from the front, drawn in ink: a double-line frame, a dark back wall and a pale board under each row. One row is 172px, its last 12px are the board. */
