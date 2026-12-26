@@ -61,6 +61,6 @@ async function drawings(){
     assert.ok(block.indexOf(`.${name}{animation:`)<block.indexOf('.rd-resting *'),`${name} pauses out of sight and under a sheet`);
   });
   const hook=read('src/mobile/useNewYear.js');
-  assert.ok(/seen\(year\)\|\|still\(\)\?'done'/.test(hook),'It plays once, and with "reduce motion" not at all');
+  assert.ok(/still\?'done':at\.year===year\?at\.stage:seen\(year\)\?'done'/.test(hook)&&hook.includes("addEventListener?.('change',listen)"),'It plays once, and with "reduce motion" not at all');
   console.log('New Year regression checks passed: fireworks night, farewell, new places, stillness.');
 })().catch(error=>{console.error(error);process.exit(1);});
