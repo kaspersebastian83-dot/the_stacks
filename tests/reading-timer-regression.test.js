@@ -141,6 +141,26 @@ const root=path.join(__dirname,'..');
   const gone=createMinutesLedger({read:()=>d.notes,write:list=>{d.notes=list;},minutesOf:()=>null,add:()=>assert.fail('no book'),ready:async()=>true});
   await gone.owe('x',5);assert.deepEqual(d.notes,[],'A deleted book is not waited for');
 
+  // The app open twice: both tabs may note the same round, and it still counts once.
+  const pair=()=>{
+    const d={notes:[],counted:[],disk:30,adds:0};let line=Promise.resolve();
+    const lock=task=>{const run=line.then(task);line=run.catch(()=>{});return run;};
+    const tab=()=>{let shown=d.disk;return createMinutesLedger({read:()=>JSON.parse(JSON.stringify(d.notes)),write:list=>{d.notes=list;},readCounted:()=>JSON.parse(JSON.stringify(d.counted)),writeCounted:list=>{d.counted=list;},
+      lock,minutesOf:()=>shown,add:(id,minutes)=>{shown+=minutes;d.disk=shown;d.adds++;},ready:async()=>{await null;shown=d.disk;return true;}});};
+    return Object.assign(d,{a:tab(),b:tab()});
+  };
+  let two=pair();await Promise.all([two.a.owe('g',25,'s1',25),two.b.owe('g',25,'s1',25)]);
+  assert.deepEqual([two.disk,two.adds,two.notes],[55,1,[]],'Both tabs note the round in the same instant');
+  await two.b.owe('g',25,'s1',25);assert.equal(two.disk,55,'A tab that comes later does not count the round again');
+  await two.b.owe('g',27,'s1',27);assert.equal(two.disk,57,'Only what is new since then is added');
+  await two.a.owe('g',25,'s2',25);assert.equal(two.disk,82,'Another sitting counts in full');
+  await two.a.owe('g',2,'old',52);assert.equal(two.disk,84,'A sitting that an older version began: only the new minutes');
+  two=pair();const first=two.a.owe('g',25,'s1',25);await null;await null;two.notes=[{bookId:'g',minutes:25,target:0,sitting:'s1',upTo:25}];await Promise.all([first,two.b.settle()]);
+  assert.deepEqual([two.disk,two.notes],[55,[]],'A note written over by the other tab is not paid twice');
+  for(let i=0;i<60;i++)await two.a.owe('g',1,'n'+i,1);assert.ok(two.counted.length<=20,'Old sittings are forgotten');
+  assert.notEqual(fresh.id,end.id,'A new pile is a sitting of its own, its minutes are counted from the start');
+  assert.equal(next.id,timer.id);assert.equal(t.nextRoundTimer(end,now).id,fresh.id,'Both tabs give the new pile the same name');
+
   // The app: the field sits on the copy, only when there are minutes.
   const app=fs.readFileSync(path.join(root,'src/App.jsx'),'utf8');
   assert.ok(app.includes('if(readMinutes)copy.readMinutes=readMinutes;else delete copy.readMinutes;')&&app.includes('readMinutes:copy.readMinutes||0,'),'The minutes are part of the copy and of the book view');
@@ -150,6 +170,8 @@ const root=path.join(__dirname,'..');
   assert.ok(/onOpenTimer&&reading\.length>0\s*\?<button type="button" className="rd-hero rd-hero-button" onClick=\{onOpenTimer\} aria-label="Lesezeit starten">/.test(phone),'The picture on the Jetzt page opens the timer');
   const hook=fs.readFileSync(path.join(root,'src/mobile/ReadingTimer.jsx'),'utf8');
   assert.ok(hook.includes("navigator.wakeLock.request('screen')")&&hook.includes("addEventListener('visibilitychange'"),'The screen stays awake while the timer runs, also after coming back to the app');
+
+  assert.ok(/function look\(\)\{[^}]*?const current=latest\(\);/s.test(hook)&&/const step=change=>\(\)=>\{unlockSound\(\);const now=Date\.now\(\),current=latest\(\);/.test(hook),'Every step starts from the stored sitting, so a tab that slept does not go on with an old one');
 
   console.log('Reading timer regression checks passed: rounds, holding, breaks, minutes per book, words, and coming back.');
 })().catch(error=>{console.error(error);process.exit(1);});
