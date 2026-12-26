@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from "react";
 import {advanceTimer,creditTimer,holdTimer,isTimerForgotten,isTimerRunning,nextRoundTimer,readOnTimer,restTimer,restoreTimer,resumeTimer,setRoundTimer,setRoundWords,startTimer,stopTimer,timerChoice,timerClock,timerDue,timerLeft,timerLengths,timerWords} from "../core/reading-timer.mjs";
 import {createMinutesLedger} from "../core/reading-minutes.mjs";
 import {minutesByDay} from "../core/reading.mjs";
+import {bookmarkOf,bookmarkPage,isBookmarkCurrent} from "../core/bookmark.mjs";
 import {ReadingClock} from "./ReadingClock.jsx";
 
 // The reading timer ("Lesezeit"): the sitting in progress, the screen that shows it, the gong and keeping the phone awake.
@@ -123,8 +124,18 @@ export function useReadingTimer({library,onForgotten}){
   };
 }
 
+// The page the reader stopped at, if they like. It is saved shortly after the last digit, and at once when the screen moves on.
+function BookmarkField({book,onBookmark}){
+  const [page,setPage]=useState(()=>bookmarkOf(book));
+  const unsaved=useRef(null),saveRef=useRef(null);
+  saveRef.current=()=>{if(unsaved.current===null)return;const typed=unsaved.current;unsaved.current=null;onBookmark(book.id,typed);};
+  useEffect(()=>{if(unsaved.current===null)return undefined;const soon=setTimeout(()=>saveRef.current(),800);return()=>clearTimeout(soon);},[page]);
+  useEffect(()=>()=>saveRef.current(),[]);
+  return <label className="rd-bookmark"><span>Lesezeichen auf Seite</span><input className="rd-input" type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" value={page} onFocus={event=>event.target.select()} onChange={event=>{const next=bookmarkPage(event.target.value);unsaved.current=next;setPage(next);}}/></label>;
+}
 
-export function ReadingTimerScreen({session}){
+// `book` is the book being read as the library has it now, missing when it was deleted meanwhile.
+export function ReadingTimerScreen({session,book,onBookmark}){
   const {timer}=session,ref=useRef(null);
   const [now,setNow]=useState(()=>Date.now()),[seconds,setSeconds]=useState(false);
   const running=isTimerRunning(timer);
@@ -134,7 +145,7 @@ export function ReadingTimerScreen({session}){
   const [aim,setAim]=useState(null),[told,setTold]=useState(false);
   useEffect(()=>{if(!told)return undefined;const quiet=setTimeout(()=>setTold(false),4000);return()=>clearTimeout(quiet);},[told,timer.focus,timer.total]);
   const onSet=minutes=>{setAim(null);setTold(true);setNow(Date.now());session.setRound(minutes);};
-  const left=aim?aim*60000:timerLeft(timer,now),words=timerWords(timer,now),all=timer.phase==='done'&&timer.finished>=4;
+  const left=aim?aim*60000:timerLeft(timer,now),words=timerWords(timer,now,isBookmarkCurrent(book)?bookmarkOf(book):''),all=timer.phase==='done'&&timer.finished>=4;
   const [main,second]={
     focus:[running?session.hold:session.resume,session.stop],
     done:[all?session.stop:session.rest,session.more],
@@ -150,6 +161,7 @@ export function ReadingTimerScreen({session}){
     <div className="rd-timer-face">
       {counting?<button type="button" className="rd-number rd-timer-number" onClick={()=>setSeconds(value=>!value)} aria-label={`Noch ${number}${number.includes(':')?'':number==='1'?' Minute':' Minuten'}. Antippen für ${seconds?'Minuten':'Sekunden'}`}>{number}</button>:<h1 className="rd-h1 rd-big">{words.head}</h1>}
       <p aria-live="polite">{line}</p>
+      {book&&(timer.phase==='done'||timer.phase==='summary')&&<BookmarkField book={book} onBookmark={onBookmark}/>}
     </div>
     <div className="rd-timer-do"><button type="button" className="rd-primary" onClick={main}>{words.main}</button><button type="button" className="rd-link" onClick={second}>{words.second}</button></div>
   </main>;

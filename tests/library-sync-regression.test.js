@@ -93,6 +93,14 @@ const root=path.join(__dirname,'..');
   for(const [a,b,minutes] of [[fixed,rated,60],[fixed,later,90],[cleared,rated,undefined],[cleared,later,undefined]])for(const [local,remote] of [[a,b],[b,a]])assert.equal(minutesOf(local,remote).readMinutes,minutes);
   assert.equal(minutesOf(fixed,rated).rating,4);assert.ok(!('readMinutes' in minutesOf(rated,cleared)));
 
+  // The bookmark that was set last counts, whichever side changed the book last, and taking it out is a change like any other.
+  const bookmark=(page,time)=>({bookmark:{page,at:time,minutes:25}}),early='2026-12-26T19:00:00.000Z',late='2026-12-26T21:00:00.000Z';
+  const page212=change(library([1,2,3]),'c1',bookmark('212',early),early),page240=change(library([1,2,3]),'c1',bookmark('240',late),late),taken=change(library([1,2,3]),'c1',bookmark('',late),late);
+  const starred=change(library([1,2,3]),'c1',{rating:4},'2026-12-26T22:00:00.000Z');
+  for(const [a,b,page] of [[page212,page240,'240'],[page212,starred,'212'],[page212,taken,'']])for(const [local,remote] of [[a,b],[b,a]])assert.equal(copyOf(sync.mergeLibraries({base,local,remote}),'c1').bookmark.page,page);
+  assert.equal(copyOf(sync.mergeLibraries({base:sync.libraryFingerprint(page212),local:page212,remote:starred}),'c1').bookmark.page,'212','An older app version writes the book without the bookmark; it stays');
+  assert.equal(copyOf(sync.mergeLibraries({base:sync.libraryFingerprint(page212),local:page212,remote:taken}),'c1').bookmark.page,'');
+
   // Deleted on one side and untouched on the other: it goes. Its work and edition go with it.
   merged=sync.mergeLibraries({base,local:remove(library([1,2,3]),2),remote:library([1,2,3])});
   assert.deepEqual(ids(merged),['c1','c3']);assert.deepEqual(merged.report.removedThere,['c2']);

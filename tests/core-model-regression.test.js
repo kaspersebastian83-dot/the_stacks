@@ -147,6 +147,14 @@ assert.equal(JSON.stringify(dayedAgain.copies.filter(copy=>'readDays' in copy).m
 assert.ok(api.nativeCatalogFromBookViews(api.nativeCatalogToBookViews(dayed).map(book=>({...book,readDays:{}})),dayed).copies.every(copy=>!('readDays' in copy)),'No days, no field');
 assert.ok(!('readMinutes' in api.nativeCatalogFromBookViews(timedViews.map(book=>({...book,readMinutes:0})),timed).copies.find(copy=>copy.id==='copy-hardcover-a')),'No minutes, no field');
 
+// The bookmark as well: on its Copy only, through saving, loading and rebuilding, and also when it was taken out.
+assert.ok(rebuilt.copies.every(copy=>!('bookmark' in copy)),'A Copy without a bookmark gets no empty field');
+for(const page of ['212','']){
+  const marked=api.nativeCatalogFromBookViews(rebuiltViews.map(book=>book.copyId==='copy-hardcover-a'?{...book,bookmark:{page,at:'2026-12-26T20:00:00.000Z',minutes:75}}:book),rebuilt);
+  const markedAgain=api.nativeCatalogFromBookViews(api.nativeCatalogToBookViews(api.normalizeNativeCatalog(JSON.parse(JSON.stringify(marked)))),marked);
+  assert.equal(JSON.stringify(markedAgain.copies.filter(copy=>'bookmark' in copy).map(copy=>[copy.id,copy.bookmark])),JSON.stringify([['copy-hardcover-a',{page,at:'2026-12-26T20:00:00.000Z',minutes:75}]]));
+}
+
 // Kept sentences and the private review belong to one Copy, survive saving and loading, and an emptied review stays empty.
 assert.ok(rebuilt.copies.every(copy=>!('quotes' in copy)&&!('privateReviewSetAt' in copy)),'A Copy without sentences gets no empty field');
 const quoted=api.nativeCatalogFromBookViews(rebuiltViews.map(book=>book.copyId==='copy-hardcover-a'?{...book,quotes:[{id:'q1',text:'Sing, O Muse',addedAt:'2026-12-26T08:00:00.000Z',at:'2026-12-26T08:00:00.000Z'}],privateReview:'Long',privateReviewSetAt:'2026-12-26T08:00:00.000Z'}:book),rebuilt);
