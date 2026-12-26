@@ -73,11 +73,37 @@ const root=path.join(__dirname,'..');
   for(const [base,a,b,text] of [[{},wrote,rated,'Bleibt.'],[{},wrote,rewrote,'Anders.'],[had,cleared,ratedHad,''],[{},stamped({privateReview:'Ohne Stempel'},T2),rated,'Ohne Stempel']])for(const [local,remote] of [[a,b],[b,a]])assert.equal(merged(base,local,remote).privateReview,text);
   assert.equal(merged({},wrote,rated).rating,3);
 
+  // The sentence as a picture. A letter is .6 of the size wide here.
+  const pic=await import('../src/core/quote-picture.mjs');
+  const measure=(text,size)=>[...text].length*size*.6;
+  const plans=[{top:0,rise:400,width:800,pad:50,from:150,to:600,sizes:[80,46],leading:1.3},{top:0,rise:200,width:800,pad:50,from:120,to:800,sizes:[50,28],leading:1.35,verse:34}];
+  const fits=(set,words)=>set.lines.forEach((line,index)=>{const y=set.start+index*set.step;
+    assert.ok(measure(line,set.size)<=pic.windowWidth(plans[set.plan],y,50)+.01,`"${line}" stays inside the round top`);
+    assert.ok(y>=plans[set.plan].from-.01&&y+set.step<=plans[set.plan].to+.01,'and between the marks and the clouds');});
+  const same=text=>text.replace(/\s+/g,' ').trim();
+  const short=pic.fitQuote('Go.',plans,measure);assert.deepEqual([short.lines,short.size,short.plan,short.cut],[['Go.'],80,0,false]);
+  const sentence='Der Mensch soll um der Güte und Liebe willen dem Tode keine Herrschaft einräumen über seine Gedanken.';
+  let sizeBefore=81;
+  for(const times of [1,2,4,6]){const long=same((sentence+' ').repeat(times)),set=pic.fitQuote(long,plans,measure);fits(set);assert.equal(set.cut,false);assert.equal(set.lines.join(' '),long,'Not a word is lost');assert.ok(set.size<sizeBefore,'Longer sentences are set smaller');sizeBefore=set.size;}
+  const cut=pic.fitQuote((sentence+' ').repeat(80),plans,measure);fits(cut);assert.ok(cut.cut&&cut.lines[cut.lines.length-1].endsWith(' …')&&cut.size===28,'What does not fit ends visibly');
+  assert.ok(same((sentence+' ').repeat(80)).startsWith(cut.lines.join(' ').slice(0,-2)));
+  const verse='Es war, als hätt der Himmel\ndie Erde still geküsst,\n\n\ndass sie im Blütenschimmer';
+  assert.deepEqual(pic.fitQuote(verse,plans,measure).lines,['Es war, als hätt der Himmel','die Erde still geküsst,','','dass sie im Blütenschimmer'],'Verse keeps its lines');
+  const word=pic.fitQuote('Donaudampfschifffahrtsgesellschaftskapitänsmützenabzeichen',plans,measure);fits(word);
+  assert.ok(!word.cut&&word.lines.slice(0,-1).every(line=>line.endsWith('-')));assert.equal(word.lines.join('').replace(/-/g,''),'Donaudampfschifffahrtsgesellschaftskapitänsmützenabzeichen');
+  assert.ok(pic.fitQuote('Ja – aber nein '.repeat(12),plans,measure).lines.every(line=>!line.startsWith('–')),'No line starts with a dash');
+  let asked=0;for(const flood of ['x'.repeat(8000),(sentence+' ').repeat(79),'Zeile\n'.repeat(1300)])assert.ok(pic.fitQuote(flood,plans,(text,size)=>{asked++;return measure(text,size);}).cut);
+  assert.ok(asked<40000,`The longest text a field takes is set at once (${asked} measurements)`);
+  assert.deepEqual([pic.quotePictureName('Die Wände: Größe & Café','post'),pic.quotePictureName('Momo','story'),pic.quotePictureName('Мастер','post'),pic.quotePictureName('','post')],['satz-die-waende-groesse-cafe.jpg','satz-momo-story.jpg','satz.jpg','satz.jpg']);
+
   // Wiring.
   const app=fs.readFileSync(path.join(root,'src/App.jsx'),'utf8'),phoneView=fs.readFileSync(path.join(root,'src/mobile/ReadingApp.jsx'),'utf8');
   assert.ok(app.includes("privateReviewSetAt:'',quotes:[],rating:0"),'A second physical copy starts without sentences');
   assert.ok(app.includes('quotes:mergeQuotes(...all.map(b=>b.quotes))'),'Merging duplicate records keeps the sentences of all');
   assert.ok(phoneView.includes('onChangeBook(book.id,current=>make(current,now))'),'A sentence is added to the book as it is at that moment');
 
-  console.log('Quotes regression checks passed: typing, keeping, deleting, undo, thoughts, the collection, and the sync of two devices.');
+  assert.equal(phoneView.split('<ReadingQuote key={quote.id} book={book} quote={quote} onQuote={onQuote} onShare={onShareQuote}/>').length,3,'Every list of sentences can share them');
+  assert.ok(phoneView.includes("readingTitle(book)==='Buch ohne Titel'?'':readingTitle(book),author=String(book.authors||'').trim()"),'A placeholder never gets onto the picture');
+
+  console.log('Quotes regression checks passed: typing, keeping, deleting, undo, thoughts, the collection, the picture, and the sync of two devices.');
 })().catch(error=>{console.error(error);process.exit(1);});
