@@ -257,6 +257,29 @@ const root=path.join(__dirname,'..');
     assert.ok(!/foil|labelInk/.test(picture)&&!/foil|labelInk/.test(app),'The picture asks for nothing the spine colours no longer give');
     assert.ok(/Archivo:wdth,wght@[^&"]*125,900/.test(fs.readFileSync(path.join(root,'index.html'),'utf8'))&&picture.includes("'900 expanded 120px Archivo'"),'The heavy lettering is loaded for the page and for the picture');
   }
+  // The living drawings: movement only where the device allows it, none that never ends outside the one picture, none that takes taps.
+  {
+    const css=fs.readFileSync(path.join(root,'src/mobile/reading.css'),'utf8'),app=fs.readFileSync(path.join(root,'src/mobile/ReadingApp.jsx'),'utf8'),shelving=fs.readFileSync(path.join(root,'src/mobile/shelving.js'),'utf8');
+    const from=css.indexOf('@media (prefers-reduced-motion:no-preference){'),to=css.indexOf('\n}',from),still=css.slice(0,from)+css.slice(to);
+    assert.ok(from>0&&!/animation[^;}]*infinite/.test(still),'Endless movement exists only without "reduce motion"');
+    assert.ok(/\.rd-resting \*,\.rd-root:has\(\.rd-sheet-wrap\) \.rd-hero \*\{animation-play-state:paused\}/.test(css.slice(from,to)),'The sea rests out of sight and under a sheet');
+    assert.ok(/\.rd-glints\{[^}]*pointer-events:none/.test(css),'The light of the star takes no taps');
+    const {shelveSpine}=await import('data:text/javascript,'+encodeURIComponent(shelving));
+    const calls=[],spine=(left,top)=>({offsetLeft:left,offsetTop:top,offsetWidth:40,firstElementChild:{offsetHeight:130},style:{},classList:{add(){},remove(){}},querySelector:()=>null,closest(){return this.shelf;},animate(frames,options){calls.push([this,frames,options]);}});
+    const row=[spine(10,0),spine(51,0),spine(92,0)],shelf={children:row,offsetLeft:4,offsetWidth:300};row.forEach(entry=>{entry.shelf=shelf;});
+    const before=global.window;
+    global.window={matchMedia:()=>({matches:true})};
+    assert.equal(shelveSpine(row[1]),0,'With "reduce motion" the book simply stands there and the next one is offered at once');
+    assert.equal(calls.length,0);
+    global.window={matchMedia:()=>({matches:false})};
+    const takes=shelveSpine(row[1]);
+    assert.ok(takes>1000&&takes<2500,'The arrival is short');
+    const turns=target=>calls.filter(([entry])=>entry===target).flatMap(([,frames])=>frames).map(frame=>Number(/rotate\((-?[\d.]+)deg\)/.exec(frame.transform)?.[1]||0));
+    assert.ok(Math.min(...turns(row[0]))<0&&Math.max(...turns(row[2]))>0,'The neighbours lean away from the new book');
+    assert.ok(Math.abs(Math.min(...turns(row[0])))<=2,'A book at the edge does not lean through the frame of the case');
+    global.window=before;
+    assert.ok(/setTimeout\(\(\)=>\{if\(document\.getElementById\('rd-spine-'\+id\)\)setSheet\(open=>open\|\|offer\);\},takes\)/.test(app),'The next book is offered once the finished one stands, and never over another sheet or after taking it back');
+  }
   const factsOf=review=>reading.yearPictureFacts(review).map(fact=>`${fact.value} ${fact.label}`);
   assert.deepEqual(factsOf({year:2026,count:24,previousCount:18,pages:9100,fiveStars:[{},{}],topAuthor:{name:'Thomas Mann',books:[{},{}]}}),['9.100 Seiten','2 mit fünf Sternen','6 mehr als 2025']);
   assert.deepEqual(factsOf({year:2026,count:5,previousCount:9,pages:0,fiveStars:[],topAuthor:{name:'Thomas Mann',books:[{},{},{}]}}),['3 von Thomas Mann'],'Fewer books than last year is not put on the picture');

@@ -35,7 +35,7 @@ export function shelveSpine(spine){
   spine.classList.add('rd-spine-new');
   // Measured while the book still stands upright in its place.
   const star=spine.querySelector('.rd-spine-star'),light=star?glints(spine,star):null;
-  const arrival=spine.animate([
+  spine.animate([
     {offset:0,transform:'translate(18px,-128px) rotate(9deg)',opacity:0},
     {offset:.16,transform:'translate(16px,-122px) rotate(8deg)',opacity:1},
     {offset:.44,transform:'translate(6px,-114px) rotate(4deg)',opacity:1,easing:'cubic-bezier(.5,0,.9,.6)'},
@@ -64,6 +64,5 @@ export function shelveSpine(spine){
   }
   const total=star?impact+190+twinkle:Math.max(slide,impact+settle);
   setTimeout(()=>{light?.remove();spine.classList.remove('rd-spine-new');},total+50);
-  arrival.oncancel=()=>light?.remove();
   return Math.round(total+rest);
 }
