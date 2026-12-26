@@ -143,6 +143,14 @@ assert.equal(timedViews.find(book=>book.copyId==='copy-hardcover-a').readMinutes
 assert.equal(api.nativeCatalogFromBookViews(timedViews,timed).copies.find(copy=>copy.id==='copy-hardcover-a').readMinutes,75,'Rebuilding the catalog keeps the minutes');
 assert.ok(!('readMinutes' in api.nativeCatalogFromBookViews(timedViews.map(book=>({...book,readMinutes:0})),timed).copies.find(copy=>copy.id==='copy-hardcover-a')),'No minutes, no field');
 
+// Kept sentences and the private review belong to one Copy, survive saving and loading, and an emptied review stays empty.
+assert.ok(rebuilt.copies.every(copy=>!('quotes' in copy)&&!('privateReviewSetAt' in copy)),'A Copy without sentences gets no empty field');
+const quoted=api.nativeCatalogFromBookViews(rebuiltViews.map(book=>book.copyId==='copy-hardcover-a'?{...book,quotes:[{id:'q1',text:'Sing, O Muse',addedAt:'2026-12-26T08:00:00.000Z',at:'2026-12-26T08:00:00.000Z'}],privateReview:'Long',privateReviewSetAt:'2026-12-26T08:00:00.000Z'}:book),rebuilt);
+const quotedAgain=api.nativeCatalogFromBookViews(api.nativeCatalogToBookViews(api.normalizeNativeCatalog(JSON.parse(JSON.stringify(quoted)))),quoted);
+assert.equal(JSON.stringify(quotedAgain.copies.filter(copy=>'quotes' in copy).map(copy=>[copy.id,copy.quotes[0].text,copy.privateReview,copy.privateReviewSetAt])),JSON.stringify([['copy-hardcover-a','Sing, O Muse','Long','2026-12-26T08:00:00.000Z']]));
+const emptied=api.nativeCatalogFromBookViews(api.nativeCatalogToBookViews(quoted).map(book=>({...book,quotes:[],privateReview:''})),quoted).copies.find(copy=>copy.id==='copy-hardcover-a');
+assert.ok(!('quotes' in emptied)&&emptied.privateReview==='','Emptied means empty');
+
 const duplicateCopyFixture={...fixture,copies:[...fixture.copies,{...fixture.copies[0]}]};
 const duplicateValidation=api.validateNativeBackupCatalog(duplicateCopyFixture);
 assert.equal(duplicateValidation.valid,false);
