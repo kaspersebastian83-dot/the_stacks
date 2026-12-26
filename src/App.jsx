@@ -26,13 +26,14 @@ const STORAGE_MODE_KEY='bookCatalog:storageMode:v1';
 const IDB_NAME='the-stacks-catalog-db';
 const IDB_VERSION=1;
 const IDB_STORE='kv';
-const APP_VERSION='3.23.0';
+const APP_VERSION='3.24.0';
 const DEFAULT_SETTINGS={theme:'light',defaultStatus:'unread',defaultCollection:'',defaultLocation:blankLocation(),confirmDestructive:true,autoJsonSnapshot:true,backupReminderDays:14,compactMobile:false,showShortcutHints:true,preferGoogleBooksFallback:true};
 const STATUS=[
   ['unread','Unread'],['want','Want to read'],['reading','Currently reading'],['read','Read'],['dnf','Did not finish'],['reference','Reference only']
 ];
 const STATUS_LABEL=Object.fromEntries(STATUS);
 const CHANGELOG=[
+  {version:'3.24.0',date:'2026-12-26',items:['The app now opens without internet, on the phone and on the computer, once it has been opened there with a connection. Your books, shelves, lists and the reading timer all work offline. Looking up a new ISBN, cover pictures from the internet and the Dropbox sync wait for a connection.','A new version still shows the next time you open the app with a connection. If the connection is too weak to load it completely, the version on the device opens and the new one follows later.','Phone view: when the bookshop check cannot find the title for an ISBN, for example without internet, it only says that you do not have this edition, and asks for the title to look for others.']},
   {version:'3.23.0',date:'2026-12-26',items:['Phone view: keep a sentence you love. The small quotation mark on the cover of a book you are reading opens a field for the sentence and its page. Finished books take sentences too, in their sheet.','Phone view: write a thought about a book when you finish it, or later. It is the same text as "Private review" in the catalogue.','Phone view: Gelesen shows one of your sentences each day and leads to all sentences and thoughts, book by book.','Sentences and thoughts are part of backups and of the Dropbox sync. When two devices change the same book, the sentences of both stay. An emptied private review now stays empty.']},
   {version:'3.22.1',date:'2026-12-26',items:['Phone view: with the app open in two tabs, the minutes of a reading round are counted only once, also when one of the tabs was asleep while the other finished.']},
   {version:'3.22.0',date:'2026-12-25',items:['Phone view: finished books show how long you read them, and the shelf of each year, the monthly card and the year review add up the reading time of their books.','The reading time of a book can be corrected or entered by hand, in the phone view and in the book details. Sync respects the correction, also when it makes the time shorter.']},

@@ -201,6 +201,9 @@ const root=path.join(__dirname,'..');
   assert.equal(reading.shopCheck(twoEditions,{isbn:'9783103481280',title:'Malina',authors:'Ingeborg Bachmann'}).verdict,'edition','An owned copy counts before a listed one');
   assert.equal(reading.shopCheck(null,{isbn:'9783596294336'}).verdict,'new');
   assert.deepEqual(['owned','edition','listed','new'].map(reading.shopHeadline),['Hast du schon','Hast du in einer anderen Ausgabe','Steht auf deiner Liste','Noch nicht bei dir']);
+  // Without a title (no internet, or an ISBN nobody knows) another edition may be at home, so only this one is ruled out.
+  assert.equal(reading.shopHeadline('new',false),'Diese Ausgabe hast du nicht');
+  assert.equal(reading.shopHeadline('owned',false),'Hast du schon');
   assert.equal(reading.shopStatus(shelfAtHome[0],shelfAtHome),'Gelesen 2024, 5 Sterne');
   assert.equal(reading.shopStatus({status:'read',rating:1},[]),'Gelesen, 1 Stern');
   assert.equal(reading.shopStatus(shelfAtHome[1],shelfAtHome),'Auf deiner Liste, Platz 1');
