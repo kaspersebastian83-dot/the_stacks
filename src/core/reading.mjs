@@ -216,7 +216,7 @@ export function readingCalendar(books,month,today){
   });
   const count=days.filter(day=>day.minutes).length,minutes=days.reduce((sum,day)=>sum+day.minutes,0),label=count?`An ${count===1?'einem Tag':`${count} Tagen`} gelesen`:'';
   return {days,lead:(weekday(1)+6)%7,count,minutes,label,since:known[0]?.startsWith(month)&&!known[0].endsWith('-01')?known[0]:'',
-    line:count?`${label}, ${readingTimeLabel(minutes).replace(/ /g,'\u00a0')}.`.replace('..','.'):running?'Noch keine Sonne. Sie geht auf, sobald du eine Runde mit der Lesezeit liest.':'In diesem Monat ohne Lesezeit.'};
+    line:count?`${label}.`:running?'Noch keine Sonne. Sie geht auf, sobald du eine Runde mit der Lesezeit liest.':'In diesem Monat ohne Lesezeit.'};
 }
 
 // The monthly look back. A month is written as "2026-12"; only months with a finished book or a reading day exist, the newest first.
@@ -246,6 +246,27 @@ export function monthReview(books,month,today){
     // With one book there is nothing to compare, and a best book needs at least four stars.
     favourite:read.length>1&&top>=4&&read.filter(book=>clampRating(book.rating)===top).length===1?read.find(book=>clampRating(book.rating)===top):null,
     fastest:timed.length>1?timed.reduce((best,entry)=>entry.days<best.days?entry:best):null};
+}
+
+// The totals of a month: its finished books, their pages, and the time read with the timer on its days, whatever the book.
+// Before the days were kept that time is not known, so it is left out rather than shown as nothing.
+export function monthTotals(review,calendar){
+  const totals=[],number=value=>[{value:formatReadingNumber(value)}];
+  if(review.count>0)totals.push({key:'books',parts:number(review.count),label:review.count===1?'Buch':'Bücher'});
+  if(review.pages>0)totals.push({key:'pages',parts:number(review.pages),label:review.pages===1?'Seite':'Seiten'});
+  if(calendar){
+    const hours=Math.floor(calendar.minutes/60),rest=calendar.minutes%60;
+    totals.push({key:'time',parts:[...(hours?[{value:formatReadingNumber(hours),unit:'Std.'}]:[]),...(rest||!hours?[{value:String(rest),unit:'Min.'}]:[])],label:'mit dem Timer'});
+  }
+  return totals;
+}
+// The whole reading time of the books finished in a month is another number: it also holds minutes entered by hand and minutes
+// from the months before. So it is a sentence about these books, never a total of the month.
+export function monthBooksTime(review){
+  const {noted,label}=review.time,total=review.count;
+  if(!noted)return '';
+  const who=noted<total?`${noted===1?'Eines':formatReadingNumber(noted)} der ${formatReadingNumber(total)} Bücher`:total===1?'Dieses Buch':'Diese Bücher';
+  return `${who} ${noted===1?'brauchte':'brauchten'} insgesamt ${label.replace(/ /g,'\u00a0')}.`.replace('..','.');
 }
 
 // 0 means no goal. Anything above the maximum is capped.

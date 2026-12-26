@@ -74,16 +74,31 @@ const root=path.join(__dirname,'..');
   const shelf=[{id:'k',title:'Krabat',status:'reading',readDays:{'2026-12-26':25,'2026-12-27':0,'2027-02-28':10}},{id:'m',title:'Momo',status:'read',finishedAt:'2026-11-05',readDays:{'2026-12-26':40,'2026-12-28':5}}];
   const december=reading.readingCalendar(shelf,'2026-12','2026-12-28');
   assert.deepEqual([december.days.length,december.lead,december.count,december.minutes,december.since],[31,1,2,70,'2026-12-26'],'1 December 2026 is a Tuesday');
-  assert.equal(december.line,'An 2 Tagen gelesen, 1\u00a0Std.\u00a010\u00a0Min.');
+  assert.equal(december.line,'An 2 Tagen gelesen.','The time stands in the totals');
   assert.deepEqual(december.days[25].books.map(entry=>[entry.book.id,entry.minutes]),[['m',40],['k',25]]);
   assert.equal(december.days[25].name,'Samstag, 26. Dezember');
   assert.deepEqual([26,27,28].map(index=>[december.days[index].minutes,december.days[index].today,december.days[index].ahead]),[[0,false,false],[5,true,false],[0,false,true]]);
   assert.equal(reading.readingCalendar(shelf,'2026-11','2026-12-28'),null,'Before the days were kept nothing is known, so nothing is shown');
   assert.equal(reading.readingCalendar(shelf,'2027-01','2027-03-02').line,'In diesem Monat ohne Lesezeit.');
-  const february=reading.readingCalendar(shelf,'2027-02','2027-03-02');assert.deepEqual([february.days.length,february.lead,february.since,february.line],[28,0,'','An einem Tag gelesen, 10\u00a0Minuten.']);
+  const february=reading.readingCalendar(shelf,'2027-02','2027-03-02');assert.deepEqual([february.days.length,february.lead,february.since,february.line],[28,0,'','An einem Tag gelesen.']);
   const empty=reading.readingCalendar([],'2026-12','2026-12-26');assert.equal(empty.count,0);assert.match(empty.line,/^Noch keine Sonne/);
   assert.deepEqual(reading.readingMonths(shelf,'2027-03-02'),['2027-02','2026-12','2026-11'],'A month with reading days has its look back too');
   assert.equal(reading.lookBackMonth(shelf,'2026-12-28'),'2026-12');
+
+  // The totals of the month: finished books, their pages, and the timer's minutes on its days, also of books still being read.
+  const spoken=(list,month,today)=>{const calendar=reading.readingCalendar(list,month,today);return reading.monthTotals(reading.monthReview(list,month,today),calendar).map(total=>`${total.parts.map(part=>[part.value,part.unit].filter(Boolean).join(' ')).join(' ')} ${total.label}`);};
+  const done={id:'d',title:'Lapvona',status:'read',finishedAt:'2026-12-20',pages:'313',readMinutes:500},long={id:'l',title:'Tschick',status:'read',finishedAt:'2026-12-21',pages:'1000',readMinutes:0,readDays:{'2026-12-27':900}};
+  assert.deepEqual(spoken([...shelf,done],'2026-12','2026-12-28'),['1 Buch','313 Seiten','1 Std. 10 Min. mit dem Timer'],'The 500 minutes of the finished book have no day, so they are not part of the month');
+  assert.deepEqual(spoken([...shelf,done,long],'2026-12','2026-12-28'),['2 Bücher','1.313 Seiten','16 Std. 10 Min. mit dem Timer']);
+  assert.deepEqual(spoken([done,long],'2026-12','2026-12-28')[2],'15 Std. mit dem Timer');
+  assert.deepEqual(spoken([done],'2026-12','2026-12-26'),['1 Buch','313 Seiten','0 Min. mit dem Timer'],'This month without a round yet');
+  assert.deepEqual(spoken(shelf,'2027-02','2027-03-02'),['10 Min. mit dem Timer'],'A month without a finished book');
+  assert.deepEqual(spoken(shelf,'2026-11','2026-12-28'),['1 Buch'],'Neither pages nor time are known, so neither is claimed to be zero');
+  const booksTime=list=>reading.monthBooksTime(reading.monthReview(list,'2026-12','2026-12-28'));
+  assert.equal(booksTime([done]),'Dieses Buch brauchte insgesamt 8\u00a0Std.\u00a020\u00a0Min.');
+  assert.equal(booksTime([done,{...long,readMinutes:900}]),'Diese Bücher brauchten insgesamt 23\u00a0Std.\u00a020\u00a0Min.');
+  assert.equal(booksTime([done,long]),'Eines der 2 Bücher brauchte insgesamt 8\u00a0Std.\u00a020\u00a0Min.');
+  assert.equal(booksTime([long]),'','Without a noted time nothing is said');
 
   // The timer notes the day on which the reading stopped, and what ran out before a tap is noted before the next stretch.
   const hook=fs.readFileSync(path.join(root,'src/mobile/ReadingTimer.jsx'),'utf8');

@@ -517,7 +517,13 @@ body.theme-dark .rd-night{--rd-sky:#1c2036;--rd-cloud:#9a9fc0;--rd-sea:#12152a;-
 .rd-month-text strong{font-weight:700;font-size:17px;line-height:1.25}
 .rd-month-text .rd-quiet{font-size:13px}
 .rd-month-sum{display:flex;flex-direction:column;gap:2px;margin-top:-10px}
-.rd-month-sum strong{font-weight:700;font-size:17px}
+.rd-month-sum .rd-quiet{font-size:14px}
+/* Books, pages and time side by side; the label is read after its number, as it stands. */
+.rd-totals{display:flex;flex-wrap:wrap;gap:8px 30px;margin:0 0 4px}
+.rd-totals>div{display:flex;flex-direction:column-reverse}
+.rd-totals dt{font-size:13px;color:var(--rd-muted)}
+.rd-totals dd{margin:0;font-weight:800;font-size:21px;line-height:1.2;white-space:nowrap;font-variant-numeric:lining-nums}
+.rd-totals small{font-weight:700;font-size:13px}
 .rd-month-case{padding-bottom:0}
 .rd-month-nav{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--rd-hair)}
 

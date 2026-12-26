@@ -28,13 +28,14 @@ const STORAGE_MODE_KEY='bookCatalog:storageMode:v1';
 const IDB_NAME='the-stacks-catalog-db';
 const IDB_VERSION=1;
 const IDB_STORE='kv';
-const APP_VERSION='3.34.0';
+const APP_VERSION='3.35.0';
 const DEFAULT_SETTINGS={theme:'light',defaultStatus:'unread',defaultCollection:'',defaultLocation:blankLocation(),confirmDestructive:true,autoJsonSnapshot:true,backupReminderDays:14,compactMobile:false,showShortcutHints:true,preferGoogleBooksFallback:true};
 const STATUS=[
   ['unread','Unread'],['want','Want to read'],['reading','Currently reading'],['read','Read'],['dnf','Did not finish'],['reference','Reference only']
 ];
 const STATUS_LABEL=Object.fromEntries(STATUS);
 const CHANGELOG=[
+  {version:'3.35.0',date:'2026-12-26',items:['Phone view: the month adds up its books, its pages and the time read with the timer. The time counts every round on the days of that month, also for books you are still reading.','The whole reading time of the finished books is now a sentence of its own below, because it can also hold earlier months and minutes entered by hand.']},
   {version:'3.34.0',date:'2026-12-26',items:['Phone view: the reading goal is a lighthouse. Every finished book becomes part of the tower, the missing ones are dashed, and when the goal is reached the lamp is lit and turns. It takes the place of the row of empty places.','The picture follows the hour and the weather. With reduced motion it stands still.']},
   {version:'3.33.0',date:'2026-12-26',items:['Phone view: the landscape of the year is alive. The stacks of the months rise from the sea and rock on the water, the flag of the best month waves, a paper boat sails past, and the sky follows the hour and the weather.','Phone view: the bookcase is alive. Clouds, birds and weather move in its arch, the plants sway, the stars of this year twinkle, and the animals of the garden move.','Everything stays still when the device asks for reduced motion.']},
   {version:'3.32.0',date:'2026-12-26',items:['From 24 to 26 December the app wears Christmas colours: fir green and red, in the phone view and in the catalogue. At midnight after the 26th it changes back by itself, and it returns every year.','The big picture gets a fir tree, presents, a chain of lights and snow; sun and moon wear a red cap, and now and then a sleigh crosses the sky.','With reduced motion the picture stands still.']},
