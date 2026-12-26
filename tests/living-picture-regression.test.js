@@ -89,10 +89,43 @@ async function surprises(){
   }finally{global.window=before;global.setTimeout=timer;}
 }
 
+// A tapped book opens: the cover starts where the book is, lies exactly on the sheet, and swings out of the way.
+async function opening(){
+  const {OPENING,bookPlace,openBook,openingFrames}=await import('data:text/javascript,'+encodeURIComponent(read('src/mobile/opening.js')));
+  const page={left:0,top:200,width:390,height:600},numbers=frame=>frame.transform.match(/-?[\d.]+(?=px|deg|\))/g).map(Number);
+  const spine=openingFrames({left:100,top:300,width:32,height:130},page),cover=openingFrames({left:20,top:300,width:84.5,height:130},page);
+  let [x,y,,scale,turn]=numbers(spine[0]);
+  assert.ok(x===100&&y===-135&&Math.abs(scale*600-130)<.1,'The cover starts as high as the tapped spine and in its place');
+  assert.ok(Math.abs(390*scale*Math.cos(turn*Math.PI/180)-32)<.5,'and turned away until it is as narrow as the spine');
+  assert.equal(numbers(cover[0])[4],0,'A cover that is tapped already faces the reader');
+  assert.deepEqual(numbers(spine[1]),[0,0,1400,1,0],'Closed, it lies exactly on the sheet');
+  assert.ok(numbers(spine[2])[4]<-90,'Open, it is past its edge and hides nothing');
+  assert.ok(OPENING.land+OPENING.swing<=700,'The opening is short');
+  const before=global.window;
+  try{
+    const part={tagName:'SPAN',animate(){},getBoundingClientRect:()=>({left:1,top:2,width:3,height:4})},row={querySelector:()=>part};
+    global.window={matchMedia:()=>({matches:true})};
+    assert.equal(bookPlace(row),null,'With "reduce motion" the details simply appear');
+    global.window={matchMedia:()=>({matches:false})};
+    assert.deepEqual(bookPlace(row),{left:1,top:2,width:3,height:4,picture:false});
+    assert.equal(bookPlace({querySelector:()=>null}),null,'So they do in a browser without animations');
+  }finally{global.window=before;}
+  const played=[],node=()=>({style:{},offsetHeight:600,getBoundingClientRect:()=>page,animate(frames,options){const animation={options,cancelled:0,cancel(){this.cancelled++;this.oncancel?.();}};played.push(animation);return animation;}});
+  let opened=0;const parts={cover:node(),shade:node(),sheet:node(),back:node()};
+  const stop=openBook(parts,{left:100,top:300,width:32,height:130},()=>{opened++;});
+  assert.ok(parts.cover.style.height==='600px'&&played[0].options.fill==='both','The cover is as high as the sheet and does not fall shut again');
+  played[0].onfinish();assert.equal(opened,1,'The cover is taken away when it is open');
+  stop();assert.ok(opened===1&&played.every(animation=>animation.cancelled===1),'Closing the sheet early ends everything quietly');
+  const app=read('src/mobile/ReadingApp.jsx'),css=read('src/mobile/reading.css');
+  assert.ok(app.includes('aria-hidden="true" style={readingBinding(book)} onClick={onOpened}'),'A tap on the cover skips the rest and presses nothing underneath');
+  assert.ok(/\.rd-opening-shade\{pointer-events:none/.test(css),'The shade takes no taps');
+  assert.ok(app.includes("onEdit={(book,element)=>openSheet('edit',book,element)}")&&/rd-link rd-center" onClick=\{\(\)=>onEdit\(book\)\}/.test(app),'A tap on the book opens it, a tap on "Ändern" leads straight to the details');
+}
+
 (async()=>{
-  await sky();await drawings();await surprises();
+  await sky();await drawings();await surprises();await opening();
   const app=read('src/mobile/ReadingApp.jsx');
   assert.ok(app.includes('<SkyContext.Provider value={sky}>')&&app.includes('<ReadingPlant side="left" books={entry.books.length}/>')&&app.includes('<ReadingPlant side="right" books={entry.books.length}/>'),'The phone view hands on the sky and the number of books');
   assert.ok(read('src/mobile/reading.css').includes('.rd-drift-slow{pointer-events:none}'),'The big cloud does not keep taps from the evening sun behind it');
-  console.log('Living picture regression checks passed: times of day, weather, garden, and surprises.');
+  console.log('Living picture regression checks passed: times of day, weather, garden, surprises, and books that open.');
 })().catch(error=>{console.error(error);process.exit(1);});

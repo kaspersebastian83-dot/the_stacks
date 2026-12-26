@@ -27,13 +27,14 @@ const STORAGE_MODE_KEY='bookCatalog:storageMode:v1';
 const IDB_NAME='the-stacks-catalog-db';
 const IDB_VERSION=1;
 const IDB_STORE='kv';
-const APP_VERSION='3.27.0';
+const APP_VERSION='3.29.0';
 const DEFAULT_SETTINGS={theme:'light',defaultStatus:'unread',defaultCollection:'',defaultLocation:blankLocation(),confirmDestructive:true,autoJsonSnapshot:true,backupReminderDays:14,compactMobile:false,showShortcutHints:true,preferGoogleBooksFallback:true};
 const STATUS=[
   ['unread','Unread'],['want','Want to read'],['reading','Currently reading'],['read','Read'],['dnf','Did not finish'],['reference','Reference only']
 ];
 const STATUS_LABEL=Object.fromEntries(STATUS);
 const CHANGELOG=[
+  {version:'3.29.0',date:'2026-12-26',items:['Phone view: books open with a tap. A book on a shelf, in the list or on the first page comes to the front and its cover swings open to show the details. A tap on the cover skips the movement.','Phone view: the cover of a book in progress can be tapped to open its details.','With reduced motion the details appear at once.']},
   {version:'3.27.0',date:'2026-12-26',items:['The app now asks the browser to keep your library when storage runs low.','Safari can delete the books of a website that is not used for a while. The app now says so where it applies, and what helps: Dropbox sync, and opening the app from the Home Screen.']},
   {version:'3.26.0',date:'2026-12-26',items:['Phone view: the sky in the picture follows the real day with morning, noon, evening and night. On some days snow, blossom or leaves fall.','Phone view: the plants beside the bookcase grow with every book finished in the year and are in full bloom after 35.','Phone view: small surprises for a tap on the sun, the moon or a small cloud, and on rare days a visitor in the sea.']},
   {version:'3.25.0',date:'2026-12-26',items:['Phone view: the sea on the first page is alive. The towers of books bob, the clouds drift and now and then a bird crosses.','Phone view: a finished book slides into its place on the shelf, its neighbours lean aside for a moment, and five stars make the star on the spine twinkle once. The next book is offered when the finished one stands.','Everything stays still when the device asks for reduced motion.']},
