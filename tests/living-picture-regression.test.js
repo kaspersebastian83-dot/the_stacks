@@ -93,5 +93,6 @@ async function surprises(){
   await sky();await drawings();await surprises();
   const app=read('src/mobile/ReadingApp.jsx');
   assert.ok(app.includes('<SkyContext.Provider value={sky}>')&&app.includes('<ReadingPlant side="left" books={entry.books.length}/>')&&app.includes('<ReadingPlant side="right" books={entry.books.length}/>'),'The phone view hands on the sky and the number of books');
+  assert.ok(read('src/mobile/reading.css').includes('.rd-drift-slow{pointer-events:none}'),'The big cloud does not keep taps from the evening sun behind it');
   console.log('Living picture regression checks passed: times of day, weather, garden, and surprises.');
 })().catch(error=>{console.error(error);process.exit(1);});

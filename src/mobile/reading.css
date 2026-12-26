@@ -86,6 +86,8 @@ body.theme-dark .rd-world-day{--rd-sky:#5c7aa3;--rd-glow:#7190b4;--rd-cloud:#cdd
 body.theme-dark .rd-world-evening{--rd-sky:#87536a;--rd-glow:#a5696f;--rd-cloud:#cf9f9d;--rd-sun:#f1b765;--rd-sea:#2b2547;--rd-rain:#a9b4e6;--rd-coral:#9c5b62}
 body.theme-dark .rd-world-night{--rd-sky:#272c4c;--rd-glow:#343b62;--rd-cloud:#9fa4c6;--rd-sun:#f6ecc9;--rd-sea:#12152a;--rd-coral:#6f5672;--rd-rain:#a9c1ea}
 .rd-hero{--rd-snow:#fffaf4}
+/* A tap on the big cloud reaches the evening sun behind it. */
+.rd-drift-slow{pointer-events:none}
 .rd-secret{cursor:pointer}
 .rd-disc,.rd-eye{transform-box:fill-box;transform-origin:center}
 .rd-whale{transform:translate(400px,186px)}
