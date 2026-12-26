@@ -1,7 +1,9 @@
-import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
+import React,{useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {isValidISBN,normalizeISBN} from "../core/isbn.mjs";
 import {READING_GOAL_MAX,READING_GOAL_MIN,booksLabel,clampReadingGoal,currentlyReading,finishReadingPatch,formatReadingDay,formatReadingNumber,goalPace,goalProgress,localISODate,lookBackMonth,monthBooksTime,monthReview,monthTotals,nextPicks,pickPool,putAsidePatch,queueCandidates,queueFirstPatch,queuePatch,readInYear,readingBookPages,readingCalendar,readingDate,readingGoalFor,readingMonths,readingPeriods,readingShelves,readingTime,shelfLayout,shopCheck,shopHeadline,shopSearch,shopStatus,spineColourIndex,startBookPatch,startCandidates,startedAgo,suggestedReadingGoal,unqueuePatch,upNext,yearPictureFacts,yearPictureMonths,yearReview} from "../core/reading.mjs";
 import {YEAR_PICTURE_FORMATS,drawYearPicture,loadPictureFonts} from "./yearPicture.js";
+import {drawQuotePicture} from "./quotePicture.js";
+import {quotePictureName} from "../core/quote-picture.mjs";
 import {ReadingCrown,ReadingHero,ReadingLandscape,ReadingLighthouse,ReadingMonthStack,ReadingPickScene,ReadingPlant,ReadingQuoteArt,ReadingSpineStar,ReadingSun,ReadingVignette,SkyContext} from "./drawings.jsx";
 import {fitDaysPatch} from "../core/reading-days.mjs";
 import {TIMER_FOCUS,TIMER_REST,TIMER_RHYTHMS,minutesFromFields,readMinutesOf,readingTimeLabel,setMinutesPatch} from "../core/reading-timer.mjs";
@@ -143,12 +145,18 @@ function ReadingTextArea({value,onChange,fieldRef,...rest}){
   return <textarea ref={ref} className="rd-input rd-textarea" rows={2} maxLength={8000} value={value} onChange={event=>onChange(event.target.value)} {...rest}/>;
 }
 function ReadingQuoteText({quote}){return <span className="rd-quote-text">„{quote.text}“{quote.page&&<span className="rd-quiet rd-small rd-quote-page">Seite {quote.page}</span>}</span>;}
-// The kept sentences of one book, with the way to the next one. Tapping a sentence opens it to be changed or deleted.
-function ReadingQuotes({book,onQuote}){
+function ReadingShareSign(){return <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10 13V3M6.5 6.2 10 2.7l3.5 3.5M4.5 10v6.3h11V10"/></svg>;}
+// A kept sentence. Tapping it opens it to be changed or deleted, the sign beside it turns it into a picture.
+function ReadingQuote({book,quote,onQuote,onShare}){
+  return <div className="rd-quote-row"><button type="button" className="rd-quote" onClick={()=>onQuote(book,quote.id)}><ReadingQuoteText quote={quote}/></button>
+    <button type="button" className="rd-quote-share" onClick={()=>onShare(book,quote.id)} aria-label={`Als Bild teilen: ${quote.text.length>60?quote.text.slice(0,60).trimEnd()+' …':quote.text}`}><ReadingShareSign/></button></div>;
+}
+// The kept sentences of one book, with the way to the next one.
+function ReadingQuotes({book,onQuote,onShareQuote}){
   const quotes=quotesOf(book);
   return <section className="rd-quotes" aria-label="Lieblingssätze">
     <span className="rd-label">Lieblingssätze</span>
-    {quotes.map(quote=><button key={quote.id} type="button" className="rd-quote" onClick={()=>onQuote(book,quote.id)}><ReadingQuoteText quote={quote}/></button>)}
+    {quotes.map(quote=><ReadingQuote key={quote.id} book={book} quote={quote} onQuote={onQuote} onShare={onShareQuote}/>)}
     <button type="button" className="rd-link" onClick={()=>onQuote(book)}>Satz festhalten</button>
   </section>;
 }
@@ -175,18 +183,18 @@ function ReadingQuoteSheet({book,quoteId,onSave,onRemove,onClose}){
   </ReadingSheet>;
 }
 // All kept sentences and thoughts, book by book.
-function ReadingWordsSheet({books,onOpen,onQuote,onClose}){
+function ReadingWordsSheet({books,onOpen,onQuote,onShareQuote,onClose}){
   const kept=useMemo(()=>keptWords(books),[books]);
   return <ReadingSheet title="Sätze und Gedanken" onClose={onClose}>
     {!kept.books.length&&<p className="rd-empty rd-words-none">Hier steht noch nichts.</p>}
     {kept.books.map(({book,quotes,thought})=><section key={book.id} className="rd-words" aria-label={readingLabel(book)}>
       {book.status==='read'||book.status==='reading'?<button type="button" className="rd-words-book" onClick={event=>onOpen(book,event.currentTarget)}><ReadingBookLine book={book}/></button>:<ReadingBookLine book={book}/>}
-      {quotes.map(quote=><button key={quote.id} type="button" className="rd-quote" onClick={()=>onQuote(book,quote.id)}><ReadingQuoteText quote={quote}/></button>)}
+      {quotes.map(quote=><ReadingQuote key={quote.id} book={book} quote={quote} onQuote={onQuote} onShare={onShareQuote}/>)}
       {thought&&<p className="rd-thought"><span className="rd-label">Mein Gedanke</span>{thought}</p>}
     </section>)}
   </ReadingSheet>;
 }
-function ReadingFinishSheet({book,today,finishing,tapped,onSave,onQuote,onClose}){
+function ReadingFinishSheet({book,today,finishing,tapped,onSave,onQuote,onShareQuote,onClose}){
   const [date,setDate]=useState(()=>finishing?today:readingDate(book.finishedAt));
   const [stars,setStars]=useState(()=>finishing?0:Math.max(0,Math.min(5,Number(book.rating)||0)));
   const [time,setTime]=useState(null);
@@ -207,10 +215,10 @@ function ReadingFinishSheet({book,today,finishing,tapped,onSave,onQuote,onClose}
     {draft&&thought!==from&&<p className="rd-quiet rd-small rd-note" role="status">Noch nicht gespeichert.</p>}
     <ReadingTimeField book={book} value={time} onChange={setTime}/>
     <button type="button" className="rd-primary" onClick={save}>{finishing?'Ins Regal stellen':'Speichern'}</button>
-    {!finishing&&<ReadingQuotes book={book} onQuote={onQuote}/>}
+    {!finishing&&<ReadingQuotes book={book} onQuote={onQuote} onShareQuote={onShareQuote}/>}
   </ReadingSheet>;
 }
-function ReadingEditSheet({book,today,tapped,onSave,onQuote,onPutAside,onClose}){
+function ReadingEditSheet({book,today,tapped,onSave,onQuote,onShareQuote,onPutAside,onClose}){
   const [date,setDate]=useState(()=>readingDate(book.startedAt));
   const [time,setTime]=useState(null);
   const [marked]=useState(()=>bookmarkOf(book)),[page,setPage]=useState(marked);
@@ -221,7 +229,7 @@ function ReadingEditSheet({book,today,tapped,onSave,onQuote,onPutAside,onClose})
     {marked&&<label className="rd-field rd-page-field"><span className="rd-label">Lesezeichen auf Seite</span><input className="rd-input" type="text" inputMode="numeric" autoComplete="off" value={page} onFocus={event=>event.target.select()} onChange={event=>setPage(bookmarkPage(event.target.value))}/></label>}
     <ReadingTimeField running={true} book={book} value={time} onChange={setTime}/>
     <button type="button" className="rd-primary" onClick={save}>Speichern</button>
-    <ReadingQuotes book={book} onQuote={onQuote}/>
+    <ReadingQuotes book={book} onQuote={onQuote} onShareQuote={onShareQuote}/>
     <div className="rd-aside"><button type="button" className="rd-link" onClick={()=>onPutAside(book)}>Weglegen</button><span className="rd-quiet">Das Buch verschwindet aus „Ich lese gerade“ und zählt nicht als gelesen. Du kannst es später wieder anfangen.</span></div>
   </ReadingSheet>;
 }
@@ -478,11 +486,10 @@ function ReadingShopSheet({books,Scanner,onLookupIsbn,onQueueIsbn,onQueueNew,onC
   </ReadingSheet>;
 }
 
-// The year as a picture, in the two shapes social apps take. It is drawn when the sheet opens and when the shape changes, so that "Teilen" can hand it over within the tap.
+// A picture to share, in the two shapes social apps take. It is drawn when the sheet opens and when the shape changes, so that "Teilen" can hand it over within the tap.
+// `draw(canvas,shape)` paints it and may give back {cut:true} when not everything found room; `words` are the letters it needs.
 const READING_PICTURE_SHAPES=[{id:'post',label:'Beitrag',hint:'Hochformat 4:5, für den Feed.'},{id:'story',label:'Story',hint:'Hochformat 9:16, oben und unten bleibt Platz für die Bedienelemente der App.'}];
-function ReadingPictureSheet({books,year,onClose}){
-  const review=useMemo(()=>yearReview(books,year),[books,year]);
-  const read=useMemo(()=>readInYear(books,year),[books,year]);
+function ReadingPictureSheet({title,shareTitle,alt,words,draw,fileName,cutHint='',onClose}){
   const [shape,setShape]=useState('post');
   const [picture,setPicture]=useState(null);
   const [failed,setFailed]=useState(false);
@@ -492,42 +499,57 @@ function ReadingPictureSheet({books,year,onClose}){
     setPicture(null);setFailed(false);setUnsent(false);
     (async()=>{
       try{
-        await loadPictureFonts();
+        await loadPictureFonts(words);
         const canvas=document.createElement('canvas');
-        drawYearPicture(canvas,{year,books:read,count:review.count,facts:yearPictureFacts(review),months:yearPictureMonths(books,year),colours:readingPictureColours,title:readingTitle,format:shape});
-        // JPEG, because the fine grain of the wall makes a PNG several megabytes large and social apps turn pictures into JPEG anyway.
+        const cut=!!draw(canvas,shape)?.cut;
+        // JPEG, because the fine grain of the paper makes a PNG several megabytes large and social apps turn pictures into JPEG anyway.
         const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.92));
         if(gone)return;
         if(!blob)throw new Error('no picture');
-        const name=`lesejahr-${year}${shape==='story'?'-story':''}.jpg`;
+        const name=fileName(shape);
         const file=typeof File==='function'?new File([blob],name,{type:'image/jpeg'}):null;
         url=URL.createObjectURL(blob);
-        setPicture({url,file,name,shape,shareable:!!file&&typeof navigator.share==='function'&&typeof navigator.canShare==='function'&&navigator.canShare({files:[file]})});
+        setPicture({url,file,name,cut,shareable:!!file&&typeof navigator.share==='function'&&typeof navigator.canShare==='function'&&navigator.canShare({files:[file]})});
       }catch(error){if(!gone)setFailed(true);}
     })();
     return()=>{gone=true;if(url)URL.revokeObjectURL(url);};
-  },[books,read,review,year,shape]);
+  },[draw,words,fileName,shape]);
   async function share(){
     setUnsent(false);
-    try{await navigator.share({files:[picture.file],title:`Mein Lesejahr ${year}`});}
+    try{await navigator.share({files:[picture.file],title:shareTitle});}
     catch(error){if(error?.name!=='AbortError')setUnsent(true);}
   }
-  const summary=`${booksLabel(review.count)}${review.pages>0?`, ${formatReadingNumber(review.pages)} Seiten`:''}`;
   const size=YEAR_PICTURE_FORMATS[shape],current=READING_PICTURE_SHAPES.find(entry=>entry.id===shape);
-  return <ReadingSheet title={`Dein Lesejahr ${year}`} onClose={onClose}>
+  return <ReadingSheet title={title} onClose={onClose}>
     <div className="rd-seg" role="group" aria-label="Format des Bildes">
       {READING_PICTURE_SHAPES.map(entry=><button key={entry.id} type="button" aria-pressed={shape===entry.id} onClick={()=>setShape(entry.id)}>{entry.label}</button>)}
     </div>
     <div className={'rd-picture rd-picture-'+shape} style={{aspectRatio:`${size.width} / ${size.height}`,'--rd-ratio':size.width/size.height}}>
-      {picture?<img src={picture.url} alt={`Bild deines Lesejahrs ${year}: ${summary}, dazu alle gelesenen Bücher im Regal und die Bücher je Monat.`}/>:<p className="rd-quiet" role="status">{failed?'Das Bild ließ sich nicht zeichnen. Schließe das Blatt und versuche es noch einmal.':'Das Bild wird gezeichnet …'}</p>}
+      {picture?<img src={picture.url} alt={alt}/>:<p className="rd-quiet" role="status">{failed?'Das Bild ließ sich nicht zeichnen. Schließe das Blatt und versuche es noch einmal.':'Das Bild wird gezeichnet …'}</p>}
     </div>
     <p className="rd-quiet rd-centered rd-picture-hint">{current.hint}</p>
+    {picture?.cut&&cutHint&&<p className="rd-quiet rd-centered" role="status">{cutHint}</p>}
     {unsent&&<p className="rd-quiet" role="status">Teilen hat nicht geklappt. Sichere das Bild und verschicke es selbst.</p>}
     {picture&&<div className="rd-now-actions">
       {picture.shareable&&<button type="button" className="rd-primary" onClick={share}>Teilen</button>}
       <a className={picture.shareable?'rd-link rd-center':'rd-primary rd-download'} href={picture.url} download={picture.name}>Bild sichern</a>
     </div>}
   </ReadingSheet>;
+}
+// The year as a picture.
+function ReadingYearPictureSheet({books,year,onClose}){
+  const review=useMemo(()=>yearReview(books,year),[books,year]);
+  const draw=useCallback((canvas,shape)=>{drawYearPicture(canvas,{year,books:readInYear(books,year),count:review.count,facts:yearPictureFacts(review),months:yearPictureMonths(books,year),colours:readingPictureColours,title:readingTitle,format:shape});},[books,review,year]);
+  const fileName=useCallback(shape=>`lesejahr-${year}${shape==='story'?'-story':''}.jpg`,[year]);
+  const summary=`${booksLabel(review.count)}${review.pages>0?`, ${formatReadingNumber(review.pages)} Seiten`:''}`;
+  return <ReadingPictureSheet title={`Dein Lesejahr ${year}`} shareTitle={`Mein Lesejahr ${year}`} alt={`Bild deines Lesejahrs ${year}: ${summary}, dazu alle gelesenen Bücher im Regal und die Bücher je Monat.`} draw={draw} fileName={fileName} onClose={onClose}/>;
+}
+// A kept sentence as a picture: the cover of its book with a window on the sea. A title or an author that is not known yet is left out, not made up.
+function ReadingQuotePictureSheet({book,quote,onClose}){
+  const title=readingTitle(book)==='Buch ohne Titel'?'':readingTitle(book),author=String(book.authors||'').trim(),{background,color}=readingColours(book),{text,page=''}=quote;
+  const draw=useCallback((canvas,shape)=>drawQuotePicture(canvas,{text,title,author,page,colours:{background,color},format:shape}),[text,title,author,page,background,color]);
+  const fileName=useCallback(shape=>quotePictureName(title,shape),[title]);
+  return <ReadingPictureSheet title="Satz als Bild" shareTitle={title?`Ein Satz aus ${title}`:'Ein Satz aus einem Buch'} alt={`Bild mit dem Satz: ${text}${title||author?` Aus ${[title,author].filter(Boolean).join(' von ')}.`:''}`} words={`${text} ${title} ${author}`} draw={draw} fileName={fileName} cutHint="Der Satz ist zu lang für ein Bild und endet dort mit drei Punkten." onClose={onClose}/>;
 }
 
 // Books in progress, two to a shelf. An odd last book gets a row of its own.
@@ -662,7 +684,7 @@ function ReadingReview({books,year,onOpen,onShare}){
   const landscape=yearPictureMonths(books,year).map(month=>({label:month.label,colours:month.books.map(book=>readingColours(book).background)}));
   const chartLabel='Bücher je Monat: '+review.months.map(month=>`${month.name} ${month.count}`).join(', ');
   return <div className="rd-stack rd-stack-wide">
-    <div className="rd-stack rd-stack-tight"><h1 className="rd-h1 rd-big">{booksLabel(review.count)}{review.pages>0&&<><br/>{formatReadingNumber(review.pages)} Seiten</>}</h1>{review.time.line&&<p className="rd-empty">{review.time.line}.</p>}{review.comparison&&<p className="rd-empty">{review.comparison}</p>}<button type="button" className="rd-secondary rd-start rd-share" onClick={onShare}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10 13V3M6.5 6.2 10 2.7l3.5 3.5M4.5 10v6.3h11V10"/></svg>Als Bild teilen</button></div>
+    <div className="rd-stack rd-stack-tight"><h1 className="rd-h1 rd-big">{booksLabel(review.count)}{review.pages>0&&<><br/>{formatReadingNumber(review.pages)} Seiten</>}</h1>{review.time.line&&<p className="rd-empty">{review.time.line}.</p>}{review.comparison&&<p className="rd-empty">{review.comparison}</p>}<button type="button" className="rd-secondary rd-start rd-share" onClick={onShare}><ReadingShareSign/>Als Bild teilen</button></div>
     <section className="rd-stack rd-stack-close">
       <h2 className="rd-h3">Fertig gelesen, Monat für Monat</h2>
       <div className="rd-chart"><ReadingLandscape label={chartLabel} months={landscape}/></div>
@@ -745,6 +767,8 @@ function ReadingApp({books,settings,sync,protection,syncMessage,onChangeBook,rea
   const [sheet,setSheet]=useState(null);
   // A sentence is written on top of whatever is open, so half-filled fields underneath stay as they are.
   const [quoting,setQuoting]=useState(null);
+  // The sentence whose picture is open, on top of the sheet it was tapped in.
+  const [sharing,setSharing]=useState(null);
   // The book that was just finished, with the book to offer once it stands: {id,offer}.
   const [shelved,setShelved]=useState(null);const landing=useRef(0);
   const mainRef=useRef(null);const rootRef=useRef(null);const shownRef=useRef('');
@@ -753,6 +777,7 @@ function ReadingApp({books,settings,sync,protection,syncMessage,onChangeBook,rea
   const newYear=useNewYear(today,oldBooks),sky=useMemo(()=>({...daylight,fireworks:newYear.fireworks}),[daylight,newYear.fireworks]);
   const sheetBook=sheet?.id?clean.find(book=>book.id===sheet.id):null;
   const quotingBook=quoting?clean.find(book=>book.id===quoting.id):null;
+  const sharingBook=sharing?clean.find(book=>book.id===sharing.id):null,sharedQuote=sharingBook?quotesOf(sharingBook).find(quote=>quote.id===sharing.quoteId):null;
   const queued=useMemo(()=>upNext(clean),[clean]);
   const reading=useMemo(()=>currentlyReading(clean),[clean]);
 
@@ -780,6 +805,7 @@ function ReadingApp({books,settings,sync,protection,syncMessage,onChangeBook,rea
   useEffect(()=>{if(sheet?.id&&(!sheetBook||((sheet.kind==='queued'||sheet.kind==='offer')&&sheetBook.status!=='want')))setSheet(null);},[sheet,sheetBook]);
   // The same when the sentence itself was deleted on another device.
   useEffect(()=>{if(quoting&&(!quotingBook||quoting.quoteId&&!quotesOf(quotingBook).some(quote=>quote.id===quoting.quoteId)))setQuoting(null);},[quoting,quotingBook]);
+  useEffect(()=>{if(sharing&&!sharedQuote)setSharing(null);},[sharing,sharedQuote]);
   useEffect(()=>{if(mainRef.current)mainRef.current.scrollTop=0;},[tab]);
   // A freshly finished book slides into its place on the shelf. The next book is offered when it stands there, not on top of it.
   useEffect(()=>{
@@ -802,6 +828,7 @@ function ReadingApp({books,settings,sync,protection,syncMessage,onChangeBook,rea
     return true;
   }
   function quote(book,quoteId){setQuoting({id:book.id,quoteId});}
+  function shareQuote(book,quoteId){setSharing({id:book.id,quoteId});}
   // Sentences change one at a time, on the book as it is at that moment, so none that arrived from another device is lost.
   function changeQuote(book,make,undo,message){
     setQuoting(null);
@@ -869,15 +896,16 @@ function ReadingApp({books,settings,sync,protection,syncMessage,onChangeBook,rea
     {sheet?.kind==='shop'&&<ReadingShopSheet books={clean} Scanner={Scanner} onLookupIsbn={onLookupIsbn} onQueueIsbn={queueIsbn} onQueueNew={queueNew} onClose={()=>setSheet(null)}/>}
     {sheet?.kind==='pick'&&<ReadingPickSheet books={clean} onStart={start} onFirst={book=>{change(book,queueFirstPatch(clean,book),book.status==='want'?'Steht jetzt oben auf der Liste':`Vorgemerkt: ${readingTitle(book)}`);setSheet(null);}} onClose={()=>setSheet(null)}/>}
     {sheet?.kind==='month'&&<ReadingMonthSheet books={clean} month={sheet.month} today={today} onMonth={month=>setSheet({kind:'month',month})} onOpen={(book,element)=>openSheet('book',book,element)} onClose={()=>setSheet(null)}/>}
-    {sheet?.kind==='picture'&&<ReadingPictureSheet books={clean} year={sheet.year} onClose={()=>setSheet(null)}/>}
+    {sheet?.kind==='picture'&&<ReadingYearPictureSheet books={clean} year={sheet.year} onClose={()=>setSheet(null)}/>}
     {sheet?.kind==='start'&&<ReadingStartSheet books={clean} Scanner={Scanner} onStart={start} onStartNew={startNew} onStartIsbn={startIsbn} onClose={()=>setSheet(null)}/>}
     {sheet?.kind==='queue'&&<ReadingStartSheet queue={true} books={clean} Scanner={Scanner} onStart={queue} onStartNew={queueNew} onStartIsbn={queueIsbn} onClose={()=>setSheet(null)}/>}
     {sheetBook&&sheet.kind==='queued'&&sheetBook.status==='want'&&<ReadingQueuedSheet key={sheetBook.id} book={sheetBook} tapped={sheet.tapped} place={queued.findIndex(book=>book.id===sheetBook.id)+1} total={queued.length} onStart={start} onFirst={book=>{change(book,queueFirstPatch(clean,book),'Steht jetzt oben auf der Liste');setSheet(null);}} onRemove={book=>{change(book,unqueuePatch(),'Von der Liste genommen');setSheet(null);}} onClose={()=>setSheet(null)}/>}
     {sheetBook&&sheet.kind==='offer'&&sheetBook.status==='want'&&<ReadingOfferSheet key={sheetBook.id} book={sheetBook} done={sheet.done} onStart={start} onClose={()=>setSheet(null)}/>}
-    {sheetBook&&(sheet.kind==='finish'||sheet.kind==='book')&&<ReadingFinishSheet key={sheet.kind+sheetBook.id} book={sheetBook} tapped={sheet.tapped} today={today} finishing={sheet.kind==='finish'} onSave={finish} onQuote={quote} onClose={()=>setSheet(null)}/>}
-    {sheetBook&&sheet.kind==='edit'&&<ReadingEditSheet key={sheetBook.id} book={sheetBook} tapped={sheet.tapped} today={today} onSave={(book,date,time)=>{change(book,{startedAt:date,...time},'Gespeichert');setSheet(null);}} onQuote={quote} onPutAside={book=>{change(book,putAsidePatch(),'Weggelegt. Zählt nicht als gelesen.');setSheet(null);}} onClose={()=>setSheet(null)}/>}
-    {sheet?.kind==='words'&&<ReadingWordsSheet books={clean} onQuote={quote} onOpen={(book,element)=>openSheet(book.status==='read'?'book':'edit',book,element)} onClose={()=>setSheet(null)}/>}
+    {sheetBook&&(sheet.kind==='finish'||sheet.kind==='book')&&<ReadingFinishSheet key={sheet.kind+sheetBook.id} book={sheetBook} tapped={sheet.tapped} today={today} finishing={sheet.kind==='finish'} onSave={finish} onQuote={quote} onShareQuote={shareQuote} onClose={()=>setSheet(null)}/>}
+    {sheetBook&&sheet.kind==='edit'&&<ReadingEditSheet key={sheetBook.id} book={sheetBook} tapped={sheet.tapped} today={today} onSave={(book,date,time)=>{change(book,{startedAt:date,...time},'Gespeichert');setSheet(null);}} onQuote={quote} onShareQuote={shareQuote} onPutAside={book=>{change(book,putAsidePatch(),'Weggelegt. Zählt nicht als gelesen.');setSheet(null);}} onClose={()=>setSheet(null)}/>}
+    {sheet?.kind==='words'&&<ReadingWordsSheet books={clean} onQuote={quote} onShareQuote={shareQuote} onOpen={(book,element)=>openSheet(book.status==='read'?'book':'edit',book,element)} onClose={()=>setSheet(null)}/>}
     {quotingBook&&<ReadingQuoteSheet key={'quote'+quoting.id+(quoting.quoteId||'')} book={quotingBook} quoteId={quoting.quoteId} onSave={saveQuote} onRemove={removeQuote} onClose={()=>setQuoting(null)}/>}
+    {sharedQuote&&<ReadingQuotePictureSheet book={sharingBook} quote={sharedQuote} onClose={()=>setSharing(null)}/>}
   </div></SkyContext.Provider>;
 }
 
