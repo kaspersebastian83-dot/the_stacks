@@ -4,6 +4,8 @@
 // All times are whole milliseconds. A running stretch is stored by the moment it ends, not by a counter, so it is
 // still right after the phone slept, the app was in the background or the page was loaded again.
 
+import {addDayPatch} from './reading-days.mjs';
+
 export const TIMER_ROUNDS=4;
 export const TIMER_MORE_MINUTES=5;
 export const TIMER_RHYTHMS={lesen:{focus:25,rest:5},studieren:{focus:50,rest:10}};
@@ -92,7 +94,8 @@ export function restoreTimer(stored){
 
 // The minutes a book has been read with the timer, over all sittings. Kept on the copy, only when there are any.
 export function readMinutesOf(book){return whole(book?.readMinutes);}
-export function addMinutesPatch(book,minutes){return {readMinutes:readMinutesOf(book)+whole(minutes)};}
+// `day` is the calendar day they were read on, for the reading calendar (reading-days.mjs).
+export function addMinutesPatch(book,minutes,day=''){return {readMinutes:readMinutesOf(book)+whole(minutes),...addDayPatch(book,day,minutes)};}
 // Corrected by hand. The moment is kept, so that the next sync knows that a smaller number is meant (see keepMinutes in
 // library-sync.mjs). `from` is what was shown
 // and `current` what the book has now: what the timer added while the fields were open is kept on top.

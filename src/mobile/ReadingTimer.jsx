@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from "react";
 import {advanceTimer,creditTimer,holdTimer,isTimerForgotten,isTimerRunning,nextRoundTimer,readOnTimer,restTimer,restoreTimer,resumeTimer,setRoundTimer,setRoundWords,startTimer,stopTimer,timerChoice,timerClock,timerDue,timerLeft,timerLengths,timerWords} from "../core/reading-timer.mjs";
 import {createMinutesLedger} from "../core/reading-minutes.mjs";
+import {minutesByDay} from "../core/reading.mjs";
 import {ReadingClock} from "./ReadingClock.jsx";
 
 // The reading timer ("Lesezeit"): the sitting in progress, the screen that shows it, the gong and keeping the phone awake.
@@ -57,7 +58,7 @@ export function useReadingTimer({library,onForgotten}){
   const [timer,setTimer]=useState(()=>restoreTimer(loadStored().timer));
   const timerRef=useRef(timer),choiceRef=useRef(choice),holding=useRef(false),shared=useRef(true);
   const callbacks=useRef(null);callbacks.current={library,onForgotten};
-  const [ledger]=useState(()=>createMinutesLedger({read:owedNotes.read,write:owedNotes.write,readCounted:countedSittings.read,writeCounted:countedSittings.write,lock:oneTab,ready:()=>callbacks.current.library.ready(),minutesOf:id=>callbacks.current.library.minutesOf(id),add:(id,minutes)=>callbacks.current.library.add(id,minutes)}));
+  const [ledger]=useState(()=>createMinutesLedger({read:owedNotes.read,write:owedNotes.write,readCounted:countedSittings.read,writeCounted:countedSittings.write,lock:oneTab,ready:()=>callbacks.current.library.ready(),minutesOf:id=>callbacks.current.library.minutesOf(id),add:(id,minutes,day)=>callbacks.current.library.add(id,minutes,day)}));
   useEffect(()=>{ledger.settle();},[ledger]);
   // The app may be open twice, and both pages show the same stored sitting. A page that slept has missed what the other one
   // did, so every step starts from the stored sitting. Only where nothing can be stored does the page rely on its own.
@@ -69,11 +70,12 @@ export function useReadingTimer({library,onForgotten}){
   }
   function store(value){timerRef.current=value;shared.current=saveStored(choiceRef.current,value);setTimer(value);}
   // Every step goes through here: due minutes are noted for the book first, then the sitting is stored and shown.
+  // `since` is when the reading stopped, so a round that ran out while the phone was asleep counts for its own day.
   function commit(next,now){
     let value=next,minutes=0;
     if(value){
       minutes=timerDue(value,now);
-      if(minutes){value=creditTimer(value,minutes);ledger.owe(value.bookId,minutes,value.id,value.credited);}
+      minutesByDay(minutes,Math.min(now,value.since)).forEach(part=>{value=creditTimer(value,part.minutes);ledger.owe(value.bookId,part.minutes,value.id,value.credited,part.day);});
     }
     store(value);
     return minutes;
@@ -108,8 +110,9 @@ export function useReadingTimer({library,onForgotten}){
     window.addEventListener('storage',other);return()=>window.removeEventListener('storage',other);
   },[]);
   useScreenAwake(running);
-  // A tap: the stretch may have ended a moment ago, so the step is taken from the state as it is now.
-  const step=change=>()=>{unlockSound();const now=Date.now(),current=latest();if(!current)return;const next=change(advanceTimer(current,now),now);if(next)commit(next,now);else close();};
+  // A tap: the stretch may have ended a moment ago, so the step is taken from the state as it is now, and what was read until
+  // then is noted before the next stretch begins.
+  const step=change=>()=>{unlockSound();const now=Date.now(),current=latest();if(!current)return;const ended=advanceTimer(current,now);if(ended!==current)commit(ended,now);const next=change(timerRef.current,now);if(next)commit(next,now);else close();};
   return {
     timer,choice,close,
     choose:next=>{const value=timerChoice(next);choiceRef.current=value;setChoice(value);saveStored(value,timerRef.current);},

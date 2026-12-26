@@ -10,13 +10,13 @@
 //   readCounted(), writeCounted(list) – the minutes counted for the latest sittings, kept on this device
 //   ready()                 – resolves true once the library shown here is the saved one
 //   minutesOf(bookId)       – the minutes of the book in that library, or null when the book is gone
-//   add(bookId,minutes)     – adds them to the book, at once
+//   add(bookId,minutes,day) – adds them to the book, at once; day is when they were read, '' in a note of an older version
 //   lock(task)              – runs a task while no other tab does the same
 const TRIES=5,SITTINGS=20;
 export function owedMinutes(stored){
   return (Array.isArray(stored)?stored:[]).filter(note=>note&&typeof note==='object'&&note.bookId&&Number(note.minutes)>0)
     .map(note=>({bookId:String(note.bookId),minutes:Math.round(Number(note.minutes)),target:Math.max(0,Math.round(Number(note.target)||0)),
-      ...(note.sitting&&Number(note.upTo)>0?{sitting:String(note.sitting),upTo:Math.round(Number(note.upTo))}:{})}));
+      ...(note.day?{day:String(note.day)}:{}),...(note.sitting&&Number(note.upTo)>0?{sitting:String(note.sitting),upTo:Math.round(Number(note.upTo))}:{})}));
 }
 function countedMinutes(stored){
   return (Array.isArray(stored)?stored:[]).filter(entry=>entry&&typeof entry==='object'&&entry.sitting&&Number(entry.upTo)>0);
@@ -40,9 +40,9 @@ export function createMinutesLedger({read,write,ready,minutesOf,add,readCounted=
       if(!minutes){write(others);continue;}
       write([{...note,minutes,target:now+minutes},...others]);
       if(note.sitting&&!note.target)writeCounted([...countedMinutes(readCounted()).filter(entry=>entry.sitting!==note.sitting),{sitting:note.sitting,upTo:note.upTo}].slice(-SITTINGS));
-      add(note.bookId,minutes);tries++;
+      add(note.bookId,minutes,note.day||'');tries++;
     }
   }
   function settle(){queue=queue.then(()=>lock(pay)).catch(()=>{/* The note stays and is tried again next time. */});return queue;}
-  return {settle,owe(bookId,minutes,sitting='',upTo=0){write([...owedMinutes(read()),{bookId,minutes,target:0,...(sitting?{sitting,upTo}:{})}]);return settle();}};
+  return {settle,owe(bookId,minutes,sitting='',upTo=0,day=''){write([...owedMinutes(read()),{bookId,minutes,target:0,...(day?{day}:{}),...(sitting?{sitting,upTo}:{})}]);return settle();}};
 }
