@@ -55,6 +55,37 @@ const clone=value=>JSON.parse(JSON.stringify(value));
   assert.equal(state(moved,'2027-01-20').streak,10);assert.equal(freeze.freezeOf(moved).slips.length,1);
   assert.equal(freeze.freezeOf({bookFreeze:{start:'2027-05-01',end:'2027-01-01',slips:'x'}}).end,'2027-05-01');
 
+  // Surprises: flowers for the way, finds for the days without buying.
+  const gifts=(settings,day)=>freeze.freezeGifts(state(settings,day)),got=(settings,day)=>gifts(settings,day).filter(gift=>gift.got).map(gift=>gift.id);
+  assert.deepEqual(gifts({},'2026-12-27').map(gift=>[gift.id,gift.at]),[['quarter',24],['half',48],['threequarters',72],['streak7',7],['streak14',14],['streak30',30],['streak60',60]]);
+  assert.deepEqual([got({},'2026-12-20'),got({},'2027-01-01')],[[],[]]);
+  assert.deepEqual(got({},'2027-01-02'),['streak7'],'Day 7 brings the first find');
+  assert.deepEqual([got({},'2027-01-18').includes('quarter'),got({},'2027-01-19').includes('quarter')],[false,true]);
+  assert.equal(got({},'2027-03-31').length,7);assert.equal(got({},'2027-06-01').length,7,'After the end everything stays');
+  // A slip on day 50 takes the finds, never the flowers. Seven days later the first find is back, as a new one.
+  const slipped=freeze.logSlips({},freeze.newSlips([],at('2027-02-14')));
+  assert.deepEqual(got({},'2027-02-14'),['quarter','half','streak7','streak14','streak30']);
+  assert.deepEqual(got(slipped,'2027-02-14'),['quarter','half']);
+  assert.deepEqual(got(slipped,'2027-02-20'),['quarter','half']);assert.deepEqual(got(slipped,'2027-02-21'),['quarter','half','streak7']);
+  const one=(settings,day,id)=>gifts(settings,day).find(gift=>gift.id===id);
+  assert.notEqual(one(slipped,'2027-02-21','streak7').key,one({},'2027-02-13','streak7').key);
+  assert.equal(one(slipped,'2027-02-21','quarter').key,one({},'2027-02-13','quarter').key,'A flower is announced once');
+  assert.deepEqual([one(slipped,'2027-02-14','streak30').times,one(slipped,'2027-02-14','streak60').times,one(slipped,'2027-02-21','streak7').times],[1,0,2]);
+  // The day of a slip is no day without buying: a slip on day 7 leaves six.
+  const early7=freeze.logSlips({},freeze.newSlips([],at('2027-01-02')));assert.equal(one(early7,'2027-01-02','streak7').times,0);
+  // Two slips on one day and slips one after another make no stretch.
+  const row=freeze.logSlips({},[...freeze.newSlips([],at('2027-01-05')),...freeze.newSlips([],at('2027-01-05')),...freeze.newSlips([],at('2027-01-06')),...freeze.newSlips([],at('2027-01-14'))]);
+  assert.equal(one(row,'2027-01-14','streak7').times,2,'Days 1 to 9 and the seven days from 7 to 13 January');
+  // The next one, and none when the end comes first.
+  const next=(settings,day)=>freeze.nextGiftIn(state(settings,day));
+  assert.deepEqual([next({},'2026-12-27'),next({},'2027-01-01'),next({},'2027-01-18'),next(slipped,'2027-02-14')],[6,1,1,7]);
+  const nearEnd=freeze.logSlips({},freeze.newSlips([],at('2027-03-28')));assert.equal(next(nearEnd,'2027-03-28'),0);assert.equal(next({},'2027-04-01'),0);
+  assert.ok(!('gifts' in freeze.freezeOf(slipped)),'Nothing about surprises is stored in the settings');
+  // The drawings and words exist for each, and the movement ends with "reduce motion".
+  const giftSource=fs.readFileSync(path.join(root,'src/FreezeGifts.jsx'),'utf8'),wordSource=fs.readFileSync(path.join(root,'src/BookFreeze.jsx'),'utf8'),freezeCss=fs.readFileSync(path.join(root,'src/freeze.css'),'utf8');
+  gifts({},'2026-12-27').forEach(({thing})=>{assert.ok(giftSource.includes(`  ${thing}:<g`),`${thing} is drawn`);assert.equal(wordSource.split(`${thing}:[`).length,3,`${thing} has words in both languages`);});
+  const quietCss=freezeCss.replace(/@media \(prefers-reduced-motion:no-preference\)\{[\s\S]*?\n\}/,'');assert.ok(freezeCss.includes('animation:')&&!/animation(-name)?:/.test(quietCss));
+
   // Wishes.
   const wish=freeze.newWish({title:' Stoner ',author:'John Williams',note:'from Anna'},at('2027-01-05'));
   settings=freeze.addWish(settings,wish);

@@ -1,5 +1,6 @@
-import React,{useState} from "react";
-import {freezeWords,wishDay} from "./core/book-freeze.mjs";
+import React,{useEffect,useState} from "react";
+import {freezeWords,nextGiftIn,wishDay} from "./core/book-freeze.mjs";
+import {GiftArt,GiftBeach,GiftParcel,GiftReveal} from "./FreezeGifts.jsx";
 import {readingDate} from "./core/reading.mjs";
 import "./freeze.css";
 
@@ -9,10 +10,14 @@ import "./freeze.css";
 export const FREEZE_WORDS={
   en:{title:'Book freeze',open:'Book freeze and wishlist',log:'Log a slip',today:'Slip today',undo:'Undo',slips:'Slips',wishes:'Wishlist',noWishes:'Nothing on the wishlist.',wishTitle:'Title',wishAuthor:'Author',wishNote:'Note (optional)',addWish:'Add to wishlist',remove:'Remove',move:'Move to library',start:'Start',end:'End',on:'Freeze is on',wrong:'The end cannot be before the start.',
     question:'Bought during the freeze?',tick:'Tick the ones you bought.',yes:'Yes, log a slip',gift:'No, gift',owned:'No, already owned',
-    logged:'Slip logged. The freeze goes on.',undone:'Slip removed',wished:'On your wishlist',alreadyWished:'Already on your wishlist',unwished:'Removed from your wishlist'},
+    logged:'Slip logged. The freeze goes on.',undone:'Slip removed',wished:'On your wishlist',alreadyWished:'Already on your wishlist',unwished:'Removed from your wishlist',
+    surprises:'Surprises',waiting:count=>count===1?'A surprise is waiting':`${count} surprises are waiting`,next:days=>`Next surprise ${days===1?'tomorrow':`in ${days} days`}`,none:'none yet',
+    gifts:{snowdrop:['A snowdrop','A quarter of the freeze is done.'],crocus:['A crocus','Half of the freeze is done.'],daffodil:['A daffodil','Three quarters of the freeze are done.'],shell:['A shell','7 days without buying.'],starfish:['A starfish','14 days without buying.'],bottle:['A message in a bottle','30 days without buying.'],chest:['A treasure chest full of books','60 days without buying.']}},
   de:{title:'Kaufpause',open:'Kaufpause und Wunschliste',log:'Ausrutscher eintragen',today:'Ausrutscher heute',undo:'Rückgängig',slips:'Ausrutscher',wishes:'Wunschliste',noWishes:'Noch nichts auf der Wunschliste.',wishTitle:'Titel',wishAuthor:'Autor',wishNote:'Notiz (freiwillig)',addWish:'Auf die Wunschliste',remove:'Entfernen',move:'In die Bibliothek',start:'Beginn',end:'Ende',on:'Kaufpause ist an',wrong:'Das Ende darf nicht vor dem Beginn liegen.',
     question:'In der Kaufpause gekauft?',tick:'Hake an, was du gekauft hast.',yes:'Ja, Ausrutscher eintragen',gift:'Nein, geschenkt',owned:'Nein, hatte ich schon',
-    logged:'Ausrutscher eingetragen. Die Kaufpause läuft weiter.',undone:'Ausrutscher entfernt',wished:'Auf deiner Wunschliste',alreadyWished:'Steht schon auf deiner Wunschliste',unwished:'Von der Wunschliste genommen'}
+    logged:'Ausrutscher eingetragen. Die Kaufpause läuft weiter.',undone:'Ausrutscher entfernt',wished:'Auf deiner Wunschliste',alreadyWished:'Steht schon auf deiner Wunschliste',unwished:'Von der Wunschliste genommen',
+    surprises:'Überraschungen',waiting:count=>count===1?'Eine Überraschung wartet':`${count} Überraschungen warten`,next:days=>`Nächste Überraschung ${days===1?'morgen':`in ${days} Tagen`}`,none:'noch keine',
+    gifts:{snowdrop:['Ein Schneeglöckchen','Ein Viertel der Kaufpause ist geschafft.'],crocus:['Ein Krokus','Die Hälfte der Kaufpause ist geschafft.'],daffodil:['Eine Osterglocke','Drei Viertel der Kaufpause sind geschafft.'],shell:['Eine Muschel','7 Tage ohne Kauf.'],starfish:['Ein Seestern','14 Tage ohne Kauf.'],bottle:['Eine Flaschenpost','30 Tage ohne Kauf.'],chest:['Eine Schatzkiste voller Bücher','60 Tage ohne Kauf.']}}
 };
 
 export function freezeDay(day,german=false){
@@ -20,16 +25,35 @@ export function freezeDay(day,german=false){
   return new Date(year,month-1,date).toLocaleDateString(german?'de-DE':'en-GB',{day:'numeric',month:german?'long':'short',year:'numeric'});
 }
 
-export function FreezeSummary({freeze,german=false}){
-  const words=freezeWords(freeze,german),marks=freeze.marks.length;
-  return <span className={'freeze-summary freeze-'+freeze.phase}>
-    <span className="freeze-line"><span className="freeze-streak">{words.count&&<b>{words.count}</b>} {words.label}</span><span className="freeze-place">{words.place}</span></span>
-    <span className="freeze-bar" role="img" aria-label={`${words.place}${marks?german?`, ${marks} Ausrutscher`:`, ${marks} ${marks===1?'slip':'slips'}`:''}`}>
+const NO_GIFTS={all:[],fresh:[]};
+// `gifts` are the surprises, see useFreezeGifts. Unwrapped flowers stand on the bar at their quarter, the latest find lies beside
+// the days without buying. With `parcel` a line says when something waits to be unwrapped.
+export function FreezeSummary({freeze,gifts=NO_GIFTS,parcel=false,german=false}){
+  const words=freezeWords(freeze,german),marks=freeze.marks.length,open=gifts.all.filter(gift=>gift.got&&!gifts.fresh.includes(gift));
+  const flowers=open.filter(gift=>gift.kind==='flower'),find=open.filter(gift=>gift.kind==='find').pop();
+  return <span className={'freeze-summary freeze-'+freeze.phase+(german?'':' freeze-art-colours')}>
+    <span className="freeze-line"><span className="freeze-streak">{words.count&&<b>{words.count}</b>} {words.label}{find&&<GiftArt thing={find.thing} size={26}/>}</span><span className="freeze-place">{words.place}</span></span>
+    <span className={'freeze-bar'+(flowers.length?' freeze-bar-flowers':'')} role="img" aria-label={`${words.place}${marks?german?`, ${marks} Ausrutscher`:`, ${marks} ${marks===1?'slip':'slips'}`:''}`}>
       <span className="freeze-fill" style={{width:freeze.progress+'%'}}/>
       {freeze.marks.map((place,index)=><span key={index} className="freeze-mark" style={{left:place+'%'}}/>)}
+      {flowers.map(gift=><span key={gift.id} className="freeze-flower" style={{left:gift.place+'%'}}><GiftArt thing={gift.thing} size={30}/></span>)}
     </span>
+    {parcel&&gifts.fresh.length>0&&<span className="freeze-waiting"><GiftParcel/><span>{FREEZE_WORDS[german?'de':'en'].waiting(gifts.fresh.length)}</span></span>}
   </span>;
 }
+
+// Opening the page of the freeze unwraps what is waiting. It stays large until the page is closed.
+export function useUnwrapped(gifts=NO_GIFTS){
+  const [opened,setOpened]=useState([]),{all,fresh,unwrap}=gifts;
+  useEffect(()=>{if(fresh.length){setOpened(before=>[...before,...fresh.filter(gift=>!before.some(other=>other.key===gift.key))]);unwrap?.();}},[fresh,unwrap]);
+  // A slip that is logged meanwhile gives the finds back to the sea.
+  return [...opened,...fresh.filter(gift=>!opened.some(other=>other.key===gift.key))].filter(gift=>all.some(other=>other.key===gift.key&&other.got));
+}
+export function FreezeSurprises({freeze,gifts,opened,words}){
+  const got=gifts.all.filter(gift=>gift.got).map(gift=>words.gifts[gift.thing][0]),next=nextGiftIn(freeze,gifts.all);
+  return <div className="freeze-surprises"><GiftBeach gifts={gifts.all} fresh={opened} label={`${words.surprises}: ${got.join(', ')||words.none}`}/>{next>0&&<span className="freeze-next">{words.next(next)}</span>}</div>;
+}
+export {GiftReveal};
 
 // Dates count as soon as both are complete and in order. Until then the fields keep what was typed and the freeze stays as it was.
 export function FreezeDates({freeze,onChange,words,look}){

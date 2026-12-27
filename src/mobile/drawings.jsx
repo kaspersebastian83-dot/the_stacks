@@ -648,4 +648,4 @@ export function ReadingVignette(){
 export function ReadingSpineStar(){return <svg className="rd-spine-star rd-draw" viewBox="0 0 13 13" aria-hidden="true" focusable="false"><Star x={6.5} y={6.9} size={5.6}/></svg>;}
 
 // The parts the clock of the reading timer is drawn with (ReadingClock.jsx).
-export {Birds,Branch,Bud,Cloud,Frame,Grass,Leaf,Lying,Mushroom,Ripple,Star,fill,hatch};
+export {Birds,Branch,Bud,Cloud,Frame,Grass,Leaf,Lying,Mushroom,Ripple,Star,Stars,fill,hatch};
