@@ -43,7 +43,8 @@ const suites=[
   'fill-gaps-regression.test.js',
   'offline-regression.test.js',
   'storage-protection-regression.test.js',
-  'reset-safety-regression.test.js'
+  'reset-safety-regression.test.js',
+  'book-changes-regression.test.js'
 ];
 
 let failures=0;

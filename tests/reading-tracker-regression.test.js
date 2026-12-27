@@ -359,7 +359,7 @@ const root=path.join(__dirname,'..');
   assert.match(app,/const queuedAt=String\(c\.queuedAt\|\|''\)\.trim\(\);if\(queuedAt\)copy\.queuedAt=queuedAt;/,'A loaded copy keeps its place on the list');
   assert.match(app,/if\(queuedAt\)copy\.queuedAt=queuedAt;else delete copy\.queuedAt;/,'A cleared place is removed from the copy instead of coming back from the previous one');
   assert.match(app,/queuedAt:copy\.queuedAt\|\|'',/,'The book view carries the place');
-  assert.match(app,/if\(b\.status==='want'&&booksRef\.current\.find\(x=>x\.id===b\.id\)\?\.status!=='want'\)b=\{\.\.\.b,queuedAt:queuePatch\(\)\.queuedAt\};/,'Marking a book "Want to read" in the catalogue puts it at the end of the list');
+  assert.ok(app.includes('b=followStatus(b,booksRef.current.find(x=>x.id===b.id));'),'Marking a book "Want to read" in the catalogue puts it at the end of the list, see book-changes-regression');
   const phone=fs.readFileSync(path.join(root,'src/mobile/ReadingApp.jsx'),'utf8');
   assert.ok(phone.includes("onOpenShop={onLookupIsbn?()=>setSheet({kind:'shop'}):undefined}")&&app.includes('onLookupIsbn={resolveFindMetadata}'),'The Jetzt tab opens the bookshop check, which looks a book up without adding it');
   assert.ok(/if\(first\.same\.length\)\{setChecked\([^}]*looked:false\}\);return;\}/.test(phone),'A book with a known ISBN is answered without the network');
