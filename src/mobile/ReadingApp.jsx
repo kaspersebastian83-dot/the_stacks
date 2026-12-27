@@ -15,7 +15,7 @@ import {shelveSpine} from "./shelving.js";
 import {bookPlace,openBook} from "./opening.js";
 import {useSky} from "./useSky.js";
 import {useNewYear} from "./useNewYear.js";
-import {FREEZE_WORDS,FreezeDates,FreezeSummary,PurchaseQuestion,SlipRows,WishForm,WishRows} from "../BookFreeze.jsx";
+import {FREEZE_WORDS,FreezeDates,FreezeSummary,FreezeSurprises,GiftReveal,PurchaseQuestion,SlipRows,WishForm,WishRows,useUnwrapped} from "../BookFreeze.jsx";
 import "./reading.css";
 
 // Phone view of The Stacks: what I am reading now, what I have read, the year review and the reading goal.
@@ -440,15 +440,17 @@ const READING_VERDICT_ICONS={
   new:<path d="M10 4.5v11M4.5 10h11"/>,
 };
 const READING_FREEZE_LOOK={wrap:'rd-field',label:'rd-label',input:'rd-input',primary:'rd-primary',secondary:'rd-secondary',link:'rd-link',quiet:'rd-quiet'};
-// The book freeze: the bar, a slip, the wishlist, and the dates at the end.
-function ReadingFreezeSheet({freeze,wishes,tools,onClose}){
+// The book freeze: the bar, what was just unwrapped, a slip, the surprises, the wishlist, and the dates at the end.
+function ReadingFreezeSheet({freeze,gifts,wishes,tools,onClose}){
   const words=FREEZE_WORDS.de,look=READING_FREEZE_LOOK,running=freeze.phase==='running',on=freeze.phase!=='off';
-  const [wishing,setWishing]=useState(false);
+  const [wishing,setWishing]=useState(false),opened=useUnwrapped(gifts);
   return <ReadingSheet title={words.title} onClose={onClose}>
     <div className="rd-stack rd-freeze-sheet">
-      {on&&<FreezeSummary freeze={freeze} german/>}
+      {on&&<FreezeSummary freeze={freeze} gifts={gifts} german/>}
+      {on&&<GiftReveal gifts={opened} words={words}/>}
       {running&&<button type="button" className="rd-secondary" onClick={tools.logSlip}>{words.log}</button>}
       <SlipRows freeze={freeze} onUndo={tools.undoSlip} words={words} look={look} german/>
+      {on&&gifts&&<FreezeSurprises freeze={freeze} gifts={gifts} opened={opened} words={words}/>}
       <div className="rd-freeze-part"><h3 className="rd-h2">{words.wishes}</h3>
         {wishing?<WishForm onAdd={wish=>{tools.addWish(wish);setWishing(false);}} words={words} look={look}/>:<button type="button" className="rd-primary" onClick={()=>setWishing(true)}>Buch wünschen</button>}
         <WishRows wishes={wishes} canMove={!running} onMove={tools.moveWish} onRemove={tools.removeWish} words={words} look={look} german/></div>
@@ -599,7 +601,7 @@ function ReadingNowCard({book,today,stand=false,onFinish,onEdit,onQuote}){
     </div>
   </article>;
 }
-function ReadingNow({books,settings,freeze,periods,sync,newYear,atRisk,onFinish,onEdit,onQuote,onStart,onOpenStart,onOpenTimer,onOpenQueue,onOpenQueued,onOpenPick,onOpenMonth,onOpenShop,onGoRead,onGoGoal,onOpenCatalog,onOpenSync,onOpenFreeze}){
+function ReadingNow({books,settings,freeze,gifts,periods,sync,newYear,atRisk,onFinish,onEdit,onQuote,onStart,onOpenStart,onOpenTimer,onOpenQueue,onOpenQueued,onOpenPick,onOpenMonth,onOpenShop,onGoRead,onGoGoal,onOpenCatalog,onOpenSync,onOpenFreeze}){
   const {today,year,isDecember,goalYear}=periods;
   const reading=currentlyReading(books);
   const [allNext,setAllNext]=useState(false);
@@ -633,7 +635,7 @@ function ReadingNow({books,settings,freeze,periods,sync,newYear,atRisk,onFinish,
       {pace&&<span className="rd-quiet rd-pace">{pace}</span>}</>}
     </button>
     </div>
-    {freeze.phase!=='off'&&<button type="button" className="rd-freeze" onClick={onOpenFreeze}><FreezeSummary freeze={freeze} german/></button>}
+    {freeze.phase!=='off'&&<button type="button" className="rd-freeze" onClick={onOpenFreeze}><FreezeSummary freeze={freeze} gifts={gifts} parcel german/></button>}
     <h1 className="rd-h1 rd-hero-title">Ich lese gerade</h1>
     {!reading.length&&!free&&<p className="rd-empty rd-centered">Kein Buch angefangen. Such dir eins aus deinem Katalog aus.</p>}
     {free&&<div className="rd-stack rd-stack-free">
@@ -795,7 +797,7 @@ function ReadingTimerSheet({books,choice,onChoose,onStart,onClose}){
   </ReadingSheet>;
 }
 
-function ReadingApp({books,settings,sync,protection,syncMessage,onChangeBook,readingMinutes,onSetGoal,onStartNew,onRemoveNew,onStartIsbn,onLookupIsbn,onOpenCatalog,freeze,wishes,freezeTools,purchase,notify,Scanner,children}){
+function ReadingApp({books,settings,sync,protection,syncMessage,onChangeBook,readingMinutes,onSetGoal,onStartNew,onRemoveNew,onStartIsbn,onLookupIsbn,onOpenCatalog,freeze,gifts,wishes,freezeTools,purchase,notify,Scanner,children}){
   const today=useReadingToday(),daylight=useSky();
   const periods=useMemo(()=>readingPeriods(today),[today]);
   const [tab,setTab]=useState('jetzt');
@@ -936,7 +938,7 @@ function ReadingApp({books,settings,sync,protection,syncMessage,onChangeBook,rea
 
   return <SkyContext.Provider value={sky}><div className="rd-root" lang="de" ref={rootRef}>
     {session.timer?<ReadingTimerScreen session={session} book={clean.find(book=>book.id===session.timer.bookId)} onBookmark={(id,page)=>{const now=Date.now();onChangeBook(id,current=>bookmarkPatch(current,page,now));}}/>:<><main className="rd-main" ref={mainRef} id="main-content" tabIndex={-1}>
-      {tab==='jetzt'&&<ReadingNow newYear={newYear} books={clean} settings={settings} freeze={freeze} onOpenFreeze={()=>setSheet({kind:'freeze'})} periods={periods} onFinish={book=>setSheet({kind:'finish',id:book.id})} onEdit={(book,element)=>openSheet('edit',book,element)} onQuote={quote} onStart={start} onOpenStart={()=>setSheet({kind:'start'})} onOpenTimer={()=>setSheet({kind:'timer'})} onOpenShop={onLookupIsbn?()=>setSheet({kind:'shop'}):undefined} onOpenQueue={()=>setSheet({kind:'queue'})} onOpenQueued={(book,element)=>openSheet('queued',book,element)} onOpenPick={()=>setSheet({kind:'pick'})} onOpenMonth={month=>setSheet({kind:'month',month})} onGoRead={()=>go('gelesen')} onGoGoal={()=>{setSegment('ziel');go('jahr');}} onOpenCatalog={onOpenCatalog} sync={sync} atRisk={atRisk} onOpenSync={()=>setSheet({kind:'sync'})}/>}
+      {tab==='jetzt'&&<ReadingNow newYear={newYear} books={clean} settings={settings} freeze={freeze} gifts={gifts} onOpenFreeze={()=>setSheet({kind:'freeze'})} periods={periods} onFinish={book=>setSheet({kind:'finish',id:book.id})} onEdit={(book,element)=>openSheet('edit',book,element)} onQuote={quote} onStart={start} onOpenStart={()=>setSheet({kind:'start'})} onOpenTimer={()=>setSheet({kind:'timer'})} onOpenShop={onLookupIsbn?()=>setSheet({kind:'shop'}):undefined} onOpenQueue={()=>setSheet({kind:'queue'})} onOpenQueued={(book,element)=>openSheet('queued',book,element)} onOpenPick={()=>setSheet({kind:'pick'})} onOpenMonth={month=>setSheet({kind:'month',month})} onGoRead={()=>go('gelesen')} onGoGoal={()=>{setSegment('ziel');go('jahr');}} onOpenCatalog={onOpenCatalog} sync={sync} atRisk={atRisk} onOpenSync={()=>setSheet({kind:'sync'})}/>}
       {tab==='gelesen'&&<ReadingRead books={clean} today={today} onOpen={(book,element)=>openSheet('book',book,element)} onOpenWords={()=>setSheet({kind:'words'})}/>}
       {tab==='jahr'&&<ReadingYear books={clean} settings={settings} periods={periods} segment={activeSegment} onSegment={setSegment} onOpen={(book,element)=>openSheet('book',book,element)} onShare={year=>setSheet({kind:'picture',year})} onSetGoal={(year,goal)=>{onSetGoal(year,goal);notify(`Ziel für ${year}: ${booksLabel(goal)}`);}}/>}
     </main>
@@ -945,7 +947,7 @@ function ReadingApp({books,settings,sync,protection,syncMessage,onChangeBook,rea
     {sheet?.kind==='sync'&&sync?.available&&<ReadingSyncSheet sync={sync} message={syncMessage} today={today} protection={protection} atRisk={atRisk} onClose={()=>setSheet(null)}/>}
     {sheet?.kind==='timer'&&!session.timer&&reading.length>0&&<ReadingTimerSheet books={reading} choice={session.choice} onChoose={session.choose} onStart={book=>{session.choose({...session.choice,bookId:book.id});setSheet(null);session.start({id:book.id,title:readingTitle(book)});}} onClose={()=>setSheet(null)}/>}
     {sheet?.kind==='shop'&&<ReadingShopSheet books={clean} Scanner={Scanner} onLookupIsbn={onLookupIsbn} onQueueIsbn={queueIsbn} onQueueNew={title=>queueNew(title)} onWish={freeze.phase==='running'?wish=>{freezeTools.addWish(wish);setSheet(null);}:undefined} onClose={()=>setSheet(null)}/>}
-    {sheet?.kind==='freeze'&&<ReadingFreezeSheet freeze={freeze} wishes={wishes} tools={freezeTools} onClose={()=>setSheet(null)}/>}
+    {sheet?.kind==='freeze'&&<ReadingFreezeSheet freeze={freeze} gifts={gifts} wishes={wishes} tools={freezeTools} onClose={()=>setSheet(null)}/>}
     {purchase.books.length>0&&!sheet&&!quoting&&!sharing&&!session.timer&&<ReadingSheet title={FREEZE_WORDS.de.question} onClose={purchase.onNo}><PurchaseQuestion books={purchase.books.map(book=>({...book,title:readingTitle(book)}))} onSlip={bought=>purchase.onSlip(purchase.books.filter(book=>bought.some(other=>other.id===book.id)))} onNo={purchase.onNo} words={FREEZE_WORDS.de} look={READING_FREEZE_LOOK}/></ReadingSheet>}
     {sheet?.kind==='pick'&&<ReadingPickSheet books={clean} onStart={start} onFirst={book=>{change(book,queueFirstPatch(clean,book),book.status==='want'?'Steht jetzt oben auf der Liste':`Vorgemerkt: ${readingTitle(book)}`);setSheet(null);}} onClose={()=>setSheet(null)}/>}
     {sheet?.kind==='month'&&<ReadingMonthSheet books={clean} month={sheet.month} today={today} onMonth={month=>setSheet({kind:'month',month})} onOpen={(book,element)=>openSheet('book',book,element)} onClose={()=>setSheet(null)}/>}
