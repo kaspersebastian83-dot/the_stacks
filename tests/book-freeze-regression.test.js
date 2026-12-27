@@ -45,6 +45,8 @@ const clone=value=>JSON.parse(JSON.stringify(value));
   const book={id:'b1',title:'Momo',addedAt:at('2027-01-12','23:50').toISOString()};
   const named=freeze.newSlips([book],at('2027-01-13','00:05'));
   assert.deepEqual([named[0].bookId,named[0].title,named[0].date],['b1','Momo','2027-01-12']);
+  // Right after logging, "Undo" takes the slip back on its own day, also when the question was answered the day after.
+  assert.equal(freeze.freezeOf(named.reduce((all,slip)=>freeze.undoSlips(all,[slip.id],slip.date),freeze.logSlips({},named))).slips.length,0);
   assert.equal(freeze.newSlips([book,{...book,id:'b2'}]).length,2,'One slip for each bought book');
   assert.equal(freeze.freezeOf(freeze.forgetBookSlips(freeze.logSlips({},named),'b1','2027-01-12')).slips.length,0);
   assert.ok(freeze.boughtInFreeze({},book));assert.ok(!freeze.boughtInFreeze({},{...book,addedAt:at('2027-04-01').toISOString()}));assert.ok(!freeze.boughtInFreeze({bookFreeze:{on:false}},book));
@@ -64,6 +66,7 @@ const clone=value=>JSON.parse(JSON.stringify(value));
 
   // Export, wipe, import: the app's own functions, exactly as they stand in the source.
   const vm=require('node:vm'),html=require('./load-production-source'),isbnSource=require('./load-production-isbn-source');
+  assert.match(html,/slips\.reduce\(\(settings,slip\)=>undoSlips\(settings,\[slip\.id\],slip\.date\),current\)/,'The Undo of the message uses the day of each slip');
   const slice=(start,end)=>{const from=html.indexOf(start),to=html.indexOf(end,from);assert.ok(from>=0&&to>from,`Could not extract ${start}`);return html.slice(from,to);};
   const source=`const APP_VERSION='test';const NATIVE_CATALOG_MODEL='work-edition-copy-v1';const STATUS_LABEL={unread:'Unread',want:'Want to read',reading:'Currently reading',read:'Read'};
 const DEFAULT_SETTINGS={theme:'light',defaultStatus:'unread',defaultCollection:'',defaultLocation:{room:'',bookcase:'',shelf:'',box:'',position:''},backupReminderDays:14};
