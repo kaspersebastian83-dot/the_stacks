@@ -38,6 +38,7 @@ const suites=[
   'bookmark-regression.test.js',
   'clockwork-regression.test.js',
   'quotes-regression.test.js',
+  'book-freeze-regression.test.js',
   'library-sync-regression.test.js',
   'fill-gaps-regression.test.js',
   'offline-regression.test.js',

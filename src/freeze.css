@@ -1,0 +1,48 @@
+/* The book freeze, shared by the phone view and the catalogue. Colours come from whichever of the two it stands in. */
+.freeze-summary{--freeze-line:var(--rd-line,var(--sb-ink));--freeze-fill:var(--rd-primary,var(--blue));--freeze-paper:var(--rd-bg,var(--bg));--freeze-slip:var(--rd-coral,var(--sb-coral));display:flex;flex-direction:column;gap:9px;width:100%}
+.freeze-line{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.freeze-streak{font-weight:700;font-size:15px;line-height:1.2}
+.freeze-streak b{margin-right:3px;font-family:var(--rd-heavy,var(--heavy));font-stretch:125%;font-variation-settings:'wdth' 125;font-weight:900;font-size:28px;line-height:1;color:var(--rd-title,var(--sb-slate))}
+.freeze-place{flex:none;font-size:13px;font-weight:600;color:var(--rd-muted,var(--muted))}
+.freeze-bar{position:relative;display:block;height:12px;border:1.3px solid var(--freeze-line);border-radius:7px;background:var(--freeze-paper)}
+.freeze-fill{position:absolute;inset:0 auto 0 0;min-width:7px;border-radius:5px;background:var(--freeze-fill)}
+/* A slip stands across the bar, so it can be seen on the filled part too. */
+.freeze-mark{position:absolute;top:-5px;bottom:-5px;width:6px;margin-left:-3px;border:1.3px solid var(--freeze-line);border-radius:3px;background:var(--freeze-slip)}
+.freeze-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.freeze-form{display:flex;flex-direction:column;gap:12px}
+.freeze-rows{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.freeze-rows li{display:flex;align-items:center;justify-content:space-between;gap:4px 16px;padding:10px 0;border-top:1px solid var(--rd-hair,var(--line))}
+.freeze-row-text{display:flex;flex-direction:column;gap:1px;min-width:0;overflow-wrap:anywhere}
+.freeze-row-text b{font-weight:700;font-size:15.5px;line-height:1.25}
+.freeze-note{font-size:14.5px}
+.freeze-row-actions{display:flex;flex:none;align-items:center;gap:0 16px}
+.freeze-earlier summary{min-height:44px;display:list-item;padding:10px 0;font-weight:600;font-size:14.5px;cursor:pointer}
+.freeze-question{display:flex;flex-direction:column;gap:12px}
+.freeze-question>p{margin:0;font-weight:600;overflow-wrap:anywhere}
+.freeze-ticks{display:flex;flex-direction:column;max-height:38vh;overflow-y:auto}
+.freeze-ticks label{display:flex;align-items:center;gap:12px;min-height:46px;padding:4px 2px;border-top:1px solid var(--rd-hair,var(--line));font-weight:600;overflow-wrap:anywhere}
+.freeze-ticks input{flex:none;width:20px;height:20px;margin:0;accent-color:var(--rd-primary,var(--blue))}
+
+/* Phone view */
+.rd-freeze{padding:11px 16px 14px;border:1.3px solid var(--rd-line);border-radius:12px;background:var(--rd-surface);box-shadow:inset 0 0 0 3px var(--rd-bg),inset 0 0 0 4.3px var(--rd-line);color:var(--rd-ink);text-align:left}
+.rd-freeze-part{display:flex;flex-direction:column;gap:12px;padding-top:16px;border-top:1.3px solid var(--rd-hair)}
+.rd-freeze-sheet .freeze-rows .rd-link{align-self:center}
+.rd-freeze-sheet .freeze-row-actions{flex-direction:column;align-items:flex-end}
+.rd-freeze-sheet .freeze-row-actions .rd-link{align-self:flex-end;min-height:38px}
+/* "Rückgängig" has to be within reach while the sheet is open. */
+.rd-root:has(.rd-freeze-sheet) .toast-wrap{z-index:30;bottom:max(12px,env(safe-area-inset-bottom))}
+
+/* Catalogue */
+.freeze-panel{all:unset;box-sizing:border-box;cursor:pointer;display:block;width:100%;max-width:640px;margin-top:22px;padding:14px 18px 17px;border:1.3px solid var(--sb-ink);border-radius:12px;background:var(--soft);box-shadow:inset 0 0 0 3px var(--bg),inset 0 0 0 4.3px var(--sb-ink);color:var(--ink)}
+.freeze-panel:focus-visible{outline:3px solid var(--sb-ink);outline-offset:3px}
+.workspace.freeze-page{max-width:688px}
+.freeze-page section{margin-top:26px}
+.freeze-page h2{margin:0 0 12px;font-family:var(--heavy);font-stretch:125%;font-variation-settings:'wdth' 125;font-weight:900;font-size:16px;text-transform:uppercase;color:var(--sb-slate)}
+.freeze-page .btn,.freeze-page section>.ghost,.freeze-question .btn,.freeze-question .ghost{min-height:44px;box-sizing:border-box}
+.freeze-page .btn{align-self:flex-start}
+.freeze-page .freeze-rows .ghost{min-height:36px;box-sizing:border-box}
+.freeze-page .freeze-on{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:10px;font-weight:600}
+.freeze-page .freeze-on input{width:20px;height:20px;margin:0;accent-color:var(--blue)}
+.freeze-page .freeze-rows{margin-top:6px}
+.freeze-page .freeze-form+.freeze-rows{margin-top:18px}
+@media (max-width:560px){.freeze-page .freeze-row-actions{flex-direction:column;align-items:stretch;gap:6px}}
