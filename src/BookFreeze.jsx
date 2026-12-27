@@ -1,0 +1,82 @@
+import React,{useState} from "react";
+import {freezeWords,wishDay} from "./core/book-freeze.mjs";
+import {readingDate} from "./core/reading.mjs";
+import "./freeze.css";
+
+// The parts of the book freeze that the phone view and the catalogue share. Each side hands in its own words and the class
+// names of its own fields and buttons, so both keep their look.
+
+export const FREEZE_WORDS={
+  en:{title:'Book freeze',open:'Book freeze and wishlist',log:'Log a slip',today:'Slip today',undo:'Undo',slips:'Slips',wishes:'Wishlist',noWishes:'Nothing on the wishlist.',wishTitle:'Title',wishAuthor:'Author',wishNote:'Note (optional)',addWish:'Add to wishlist',remove:'Remove',move:'Move to library',start:'Start',end:'End',on:'Freeze is on',wrong:'The end cannot be before the start.',
+    question:'Bought during the freeze?',tick:'Tick the ones you bought.',yes:'Yes, log a slip',gift:'No, gift',owned:'No, already owned',
+    logged:'Slip logged. The freeze goes on.',undone:'Slip removed',wished:'On your wishlist',alreadyWished:'Already on your wishlist',unwished:'Removed from your wishlist'},
+  de:{title:'Kaufpause',open:'Kaufpause und Wunschliste',log:'Ausrutscher eintragen',today:'Ausrutscher heute',undo:'Rückgängig',slips:'Ausrutscher',wishes:'Wunschliste',noWishes:'Noch nichts auf der Wunschliste.',wishTitle:'Titel',wishAuthor:'Autor',wishNote:'Notiz (freiwillig)',addWish:'Auf die Wunschliste',remove:'Entfernen',move:'In die Bibliothek',start:'Beginn',end:'Ende',on:'Kaufpause ist an',wrong:'Das Ende darf nicht vor dem Beginn liegen.',
+    question:'In der Kaufpause gekauft?',tick:'Hake an, was du gekauft hast.',yes:'Ja, Ausrutscher eintragen',gift:'Nein, geschenkt',owned:'Nein, hatte ich schon',
+    logged:'Ausrutscher eingetragen. Die Kaufpause läuft weiter.',undone:'Ausrutscher entfernt',wished:'Auf deiner Wunschliste',alreadyWished:'Steht schon auf deiner Wunschliste',unwished:'Von der Wunschliste genommen'}
+};
+
+export function freezeDay(day,german=false){
+  const [year,month,date]=day.split('-').map(Number);
+  return new Date(year,month-1,date).toLocaleDateString(german?'de-DE':'en-GB',{day:'numeric',month:german?'long':'short',year:'numeric'});
+}
+
+export function FreezeSummary({freeze,german=false}){
+  const words=freezeWords(freeze,german),marks=freeze.marks.length;
+  return <span className={'freeze-summary freeze-'+freeze.phase}>
+    <span className="freeze-line"><span className="freeze-streak">{words.count&&<b>{words.count}</b>} {words.label}</span><span className="freeze-place">{words.place}</span></span>
+    <span className="freeze-bar" role="img" aria-label={`${words.place}${marks?german?`, ${marks} Ausrutscher`:`, ${marks} ${marks===1?'slip':'slips'}`:''}`}>
+      <span className="freeze-fill" style={{width:freeze.progress+'%'}}/>
+      {freeze.marks.map((place,index)=><span key={index} className="freeze-mark" style={{left:place+'%'}}/>)}
+    </span>
+  </span>;
+}
+
+// Dates count as soon as both are complete and in order. Until then the fields keep what was typed and the freeze stays as it was.
+export function FreezeDates({freeze,onChange,words,look}){
+  const [draft,setDraft]=useState({start:freeze.start,end:freeze.end});
+  const complete=day=>readingDate(day)&&day>='2000';
+  const change=(key,value)=>{const next={...draft,[key]:value};setDraft(next);if(complete(next.start)&&complete(next.end)&&next.start<=next.end)onChange({start:next.start,end:next.end});};
+  const field=(key,label)=><label className={look.wrap}><span className={look.label}>{label}</span><input className={look.input} type="date" value={draft[key]} onChange={event=>change(key,event.target.value)}/></label>;
+  return <><div className="freeze-dates">{field('start',words.start)}{field('end',words.end)}</div>
+    {complete(draft.start)&&complete(draft.end)&&draft.start>draft.end&&<p className={look.quiet} role="alert">{words.wrong}</p>}</>;
+}
+
+export function WishForm({onAdd,words,look}){
+  const empty={title:'',author:'',note:''};
+  const [wish,setWish]=useState(empty);
+  const field=(key,label)=><label className={look.wrap}><span className={look.label}>{label}</span><input className={look.input} type="text" value={wish[key]} autoComplete="off" onChange={event=>{const {value}=event.target;setWish(current=>({...current,[key]:value}));}}/></label>;
+  return <form className="freeze-form" onSubmit={event=>{event.preventDefault();if(!wish.title.trim())return;onAdd(wish);setWish(empty);}}>
+    {field('title',words.wishTitle)}{field('author',words.wishAuthor)}{field('note',words.wishNote)}
+    <button type="submit" className={look.primary} disabled={!wish.title.trim()}>{words.addWish}</button>
+  </form>;
+}
+
+export function WishRows({wishes,canMove,onMove,onRemove,words,look,german=false}){
+  if(!wishes.length)return <p className={look.quiet}>{words.noWishes}</p>;
+  return <ul className="freeze-rows">{wishes.map(wish=><li key={wish.id}>
+    <span className="freeze-row-text"><b>{wish.title}</b>{wish.author&&<span className={look.quiet}>{wish.author}</span>}{wish.note&&<span className="freeze-note">{wish.note}</span>}{wishDay(wish)&&<span className={look.quiet}>{freezeDay(wishDay(wish),german)}</span>}</span>
+    <span className="freeze-row-actions">{canMove&&<button type="button" className={look.link} onClick={()=>onMove(wish)} aria-label={`${words.move}: ${wish.title}`}>{words.move}</button>}<button type="button" className={look.link} onClick={()=>onRemove(wish)} aria-label={`${words.remove}: ${wish.title}`}>{words.remove}</button></span>
+  </li>)}</ul>;
+}
+
+export function SlipRows({freeze,onUndo,words,look,german=false}){
+  const today=new Set(freeze.today.map(slip=>slip.id)),earlier=freeze.slips.filter(slip=>!today.has(slip.id)).reverse();
+  return <>
+    {freeze.today.length>0&&<ul className="freeze-rows">{freeze.today.map(slip=><li key={slip.id}><span className="freeze-row-text"><b>{words.today}</b>{slip.title&&<span className={look.quiet}>{slip.title}</span>}</span><button type="button" className={look.link} onClick={()=>onUndo(slip)}>{words.undo}</button></li>)}</ul>}
+    {earlier.length>0&&<details className="freeze-earlier"><summary>{words.slips} ({earlier.length})</summary><ul className="freeze-rows">{earlier.map(slip=><li key={slip.id}><span className="freeze-row-text"><b>{freezeDay(slip.date,german)}</b>{slip.title&&<span className={look.quiet}>{slip.title}</span>}</span></li>)}</ul></details>}
+  </>;
+}
+
+// One question for everything that was added in one go. With several books only the ticked ones become slips.
+export function PurchaseQuestion({books,onSlip,onNo,words,look}){
+  const single=books.length===1;
+  const [ticked,setTicked]=useState([]);
+  const bought=single?books:books.filter(book=>ticked.includes(book.id));
+  return <div className="freeze-question">
+    {single?<p>{books[0].title}</p>:<><p className={look.quiet}>{words.tick}</p>
+      <div className="freeze-ticks">{books.map(book=><label key={book.id}><input type="checkbox" checked={ticked.includes(book.id)} onChange={()=>setTicked(current=>current.includes(book.id)?current.filter(id=>id!==book.id):[...current,book.id])}/><span>{book.title}</span></label>)}</div></>}
+    <button type="button" className={look.primary} disabled={!bought.length} onClick={()=>onSlip(bought)}>{words.yes}</button>
+    <button type="button" className={look.secondary} onClick={onNo}>{words.gift}</button>
+    <button type="button" className={look.secondary} onClick={onNo}>{words.owned}</button>
+  </div>;
+}

@@ -42,8 +42,9 @@ async function phoneView(){
   const server=await createServer({root,configFile:false,logLevel:'error',appType:'custom',server:{middlewareMode:true,hmr:false,ws:false,watch:null},optimizeDeps:{noDiscovery:true},cacheDir:path.join(require('node:os').tmpdir(),'stacks-storage-protection-'+process.pid)});
   const report=console.error;
   try{
+    const {freezeState}=await server.ssrLoadModule('/src/core/book-freeze.mjs');
     const {default:ReadingApp}=await server.ssrLoadModule('/src/mobile/ReadingApp.jsx');
-    const line=(protection,connected,books=[{id:'a',title:'Momo',status:'reading'}])=>renderToStaticMarkup(React.createElement(ReadingApp,{books,settings:{},protection,sync:{available:true,connected,phase:'idle',syncedAt:''},notify(){},onOpenCatalog(){}}));
+    const line=(protection,connected,books=[{id:'a',title:'Momo',status:'reading'}])=>renderToStaticMarkup(React.createElement(ReadingApp,{books,settings:{},freeze:freezeState({bookFreeze:{on:false}},'2026-12-27'),wishes:[],freezeTools:{},purchase:{books:[]},protection,sync:{available:true,connected,phase:'idle',syncedAt:''},notify(){},onOpenCatalog(){}}));
     const warning='Bücher noch nicht geschützt';
     // useLayoutEffect does nothing on a server, and React says so once per component.
     console.error=()=>{};

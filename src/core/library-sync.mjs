@@ -8,6 +8,7 @@ import {laterBookmark} from './bookmark.mjs';
 import {mergeQuotes} from './quotes.mjs';
 import {mergeReadDays} from './reading-days.mjs';
 import {keepEntered} from './fill-gaps.mjs';
+import {freezeOf,slipsOf,wishesOf} from './book-freeze.mjs';
 
 const VOLATILE={
   copies:['updatedAt'],
@@ -43,6 +44,8 @@ function goalsOf(value){
   Object.entries(value&&typeof value==='object'?value:{}).forEach(([year,goal])=>{const n=Math.round(Number(goal));if(/^\d{4}$/.test(year)&&Number.isFinite(n)&&n>0)out[year]=n;});
   return out;
 }
+// The dates and the switch of the book freeze, once somebody has changed them; until then every device has the same ones.
+function freezePrint(value){const {start,end,on,setAt}=freezeOf({bookFreeze:value});return setAt?hashText(JSON.stringify([start,end,on])):'';}
 function isDemo(copy){return Boolean(copy&&copy.demo);}
 
 // Sample books are a per-device toy and never travel.
@@ -57,21 +60,25 @@ function syncableCatalog(catalog){
 
 // What a library looked like, reduced to one short value per record.
 export function libraryFingerprint(library){
-  const catalog=syncableCatalog(library?.catalog);const out={v:1,works:{},editions:{},copies:{},savedViews:{}};
+  const catalog=syncableCatalog(library?.catalog);const out={v:1,works:{},editions:{},copies:{},savedViews:{},slips:{},wishes:{}};
   KINDS.forEach(kind=>catalog[kind].forEach(record=>{if(record.id)out[kind][record.id]=recordFingerprint(record,kind);}));
   list(library?.savedViews).forEach(view=>{if(view.id)out.savedViews[view.id]=recordFingerprint(view,'savedViews');});
   out.collections=names(library?.collections).sort();
   out.goals=goalsOf(library?.readingGoals);
+  slipsOf(library?.bookFreeze?.slips).forEach(slip=>{out.slips[slip.id]=recordFingerprint(slip,'slips');});
+  wishesOf(library?.wishlist).forEach(wish=>{out.wishes[wish.id]=recordFingerprint(wish,'wishes');});
+  out.freeze=freezePrint(library?.bookFreeze);
   return out;
 }
-export function emptyFingerprint(){return {v:1,works:{},editions:{},copies:{},savedViews:{},collections:[],goals:{}};}
+export function emptyFingerprint(){return {v:1,works:{},editions:{},copies:{},savedViews:{},collections:[],goals:{},slips:{},wishes:{},freeze:''};}
 function sameMap(a={},b={}){const keys=Object.keys(a);if(keys.length!==Object.keys(b).length)return false;return keys.every(key=>a[key]===b[key]);}
 export function sameFingerprint(a,b){
   if(!a||!b)return false;
   return KINDS.every(kind=>sameMap(a[kind],b[kind]))&&sameMap(a.savedViews,b.savedViews)&&sameMap(a.goals,b.goals)
+    &&sameMap(a.slips,b.slips)&&sameMap(a.wishes,b.wishes)&&(a.freeze||'')===(b.freeze||'')
     &&(a.collections||[]).join('\u0000')===(b.collections||[]).join('\u0000');
 }
-export function isEmptyFingerprint(fp){return !fp||KINDS.every(kind=>!Object.keys(fp[kind]||{}).length)&&!Object.keys(fp.savedViews||{}).length&&!(fp.collections||[]).length&&!Object.keys(fp.goals||{}).length;}
+export function isEmptyFingerprint(fp){return !fp||KINDS.every(kind=>!Object.keys(fp[kind]||{}).length)&&!Object.keys(fp.savedViews||{}).length&&!(fp.collections||[]).length&&!Object.keys(fp.goals||{}).length&&!Object.keys(fp.slips||{}).length&&!Object.keys(fp.wishes||{}).length&&!fp.freeze;}
 
 function newer(local,remote){
   // Ties stay with this device: the person is looking at it right now.
@@ -167,7 +174,17 @@ function mergeGoals(base,local,remote){
   return out;
 }
 
-// local and remote: {catalog:{works,editions,copies},collections,savedViews,readingGoals}
+// Slips and wishes are single records like books. A file without them was written by an app version that does not know them:
+// that deletes nothing.
+function mergeFreeze(was,local,remote){
+  const merge=(clean,base,here,there,kind)=>clean([...mergeKeyed({base,local:byId(clean(here)),remote:byId(clean(there)),kind,canDelete:there!==undefined,applyLocalDeletions:true,applyRemoteDeletions:true}).values()]);
+  const here=freezeOf({bookFreeze:local?.bookFreeze}),there=freezeOf({bookFreeze:remote?.bookFreeze});
+  const hereChanged=freezePrint(here)!==(was.freeze||''),thereChanged=remote?.bookFreeze!==undefined&&freezePrint(there)!==(was.freeze||'');
+  const dates=thereChanged&&(!hereChanged||there.setAt>here.setAt)?there:here;
+  return {bookFreeze:{...dates,slips:merge(slipsOf,was.slips,local?.bookFreeze?.slips,remote?.bookFreeze?.slips,'slips')},wishlist:merge(wishesOf,was.wishes,local?.wishlist,remote?.wishlist,'wishes')};
+}
+
+// local and remote: {catalog:{works,editions,copies},collections,savedViews,readingGoals,bookFreeze,wishlist}
 // base: the fingerprint of the shared file as it was when this device last took it in.
 export function mergeLibraries({base,local,remote,applyLocalDeletions=true,applyRemoteDeletions=true}={}){
   const was=base&&base.v===1?base:emptyFingerprint();
@@ -203,6 +220,7 @@ export function mergeLibraries({base,local,remote,applyLocalDeletions=true,apply
     collections:mergeNames(was.collections,local?.collections,remote?.collections),
     savedViews,
     readingGoals:mergeGoals(was.goals,local?.readingGoals,remote?.readingGoals),
+    ...mergeFreeze(was,local,remote),
     report
   };
 }
@@ -215,7 +233,8 @@ export function isLargeRemoval(removed,total){
 }
 
 export function syncableLibrary(library){
-  return {catalog:syncableCatalog(library?.catalog),collections:names(library?.collections),savedViews:list(library?.savedViews),readingGoals:goalsOf(library?.readingGoals)};
+  return {catalog:syncableCatalog(library?.catalog),collections:names(library?.collections),savedViews:list(library?.savedViews),readingGoals:goalsOf(library?.readingGoals),
+    ...(library?.bookFreeze===undefined?{}:{bookFreeze:freezeOf(library)}),...(library?.wishlist===undefined?{}:{wishlist:wishesOf(library.wishlist)})};
 }
 function copyCount(fingerprint){return Object.keys(fingerprint?.copies||{}).length;}
 
@@ -268,7 +287,7 @@ export async function runLibrarySync({store,readLocal,localIsSaved=async()=>true
     let report,result,mergedPrint,changesHere;
     const settle=()=>{
       merged=merge();report=merged.report;
-      result=normalize({catalog:merged.catalog,collections:merged.collections,savedViews:merged.savedViews,readingGoals:merged.readingGoals});
+      result=normalize({catalog:merged.catalog,collections:merged.collections,savedViews:merged.savedViews,readingGoals:merged.readingGoals,bookFreeze:merged.bookFreeze,wishlist:merged.wishlist});
       mergedPrint=libraryFingerprint(result);changesHere=!sameFingerprint(mergedPrint,libraryFingerprint(readLocal()));
     };
     settle();
