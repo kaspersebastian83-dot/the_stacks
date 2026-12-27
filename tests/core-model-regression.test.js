@@ -207,6 +207,9 @@ assert.ok(duplicateValidation.issues.includes('Duplicate copy ID: copy-hardcover
   const lend=vm.runInNewContext(app.match(/function lendTodayPatch.*/)[0]+';lendTodayPatch',{todayISO:()=>'2026-12-26'});
   assert.deepEqual({...lend({lentDate:'2026-01-01',dueDate:'2026-02-01',returnedDate:'2026-01-20'})},{lentDate:'2026-12-26',dueDate:'',returnedDate:''},'A returned book goes out anew');
   assert.deepEqual({...lend({lentDate:'2026-12-20',dueDate:'2027-01-20',returnedDate:''})},{lentDate:'2026-12-20',dueDate:'2027-01-20',returnedDate:''},'A running loan keeps its dates');
+  // The sweep of 2026-12-27.
+  assert.match(slice('function useModalFocus','function Sidebar'),/\},\[active,ref\]\);/,'A new onClose must not move the focus out of the field someone is typing in');
+  for(const view of ['QualityView','ReviewView'])if(html.includes('function '+view+'('))assert.match(html.match(new RegExp('<'+view+' [^\\n]*?/>'))?.[0]||'',/onPreviewMetadata=\{previewMetadata\}/,view+' can open the suggestions for a book');
   assert.match(css,/\.book-detail-cover-action-menu\[hidden\]\{display:none\}/);
   assert.match(css,/\.tr\.action-row>:nth-child\(n\+5\)\{display:block\}/,'Buttons at the end of a row stay visible on a phone');
 }
