@@ -12,12 +12,14 @@ export const FREEZE_WORDS={
     question:'Bought during the freeze?',tick:'Tick the ones you bought.',yes:'Yes, log a slip',gift:'No, gift',owned:'No, already owned',
     logged:'Slip logged. The freeze goes on.',undone:'Slip removed',wished:'On your wishlist',alreadyWished:'Already on your wishlist',unwished:'Removed from your wishlist',
     surprises:'Surprises',waiting:count=>count===1?'A surprise is waiting':`${count} surprises are waiting`,next:days=>`Next surprise ${days===1?'tomorrow':`in ${days} days`}`,none:'none yet',
-    gifts:{snowdrop:['A snowdrop','A quarter of the freeze is done.'],crocus:['A crocus','Half of the freeze is done.'],daffodil:['A daffodil','Three quarters of the freeze are done.'],shell:['A shell','7 days without buying.'],starfish:['A starfish','14 days without buying.'],bottle:['A message in a bottle','30 days without buying.'],chest:['A treasure chest full of books','60 days without buying.']}},
+    giftRun:days=>`${days} days without buying.`,giftEnd:'The freeze is done.',
+    gifts:{snowdrop:'A snowdrop',crocus:'A crocus',daffodil:'A daffodil',shell:'A shell',starfish:'A starfish',bottle:'A message in a bottle',chest:'A treasure chest full of books'}},
   de:{title:'Kaufpause',open:'Kaufpause und Wunschliste',log:'Ausrutscher eintragen',today:'Ausrutscher heute',undo:'Rückgängig',slips:'Ausrutscher',wishes:'Wunschliste',noWishes:'Noch nichts auf der Wunschliste.',wishTitle:'Titel',wishAuthor:'Autor',wishNote:'Notiz (freiwillig)',addWish:'Auf die Wunschliste',remove:'Entfernen',move:'In die Bibliothek',start:'Beginn',end:'Ende',on:'Kaufpause ist an',wrong:'Das Ende darf nicht vor dem Beginn liegen.',
     question:'In der Kaufpause gekauft?',tick:'Hake an, was du gekauft hast.',yes:'Ja, Ausrutscher eintragen',gift:'Nein, geschenkt',owned:'Nein, hatte ich schon',
     logged:'Ausrutscher eingetragen. Die Kaufpause läuft weiter.',undone:'Ausrutscher entfernt',wished:'Auf deiner Wunschliste',alreadyWished:'Steht schon auf deiner Wunschliste',unwished:'Von der Wunschliste genommen',
     surprises:'Überraschungen',waiting:count=>count===1?'Eine Überraschung wartet':`${count} Überraschungen warten`,next:days=>`Nächste Überraschung ${days===1?'morgen':`in ${days} Tagen`}`,none:'noch keine',
-    gifts:{snowdrop:['Ein Schneeglöckchen','Ein Viertel der Kaufpause ist geschafft.'],crocus:['Ein Krokus','Die Hälfte der Kaufpause ist geschafft.'],daffodil:['Eine Osterglocke','Drei Viertel der Kaufpause sind geschafft.'],shell:['Eine Muschel','7 Tage ohne Kauf.'],starfish:['Ein Seestern','14 Tage ohne Kauf.'],bottle:['Eine Flaschenpost','30 Tage ohne Kauf.'],chest:['Eine Schatzkiste voller Bücher','60 Tage ohne Kauf.']}}
+    giftRun:days=>`${days} Tage ohne Kauf.`,giftEnd:'Die Kaufpause ist geschafft.',
+    gifts:{snowdrop:'Ein Schneeglöckchen',crocus:'Ein Krokus',daffodil:'Eine Osterglocke',shell:'Eine Muschel',starfish:'Ein Seestern',bottle:'Eine Flaschenpost',chest:'Eine Schatzkiste voller Bücher'}}
 };
 
 export function freezeDay(day,german=false){
@@ -26,17 +28,16 @@ export function freezeDay(day,german=false){
 }
 
 const NO_GIFTS={all:[],fresh:[]};
-// `gifts` are the surprises, see useFreezeGifts. Unwrapped flowers stand on the bar at their quarter, the latest find lies beside
-// the days without buying. With `parcel` a line says when something waits to be unwrapped.
+// `gifts` are the surprises, see useFreezeGifts. Unwrapped ones stand on the bar at their day.
+// With `parcel` a line says when something waits to be unwrapped.
 export function FreezeSummary({freeze,gifts=NO_GIFTS,parcel=false,german=false}){
   const words=freezeWords(freeze,german),marks=freeze.marks.length,open=gifts.all.filter(gift=>gift.got&&!gifts.fresh.includes(gift));
-  const flowers=open.filter(gift=>gift.kind==='flower'),find=open.filter(gift=>gift.kind==='find').pop();
   return <span className={'freeze-summary freeze-'+freeze.phase+(german?'':' freeze-art-colours')}>
-    <span className="freeze-line"><span className="freeze-streak">{words.count&&<b>{words.count}</b>} {words.label}{find&&<GiftArt thing={find.thing} size={26}/>}</span><span className="freeze-place">{words.place}</span></span>
-    <span className={'freeze-bar'+(flowers.length?' freeze-bar-flowers':'')} role="img" aria-label={`${words.place}${marks?german?`, ${marks} Ausrutscher`:`, ${marks} ${marks===1?'slip':'slips'}`:''}`}>
+    <span className="freeze-line"><span className="freeze-streak">{words.count&&<b>{words.count}</b>} {words.label}</span><span className="freeze-place">{words.place}</span></span>
+    <span className={'freeze-bar'+(open.length?' freeze-bar-gifts':'')} role="img" aria-label={`${words.place}${marks?german?`, ${marks} Ausrutscher`:`, ${marks} ${marks===1?'slip':'slips'}`:''}`}>
       <span className="freeze-fill" style={{width:freeze.progress+'%'}}/>
       {freeze.marks.map((place,index)=><span key={index} className="freeze-mark" style={{left:place+'%'}}/>)}
-      {flowers.map(gift=><span key={gift.id} className="freeze-flower" style={{left:gift.place+'%'}}><GiftArt thing={gift.thing} size={30}/></span>)}
+      {open.map(gift=><span key={gift.id} className="freeze-gift" style={{left:`min(${gift.place}%,100% - 9px)`}}><GiftArt thing={gift.thing} size={30}/></span>)}
     </span>
     {parcel&&gifts.fresh.length>0&&<span className="freeze-waiting"><GiftParcel/><span>{FREEZE_WORDS[german?'de':'en'].waiting(gifts.fresh.length)}</span></span>}
   </span>;
@@ -46,11 +47,11 @@ export function FreezeSummary({freeze,gifts=NO_GIFTS,parcel=false,german=false})
 export function useUnwrapped(gifts=NO_GIFTS){
   const [opened,setOpened]=useState([]),{all,fresh,unwrap}=gifts;
   useEffect(()=>{if(fresh.length){setOpened(before=>[...before,...fresh.filter(gift=>!before.some(other=>other.key===gift.key))]);unwrap?.();}},[fresh,unwrap]);
-  // A slip that is logged meanwhile gives the finds back to the sea.
+  // A slip on the very day takes back what this day has brought.
   return [...opened,...fresh.filter(gift=>!opened.some(other=>other.key===gift.key))].filter(gift=>all.some(other=>other.key===gift.key&&other.got));
 }
 export function FreezeSurprises({freeze,gifts,opened,words}){
-  const got=gifts.all.filter(gift=>gift.got).map(gift=>words.gifts[gift.thing][0]),next=nextGiftIn(freeze,gifts.all);
+  const got=gifts.all.filter(gift=>gift.got).map(gift=>words.gifts[gift.thing]),next=nextGiftIn(freeze,gifts.all);
   return <div className="freeze-surprises"><GiftBeach gifts={gifts.all} fresh={opened} label={`${words.surprises}: ${got.join(', ')||words.none}`}/>{next>0&&<span className="freeze-next">{words.next(next)}</span>}</div>;
 }
 export {GiftReveal};
