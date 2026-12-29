@@ -45,27 +45,22 @@ export function freezeState(settings,today=localISODate()){
 export function freezeRuns(settings,today=localISODate()){return freezeState(settings,today).phase==='running';}
 
 // Little surprises on the way. Nothing of them is stored: they follow from the dates and the slips, so every device and every
-// backup knows them. A flower opens at each quarter of the way and stays, whatever slips. What the sea brings for days without
-// buying goes back with a slip and can come again.
-const FLOWERS=[['quarter',1/4,'snowdrop'],['half',1/2,'crocus'],['threequarters',3/4,'daffodil']];
-const FINDS=[[7,'shell'],[14,'starfish'],[30,'bottle'],[60,'chest']];
-// `left` are the days until it comes if nothing slips. `key` names one arrival, so a find that comes again after a slip is new again.
-// `times` says how often a find has come so far, also in stretches that a slip has ended.
+// backup knows them. Every 14 days without buying bring the next one, and the end of the freeze brings the last. What has come
+// stays; a slip only starts the 14 days again.
+const GIFT_EVERY=14,GIFTS=['snowdrop','crocus','daffodil','shell','starfish','bottle'],LAST_GIFT='chest';
+// `at` is the day of the freeze on which a surprise comes if nothing slips any more, 0 when it can no longer come before the end.
+// `run` are the days without buying it stands for, `left` the days until it comes, `key` names it for the device.
 export function freezeGifts(freeze){
-  const {phase,start,day,days,slips,streak}=freeze,begun=phase==='running'||phase==='complete';
-  const slipDays=[...new Set(slips.map(slip=>slip.date))],last=slipDays[slipDays.length-1];
-  // The length of every stretch without a slip: up to the first one, between two of them, and the one that runs now.
-  const stretches=[...slipDays.map((date,index)=>index?readingDays(slipDays[index-1],date)-2:readingDays(start,date)-1),streak];
-  const gift=(id,kind,at,now,more)=>({id,kind,at,got:begun&&now>=at,left:Math.max(0,at-now),...more});
-  return [
-    ...FLOWERS.map(([id,part,thing])=>gift(id,'flower',Math.ceil(days*part),day,{thing,place:part*100,times:begun&&day>=Math.ceil(days*part)?1:0,key:`${id}@${start}`})),
-    ...FINDS.map(([at,thing])=>gift('streak'+at,'find',at,streak,{thing,times:begun?stretches.filter(length=>length>=at).length:0,key:`streak${at}@${last||start}`}))
-  ];
+  const {phase,start,day,days,slips}=freeze,begun=phase==='running'||phase==='complete';
+  const slipDays=[...new Set(slips.map(slip=>readingDays(start,slip.date)))],coming=[];
+  [0,...slipDays].forEach((from,index)=>{for(let at=from+GIFT_EVERY;at<(slipDays[index]??days);at+=GIFT_EVERY)coming.push({at,run:at-from});});
+  const gift=(thing,at,run)=>({id:thing,thing,at,run,got:begun&&at>0&&day>=at,left:Math.max(0,at-day),place:(at-.5)/days*100,key:`${thing}@${start}`});
+  const places=Math.min(GIFTS.length,Math.floor((days-1)/GIFT_EVERY));
+  return [...GIFTS.slice(0,places).map((thing,index)=>gift(thing,coming[index]?.at||0,coming[index]?.run||0)),gift(LAST_GIFT,days,0)];
 }
-// The days until the next surprise, 0 when none can come any more before the end.
+// The days until the next surprise, 0 when all have come.
 export function nextGiftIn(freeze,gifts=freezeGifts(freeze)){
-  if(freeze.phase!=='running')return 0;
-  const ahead=gifts.filter(gift=>!gift.got&&freeze.day+gift.left<=freeze.days).map(gift=>gift.left);
+  const ahead=freeze.phase==='running'?gifts.filter(gift=>gift.at&&!gift.got).map(gift=>gift.left):[];
   return ahead.length?Math.min(...ahead):0;
 }
 

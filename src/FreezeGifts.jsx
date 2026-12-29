@@ -2,7 +2,7 @@ import React,{useCallback,useContext,useEffect,useId,useMemo,useState} from "rea
 import {freezeGifts} from "./core/book-freeze.mjs";
 import {Cloud,Grass,Leaf,Lying,SkyContext,Star,Stars,fill} from "./mobile/drawings.jsx";
 
-// The surprises of the book freeze: three flowers of the coming spring for the way, four finds from the sea for the days without buying.
+// The surprises of the book freeze: three flowers of the coming spring, then four finds from the sea.
 
 // Which of them this device has already unwrapped. Only that is stored; what has been earned follows from the freeze itself.
 const SEEN_KEY='bookCatalog:freezeGifts:v1';
@@ -10,7 +10,7 @@ function readSeen(){try{const stored=JSON.parse(localStorage.getItem(SEEN_KEY)||
 export function useFreezeGifts(freeze){
   const [seen,setSeen]=useState(readSeen),all=useMemo(()=>freezeGifts(freeze),[freeze]);
   const fresh=useMemo(()=>freeze.phase==='off'?[]:all.filter(gift=>gift.got&&!seen.includes(gift.key)),[all,seen,freeze.phase]);
-  // The list stays short: a freeze has seven surprises, and a few more when finds come again.
+  // The list stays short: a freeze has seven surprises at most.
   const unwrap=useCallback(()=>{if(fresh.length)setSeen(known=>[...known,...fresh.map(gift=>gift.key)].slice(-60));},[fresh]);
   useEffect(()=>{if(seen.length)try{localStorage.setItem(SEEN_KEY,JSON.stringify(seen));}catch{/* They are wrapped again next time. */}},[seen]);
   return {all,fresh,unwrap};
@@ -59,6 +59,7 @@ const DRAWINGS={
   </g>
 };
 
+const FLOWERS=['snowdrop','crocus','daffodil'],arrival=gift=>FLOWERS.includes(gift.thing)?'flower':'find';
 export function GiftArt({thing,size=30}){return <svg className="rd-draw freeze-art" width={size} height={size} viewBox="-22 -42 44 44" aria-hidden="true" focusable="false">{DRAWINGS[thing]}</svg>;}
 export function GiftParcel(){
   return <svg className="rd-draw freeze-parcel" width="26" height="28" viewBox="-14 -28 28 29" aria-hidden="true" focusable="false">
@@ -67,10 +68,9 @@ export function GiftParcel(){
   </svg>;
 }
 
-// The picture of all surprises: the flowers stand on the dune, the finds lie on the sand. What has not come yet is an empty place
-// with its interval in it and does not say what it will be. A find that a slip has given back to the sea stays there as a pale memory.
-const PLACES={quarter:[34,96],half:[74,87],threequarters:[116,94],streak7:[160,137],streak14:[205,142],streak30:[254,138],streak60:[306,143]};
-const SIGNS={quarter:'¼',half:'½',threequarters:'¾',streak7:'7',streak14:'14',streak30:'30',streak60:'60'};
+// The picture of all surprises, in their order from left to right: the flowers stand on the dune, the finds lie on the sand. What
+// has not come yet is an empty place with the day on which it comes, a flag for the end, and does not say what it will be.
+const PLACES={snowdrop:[34,96],crocus:[74,87],daffodil:[116,94],shell:[160,137],starfish:[205,142],bottle:[254,138],chest:[306,143]};
 export function GiftBeach({gifts,fresh,label}){
   const sky=useContext(SkyContext),clip='freeze-beach-'+useId().replace(/[^a-zA-Z0-9]/g,'');
   return <svg className="rd-draw freeze-beach" viewBox="0 0 340 156" role="img" aria-label={label}>
@@ -87,11 +87,12 @@ export function GiftBeach({gifts,fresh,label}){
       <Grass x={10} y={110} blades={5} length={24} spread={46}/><Grass x={136} y={106} blades={4} length={17} spread={44}/>
       <path strokeWidth=".9" opacity=".5" d="M20 128 h6 M58 118 h5 M92 134 h7 M124 124 h4 M180 126 h5 M228 122 h4 M280 124 h6 M44 146 h5 M150 150 h7 M232 150 h5"/>
       {gifts.map(gift=>{
-        const [x,y]=PLACES[gift.id],isNew=fresh.some(other=>other.key===gift.key),lost=!gift.got&&gift.times>0;
+        const [x,y]=PLACES[gift.id],isNew=fresh.some(other=>other.key===gift.key);
         return <g key={gift.id} transform={`translate(${x} ${y})`} data-gift={gift.id}>
-          {gift.got?<g className={isNew?`freeze-arrive freeze-arrive-${gift.kind}`:undefined}>{DRAWINGS[gift.thing]}</g>
-            :lost?<><g className="freeze-lost">{DRAWINGS[gift.thing]}</g><g transform="translate(15 -31)"><circle r="9" strokeWidth="1.1" className="freeze-place-ring"/><text y="3.6" textAnchor="middle" stroke="none" className="freeze-sign freeze-sign-small">{SIGNS[gift.id]}</text></g></>
-            :<g transform="translate(0 -15)"><circle r="13" strokeDasharray="3.5 3" className="freeze-place-ring"/><text y="4.6" textAnchor="middle" stroke="none" className="freeze-sign">{SIGNS[gift.id]}</text></g>}
+          {gift.got?<g className={isNew?`freeze-arrive freeze-arrive-${arrival(gift)}`:undefined}>{DRAWINGS[gift.thing]}</g>
+            :<g transform="translate(0 -15)"><circle r="13" strokeDasharray="3.5 3" className="freeze-place-ring"/>{gift.thing==='chest'
+              ?<><path strokeWidth="1.1" d="M-3.5 -6 L6 -2.6 L-3.5 1Z" className="freeze-place-pole" style={fill('coral')}/><path strokeWidth="1.6" d="M-3.5 7 V-7" className="freeze-place-pole"/></>
+              :gift.at>0&&<text y="4.6" textAnchor="middle" stroke="none" className="freeze-sign">{gift.at}</text>}</g>}
         </g>;})}
     </g>
     <rect x="2" y="2" width="336" height="152" rx="11" style={{stroke:'var(--rd-line,var(--sb-ink))'}}/>
@@ -105,9 +106,9 @@ export function GiftReveal({gifts,words}){
   return <ul className="freeze-reveal" role="status">{gifts.map((gift,index)=><li key={gift.key} style={{'--freeze-wait':`${200+index*260}ms`}}>
     <svg className="rd-draw" width={size} height={size} viewBox="-30 -48 60 56" aria-hidden="true" focusable="false">
       <ellipse cx="0" cy="1" rx="22" ry="4.5" strokeWidth="1" style={fill('sand')}/>
-      <g className={`freeze-arrive freeze-arrive-${gift.kind}`}>{DRAWINGS[gift.thing]}</g>
+      <g className={`freeze-arrive freeze-arrive-${arrival(gift)}`}>{DRAWINGS[gift.thing]}</g>
       {[[-25,-34,4],[25,-40,3.4],[26,-12,3],[-27,-10,2.8]].map(([x,y,size])=><g key={x+' '+y} className="freeze-spark" style={{transformOrigin:`${x}px ${y}px`}}><Star x={x} y={y} size={size}/></g>)}
     </svg>
-    <span className="freeze-row-text"><b>{words.gifts[gift.thing][0]}</b><span>{words.gifts[gift.thing][1]}</span></span>
+    <span className="freeze-row-text"><b>{words.gifts[gift.thing]}</b><span>{gift.run?words.giftRun(gift.run):words.giftEnd}</span></span>
   </li>)}</ul>;
 }
