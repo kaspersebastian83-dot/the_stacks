@@ -145,6 +145,32 @@ async function opening(){
   assert.ok(parts.cover.style.height==='600px'&&played[0].options.fill==='both','The cover is as high as the sheet and does not fall shut again');
   played[0].onfinish();assert.equal(opened,1,'The cover is taken away when it is open');
   stop();assert.ok(opened===1&&played.every(animation=>animation.cancelled===1),'Closing the sheet early ends everything quietly');
+  // Closed again, the cover swings back over the page and the book returns to where it stands now.
+  const {CLOSING,bookHome,closeBook,closingFrames,lastPage}=await import('data:text/javascript,'+encodeURIComponent(read('src/mobile/opening.js')));
+  const back=closingFrames({left:100,top:300,width:32,height:130},page),poses=frames=>frames.filter(frame=>frame.transform).map(frame=>frame.transform);
+  assert.deepEqual(poses(back),poses(spine).reverse(),'It closes the way it opened');
+  assert.ok(CLOSING.shut+CLOSING.back<OPENING.land+OPENING.swing,'and is quicker than the opening');
+  assert.deepEqual(numbers(closingFrames(null,page).at(-1)),[0,600,1400,1,0],'A book without a place sinks out of the picture');
+  played.length=0;let shut=0;const ghost={cover:node(),shade:node(),sheet:node(),back:node(),home:node()},there={left:100,top:300,width:32,height:130};
+  const leave=closeBook(ghost,there,()=>{shut++;}),count=played.length;
+  played[0].onfinish();assert.ok(shut===1&&played.length===count+1,'The book on the shelf hops once when the other one lands');
+  leave();assert.equal(shut,1);
+  closeBook(ghost,null,()=>{shut++;});const quiet=played.length;played.at(-4).onfinish();assert.ok(shut===2&&played.length===quiet,'Nothing hops for a book without a place');
+  try{
+    global.window={matchMedia:()=>({matches:false})};
+    const drawn=(id,left,top)=>({dataset:{book:id},matches:()=>true,querySelector:()=>null,animate(){},getBoundingClientRect:()=>({left,top,width:30,height:130})});
+    const first=drawn('a',10,20),twin=drawn('a',60,20),low=drawn('b',10,900),shelf=[first,twin,low];
+    const main={contains:element=>shelf.includes(element),querySelectorAll:()=>shelf,getBoundingClientRect:()=>({left:0,top:0,right:390,bottom:700})};
+    assert.equal(bookHome(main,'a',twin).home,twin,'The drawing that was tapped comes first');
+    assert.equal(bookHome(main,'a',drawn('a',0,0)).home,first,'If it is gone, the book is looked up');
+    assert.equal(bookHome(main,'b',null),null,'A place out of sight is none');assert.equal(bookHome(main,'c',null),null);assert.equal(bookHome(null,'a',null),null);
+  }finally{global.window=before;}
+  assert.equal(lastPage({querySelector:()=>null}),null,'A sheet that did not open with a book closes at once');
+  {
+    const view=read('src/mobile/ReadingApp.jsx'),style=read('src/mobile/reading.css');
+    assert.ok(/\.rd-closing\{[^}]*pointer-events:none/.test(style)&&view.includes('className="rd-closing" aria-hidden="true" inert=""'),'The closing book takes no taps and is not read out');
+    ['ReadingQueuedSheet','ReadingFinishSheet','ReadingEditSheet'].forEach(name=>assert.ok(new RegExp(`<${name} key[^\\n]*onClose=\\{shutSheet\\}`).test(view),`${name} closes like a book`));
+  }
   const app=read('src/mobile/ReadingApp.jsx'),css=read('src/mobile/reading.css');
   assert.ok(app.includes('aria-hidden="true" style={readingBinding(book)} onClick={onOpened}'),'A tap on the cover skips the rest and presses nothing underneath');
   assert.ok(/\.rd-opening-shade\{pointer-events:none/.test(css),'The shade takes no taps');
@@ -162,5 +188,5 @@ async function opening(){
   const app=read('src/mobile/ReadingApp.jsx');
   assert.ok(app.includes('<SkyContext.Provider value={sky}>')&&app.includes('<ReadingPlant side="left" books={entry.books.length}/>')&&app.includes('<ReadingPlant side="right" books={entry.books.length}/>'),'The phone view hands on the sky and the number of books');
   assert.ok(read('src/mobile/reading.css').includes('.rd-drift-slow{pointer-events:none}'),'The big cloud does not keep taps from the evening sun behind it');
-  console.log('Living picture regression checks passed: times of day, weather, garden, surprises, and books that open.');
+  console.log('Living picture regression checks passed: times of day, weather, garden, surprises, and books that open and close.');
 })().catch(error=>{console.error(error);process.exit(1);});

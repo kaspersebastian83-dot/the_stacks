@@ -35,13 +35,14 @@ const STORAGE_MODE_KEY='bookCatalog:storageMode:v1';
 const IDB_NAME='the-stacks-catalog-db';
 const IDB_VERSION=1;
 const IDB_STORE='kv';
-const APP_VERSION='3.43.0';
+const APP_VERSION='3.44.0';
 const DEFAULT_SETTINGS={theme:'light',defaultStatus:'unread',defaultCollection:'',defaultLocation:blankLocation(),confirmDestructive:true,autoJsonSnapshot:true,backupReminderDays:14,compactMobile:false,showShortcutHints:true,preferGoogleBooksFallback:true};
 const STATUS=[
   ['unread','Unread'],['want','Want to read'],['reading','Currently reading'],['read','Read'],['dnf','Did not finish'],['reference','Reference only']
 ];
 const STATUS_LABEL=Object.fromEntries(STATUS);
 const CHANGELOG=[
+  {version:'3.44.0',date:'2026-12-29',items:['Phone view: a book that was opened with a tap closes again. Its cover swings shut and the book goes back to its place on the shelf, in the list or on the first page. You can go on tapping meanwhile.','A book that has no place on the page, for example after the look back at a month, closes and sinks out of the picture.','With reduced motion the details close at once, as before.']},
   {version:'3.43.0',date:'2026-12-29',items:['Book freeze: simpler intervals for the surprises. There is one series now: every 14 days without buying bring one, and the end of the freeze brings the last. What has come stays, also after a slip. A slip only starts the 14 days again.','The beach shows the surprises in order from left to right, with the day on which each one comes and a flag for the end. The unwrapped ones also stand on the bar.']},
   {version:'3.42.1',date:'2026-12-27',items:['Scan Desk: a collection, bookcase or shelf changed while the camera is running counts from the next scan on. Until now the camera kept the ones it had started with.','Merging duplicates keeps when and how long a book was read, whom it is lent to, copy notes and series, also when only the other record has them.','Bulk actions in the Library only touch selected books that the current search shows, and the selection forgets deleted books.','Filling in metadata no longer undoes what was changed during the lookup, and no longer brings back a book deleted meanwhile.','Setting a status for several books at once does the same as in the book form: a start date for "Currently reading", the end of the list for "Want to read".','"Open in Library" on the Works page shows that work, Home counts all books being read instead of at most three, shelves in the visual bookcase sort by title, and a place without a room is offered when moving books.','A wish known only by its ISBN keeps the number when it moves to the library.']},
   {version:'3.42.0',date:'2026-12-27',items:['Book freeze: small surprises on the way. A flower opens after a quarter, half and three quarters of the freeze, and stays even after a slip. After 7, 14, 30 and 60 days without buying the sea brings something. A slip gives these back, and they can come again.','The start page says when a surprise is waiting. Opening the freeze unwraps it. A small beach there shows what has come, with empty places for the rest, and how many days are left until the next one.']},
