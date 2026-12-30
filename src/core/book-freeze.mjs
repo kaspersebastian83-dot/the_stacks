@@ -77,6 +77,8 @@ export function forgetBookSlips(settings,bookId,today=localISODate()){return und
 export function setFreezeDates(settings,change,now=new Date()){const {start,end,on}=change;return {...settings,bookFreeze:freezeOf({bookFreeze:{...freezeOf(settings),...(start===undefined?{}:{start}),...(end===undefined?{}:{end}),...(on===undefined?{}:{on}),setAt:now.toISOString()}})};}
 
 function addedDay(book){const added=new Date(book?.addedAt||NaN);return Number.isNaN(added.getTime())?'':localISODate(added);}
+// A book entered now that was finished before the freeze, or at an unknown time, is old news and no purchase to ask about.
+export function readBeforeFreeze(settings,book){return book?.status==='read'&&!(text(book.finishedAt)>=freezeOf(settings).start);}
 // Whether to ask about a book: it came in while the freeze was running, whatever day it is when the question is answered.
 export function boughtInFreeze(settings,book){return freezeRuns(settings,addedDay(book)||localISODate());}
 
