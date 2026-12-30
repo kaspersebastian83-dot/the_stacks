@@ -5,6 +5,7 @@ import {isValidISBN,normalizeISBN,toISBN13} from './isbn.mjs';
 import {readDaysOf} from './reading-days.mjs';
 import {readMinutesOf,readingTimeLabel} from './reading-timer.mjs';
 import {latestTime,nthLabel,oftenLabel,timesRead} from './readings.mjs';
+import {clampRating,starsLabel} from './stars.mjs';
 export const READING_GOAL_MIN=1;
 export const READING_GOAL_MAX=200;
 export const READING_MONTHS=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
@@ -401,7 +402,6 @@ export function detailsPatch(book,{title,authors,pages}){
 }
 // The values a patch replaces, so a change can be taken back.
 export function revertPatch(book,patch){const previous={};Object.keys(patch||{}).forEach(key=>{previous[key]=book?.[key]??'';});return previous;}
-export function clampRating(value){const rating=Math.round(Number(value)||0);return Math.max(0,Math.min(5,rating));}
 
 // Bookshop check: is the book in my hand already in the catalogue?
 // `same` are copies with this very ISBN. `other` are copies of the same title under another ISBN, the usual trap with
@@ -435,8 +435,8 @@ export function shopStatus(book,books){
   if(status==='reading')return `Liest du gerade${times.length?` ${nthLabel(latestTime(book).nth).replace('Zum','zum')}`:''}`;
   if(status==='want'){const place=upNext(books).indexOf(book)+1;return place?`Auf deiner Liste, Platz ${place}`:'Auf deiner Liste';}
   if(times.length){
-    const last=times[times.length-1],year=readingYear(last.finishedAt),stars=Math.round(Number(last.rating)||0);
-    return `${times.length>1?`${oftenLabel(times.length)} gelesen${year?', zuletzt '+year:''}`:`Gelesen${year?' '+year:''}`}${stars>0?`, ${stars} ${stars===1?'Stern':'Sterne'}`:''}`;
+    const last=times[times.length-1],year=readingYear(last.finishedAt),stars=starsLabel(last.rating);
+    return `${times.length>1?`${oftenLabel(times.length)} gelesen${year?', zuletzt '+year:''}`:`Gelesen${year?' '+year:''}`}${stars?`, ${stars}`:''}`;
   }
   if(status==='dnf')return 'Im Katalog, weggelegt';
   return 'Im Katalog, ungelesen';

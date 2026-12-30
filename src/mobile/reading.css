@@ -366,6 +366,7 @@ body.theme-dark .rd-world-night{--rd-sky:#272c4c;--rd-glow:#343b62;--rd-cloud:#9
 .rd-stars{display:flex;margin-left:-8px}
 .rd-star{width:48px;height:48px;border:0;background:transparent;display:grid;place-items:center}
 .rd-star svg{stroke:var(--rd-star)}
+.rd-starhint{margin-top:-6px}
 .rd-aside{display:flex;flex-direction:column;gap:2px;padding-top:14px;border-top:1px solid var(--rd-hair)}
 .rd-aside-close{padding-top:8px}
 .rd-offer{display:grid;grid-template-columns:96px minmax(0,1fr);gap:16px;align-items:center}

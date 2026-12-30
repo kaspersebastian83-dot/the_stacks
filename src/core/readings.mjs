@@ -6,6 +6,7 @@
 // `readMinutes` stays the total of all times, because the timer and the sync count on it only ever growing; `minutes` is the
 // share of an earlier time in it. What is left belongs to the latest one.
 import {readMinutesOf} from './reading-timer.mjs';
+import {clampRating} from './stars.mjs';
 
 const day=value=>(/^\d{4}-\d{2}-\d{2}/.exec(String(value||'').trim())||[''])[0];
 const whole=value=>{const number=Math.round(Number(value));return Number.isFinite(number)&&number>0?number:0;};
@@ -54,7 +55,7 @@ export function newReadingId(book,{startedAt,finishedAt}={}){
 }
 export function putReading(book,{id,startedAt,finishedAt,rating,minutes},now=Date.now()){
   const all=entries(book?.readings),before=all.find(entry=>entry.id===id);
-  const entry={id,startedAt:day(startedAt),finishedAt:day(finishedAt),rating:Math.max(0,Math.min(5,Number(rating)||0)),minutes:whole(minutes??before?.minutes),at:stamp(before,now)};
+  const entry={id,startedAt:day(startedAt),finishedAt:day(finishedAt),rating:clampRating(rating),minutes:whole(minutes??before?.minutes),at:stamp(before,now)};
   return [...all.filter(other=>other.id!==id),entry].sort(order);
 }
 export function dropReading(book,id,now=Date.now()){

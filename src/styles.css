@@ -203,3 +203,9 @@ body.theme-dark .visual-unassigned{border-color:rgba(210,193,160,.32);background
 @media(max-width:700px){.shelf-audit-head{display:grid}.shelf-audit-fields{grid-template-columns:1fr}.shelf-audit-stats,.shelf-audit-complete .shelf-audit-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.shelf-audit-target{margin-top:12px}.shelf-audit-scan .camera-box{width:100%}.shelf-audit-scan .find-isbn-row{display:grid;grid-template-columns:1fr}.shelf-audit-scan .find-isbn-row button{min-height:48px}.shelf-audit-shelf-options button{flex:1 1 100%}}
 /* Rows that end in buttons (lending, review, quality) and pages in two columns, on narrow screens: nothing may be cut off. */
 @media(max-width:900px){.stack-narrow{grid-template-columns:minmax(0,1fr)!important}.action-head{display:none}.tr.action-row{display:flex;flex-wrap:wrap;gap:8px 12px}.tr.action-row>:nth-child(n+5){display:block}.tr.action-row>button:not(.ghost){flex:1 1 70%}}
+/* The stars of a rating: a grey outline, and over it the filled star, whole or its left half. */
+.star-rating button{all:unset;cursor:pointer;touch-action:manipulation;position:relative;padding:4px 3px;line-height:0;color:rgba(var(--ink-rgb),.4)}
+.star-rating button:focus-visible{outline:3px solid rgba(var(--ink-rgb),.26);border-radius:6px}
+.star-rating button>span{position:absolute;inset:4px 3px;overflow:hidden;color:var(--warn)}
+.star-rating .star-half>span{right:50%}
+.star-rating button>span svg{fill:currentColor}

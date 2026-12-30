@@ -1,6 +1,7 @@
 import React,{useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {isValidISBN,normalizeISBN} from "../core/isbn.mjs";
 import {READING_GOAL_MAX,READING_GOAL_MIN,booksLabel,clampReadingGoal,currentlyReading,detailsPatch,finishReadingPatch,formatReadingDay,formatReadingNumber,goalPace,goalProgress,localISODate,lookBackMonth,monthBooksTime,monthReview,monthTotals,nextPicks,ownSearch,pickPool,queueCandidates,queueFirstPatch,queuePatch,readInYear,readingBookPages,readingCalendar,readingDate,readingGoalFor,readingMonths,readingPeriods,readingShelves,readingTime,reopenPatch,shelfLayout,shopCheck,shopHeadline,shopSearch,shopStatus,spineColourIndex,startBookPatch,startCandidates,startedAgo,suggestedReadingGoal,unqueuePatch,upNext,yearPictureFacts,yearPictureMonths,yearReview} from "../core/reading.mjs";
+import {clampRating,starFill,starsLabel,starsNumber,tapStar} from "../core/stars.mjs";
 import {YEAR_PICTURE_FORMATS,drawYearPicture,loadPictureFonts} from "./yearPicture.js";
 import {drawQuotePicture} from "./quotePicture.js";
 import {quotePictureName} from "../core/quote-picture.mjs";
@@ -68,11 +69,14 @@ function ReadingCover({book,small=false}){
   if(book.cover&&!failed)return <img className={'rd-cover rd-cover-image'+size} src={book.cover} alt="" loading="lazy" onLoad={event=>{if(event.currentTarget.naturalWidth<=1)setFailed(true);}} onError={()=>setFailed(true)}/>;
   return <div className={'rd-cover rd-cover-drawn'+size} aria-hidden="true" style={readingColours(book)}><span className="rd-cover-title">{readingTitle(book)}</span><span className="rd-cover-author">{readingAuthor(book)}</span></div>;
 }
+// A second tap on the same star makes it a half: two halves to aim at would be too small for a thumb.
 function ReadingStars({value,onChange}){
+  const shown=clampRating(value);
   return <div className="rd-field"><span className="rd-label" id="rd-rating-label">Bewertung</span>
-    <div className="rd-stars" role="group" aria-labelledby="rd-rating-label">{[1,2,3,4,5].map(n=><button key={n} type="button" className="rd-star" aria-label={n===1?'1 Stern':`${n} Sterne`} aria-pressed={n<=value} onClick={()=>onChange(value===n?0:n)}>
-      <svg aria-hidden="true" width="30" height="30" viewBox="0 0 24 24" fill={n<=value?'#f2a51f':'none'} strokeWidth="1.5" strokeLinejoin="round"><path d="M12 3l2.7 5.8 6.3.8-4.6 4.4 1.2 6.3L12 17.2 6.4 20.3l1.2-6.3L3 9.6l6.3-.8z"/></svg>
-    </button>)}</div>
+    <div className="rd-stars" role="group" aria-labelledby="rd-rating-label">{[1,2,3,4,5].map(n=>{const filled=starFill(value,n);return <button key={n} type="button" className="rd-star" aria-label={starsLabel(n)} aria-pressed={filled==='half'?'mixed':filled==='full'} onClick={()=>onChange(tapStar(value,n))}>
+      <svg aria-hidden="true" width="30" height="30" viewBox="0 0 24 24" fill={filled==='full'?'#f2a51f':'none'} strokeWidth="1.5" strokeLinejoin="round">{filled==='half'&&<path fill="#f2a51f" stroke="none" d="M12 3v14.2L6.4 20.3l1.2-6.3L3 9.6l6.3-.8z"/>}<path d="M12 3l2.7 5.8 6.3.8-4.6 4.4 1.2 6.3L12 17.2 6.4 20.3l1.2-6.3L3 9.6l6.3-.8z"/></svg>
+    </button>;})}</div>
+    <span className="rd-quiet rd-small rd-starhint" role="status">{!shown?'Tippe zweimal auf einen Stern für einen halben.':<><strong>{starsLabel(shown)}</strong>{Number.isInteger(shown)?`. Nochmal tippen macht ${starsNumber(shown-.5)}.`:'. Nochmal tippen löscht die Bewertung.'}</>}</span>
   </div>;
 }
 function ReadingBookLine({book,info}){
@@ -224,17 +228,16 @@ function ReadingTimes({book,shown='',onTime}){
   const others=timesRead(book).filter(time=>(time.readingId||'')!==shown),running=book.status==='reading'&&shown;
   return <section className="rd-quotes rd-times" aria-label="Andere Male">
     {(others.length>0||running)&&<span className="rd-label">Auch gelesen</span>}
-    {others.map(time=><button key={readingKey(time)} type="button" className="rd-time-row" onClick={()=>onTime(book,time.readingId||'')}><span>{nthLabel(time.nth)}<span className="rd-quiet">{[time.finishedAt?`${formatReadingDay(time.finishedAt)} ${time.finishedAt.slice(0,4)}`:'Ohne Datum',readingStarsLabel(time.rating)].filter(Boolean).join(', ')}</span></span><ReadingArrow/></button>)}
+    {others.map(time=><button key={readingKey(time)} type="button" className="rd-time-row" onClick={()=>onTime(book,time.readingId||'')}><span>{nthLabel(time.nth)}<span className="rd-quiet">{[time.finishedAt?`${formatReadingDay(time.finishedAt)} ${time.finishedAt.slice(0,4)}`:'Ohne Datum',starsLabel(time.rating)].filter(Boolean).join(', ')}</span></span><ReadingArrow/></button>)}
     {running&&<button type="button" className="rd-time-row" onClick={()=>onTime(book,'')}><span>{nthLabel(latestTime(book).nth)}<span className="rd-quiet">Liest du gerade</span></span><ReadingArrow/></button>}
     <button type="button" className="rd-link" onClick={()=>onTime(book)}>Früheres Mal eintragen</button>
   </section>;
 }
-function readingStarsLabel(rating){const stars=Math.round(Number(rating)||0);return stars>0?`${stars} ${stars===1?'Stern':'Sterne'}`:'';}
 // One earlier time of a book, to put it right or take it away. Without a `readingId` it is entered now.
 function ReadingEarlierSheet({book,readingId,today,tapped,onSave,onRemove,onTime,onClose}){
   const time=readingId?timesRead(book).find(entry=>entry.readingId===readingId):null;
   const [start,setStart]=useState(()=>readingDate(time?.startedAt)),[date,setDate]=useState(()=>readingDate(time?.finishedAt));
-  const [stars,setStars]=useState(()=>Number(time?.rating)||0),[removing,setRemoving]=useState(false);
+  const [stars,setStars]=useState(()=>clampRating(time?.rating)),[removing,setRemoving]=useState(false);
   const end=date>today?today:date,crossed=Boolean(start&&end&&start>end),taken=Boolean(end)&&timesRead(book).some(other=>(other.readingId||'')!==readingId&&readingDate(other.finishedAt)===end);
   const ready=!crossed&&!taken&&Boolean(end||time&&!readingDate(time.finishedAt));
   return <ReadingSheet title={time?`${nthLabel(time.nth)} gelesen`:'Früheres Mal eintragen'} book={book} tapped={tapped} onClose={onClose}>
@@ -261,7 +264,7 @@ function ReadingDates({start,end,today,onStart,onEnd}){
 function ReadingFinishSheet({book,today,finishing=false,past=false,tapped,onSave,onAgain,onTime,onQuote,onShareQuote,onFix,onReopen,onClose}){
   const [date,setDate]=useState(()=>finishing?today:readingDate(book.finishedAt));
   const [start,setStart]=useState(()=>readingDate(book.startedAt));
-  const [stars,setStars]=useState(()=>Math.max(0,Math.min(5,Number(book.rating)||0)));
+  const [stars,setStars]=useState(()=>clampRating(book.rating));
   const [time,setTime]=useState(null);
   const draftKey='thought:'+(book.id||'new:'+book.title);
   const [from]=useState(()=>thoughtOf(book));
@@ -506,7 +509,7 @@ function ReadingMonthSheet({books,month,today,onMonth,onOpen,onClose}){
   const at=months.indexOf(month),older=months[at+1],newer=at>0?months[at-1]:'';
   const name=key=>monthReview(books,key,today).label;
   const facts=[];
-  if(review.favourite)facts.push({key:'Am besten gefallen',book:review.favourite,detail:`${formatReadingNumber(review.favourite.rating)} Sterne`});
+  if(review.favourite)facts.push({key:'Am besten gefallen',book:review.favourite,detail:starsLabel(review.favourite.rating)});
   if(review.fastest)facts.push({key:'Am schnellsten gelesen',book:review.fastest.book,detail:review.fastest.days===1?'An einem Tag':`In ${formatReadingNumber(review.fastest.days)} Tagen`});
   return <ReadingSheet title={`Dein ${review.label}`} onClose={onClose}>
     {calendar&&<ReadingCalendar key={month} calendar={calendar} label={review.label}/>}
