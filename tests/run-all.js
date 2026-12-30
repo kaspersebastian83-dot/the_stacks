@@ -45,7 +45,8 @@ const suites=[
   'storage-protection-regression.test.js',
   'reset-safety-regression.test.js',
   'book-changes-regression.test.js',
-  'phone-basics-regression.test.js'
+  'phone-basics-regression.test.js',
+  'read-again-regression.test.js'
 ];
 
 let failures=0;

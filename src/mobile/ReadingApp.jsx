@@ -1,6 +1,6 @@
 import React,{useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {isValidISBN,normalizeISBN} from "../core/isbn.mjs";
-import {READING_GOAL_MAX,READING_GOAL_MIN,booksLabel,clampReadingGoal,currentlyReading,detailsPatch,finishReadingPatch,formatReadingDay,formatReadingNumber,goalPace,goalProgress,localISODate,lookBackMonth,monthBooksTime,monthReview,monthTotals,nextPicks,ownSearch,pickPool,putAsidePatch,queueCandidates,queueFirstPatch,queuePatch,readInYear,readingBookPages,readingCalendar,readingDate,readingGoalFor,readingMonths,readingPeriods,readingShelves,readingTime,reopenPatch,shelfLayout,shopCheck,shopHeadline,shopSearch,shopStatus,spineColourIndex,startBookPatch,startCandidates,startedAgo,suggestedReadingGoal,unqueuePatch,upNext,yearPictureFacts,yearPictureMonths,yearReview} from "../core/reading.mjs";
+import {READING_GOAL_MAX,READING_GOAL_MIN,booksLabel,clampReadingGoal,currentlyReading,detailsPatch,finishReadingPatch,formatReadingDay,formatReadingNumber,goalPace,goalProgress,localISODate,lookBackMonth,monthBooksTime,monthReview,monthTotals,nextPicks,ownSearch,pickPool,queueCandidates,queueFirstPatch,queuePatch,readInYear,readingBookPages,readingCalendar,readingDate,readingGoalFor,readingMonths,readingPeriods,readingShelves,readingTime,reopenPatch,shelfLayout,shopCheck,shopHeadline,shopSearch,shopStatus,spineColourIndex,startBookPatch,startCandidates,startedAgo,suggestedReadingGoal,unqueuePatch,upNext,yearPictureFacts,yearPictureMonths,yearReview} from "../core/reading.mjs";
 import {YEAR_PICTURE_FORMATS,drawYearPicture,loadPictureFonts} from "./yearPicture.js";
 import {drawQuotePicture} from "./quotePicture.js";
 import {quotePictureName} from "../core/quote-picture.mjs";
@@ -9,6 +9,8 @@ import {fitDaysPatch} from "../core/reading-days.mjs";
 import {TIMER_FOCUS,TIMER_REST,TIMER_RHYTHMS,minutesFromFields,readMinutesOf,readingTimeLabel,setMinutesPatch} from "../core/reading-timer.mjs";
 import {bookmarkOf,bookmarkPage,bookmarkPatch,bookmarkWords} from "../core/bookmark.mjs";
 import {keepQuotePatch,keptLabel,keptWords,newQuoteId,quoteOfTheDay,quotePage,quotesOf,removeQuotePatch,thoughtOf,thoughtPatch} from "../core/quotes.mjs";
+import {earlierReadings,latestTime,minutesBefore,newReadingId,nthLabel,restoreReadings,timesRead} from "../core/readings.mjs";
+import {putDownPatch,readAgainPatch,removeTimePatch,saveTimePatch} from "../core/book-changes.mjs";
 import {lookupSeries,nextOffer,volumeLabel} from "../core/series.mjs";
 import {bookFromHit,canSearchTitle,hitLine} from "../core/title-search.mjs";
 import {ReadingTimerScreen,useReadingTimer} from "./ReadingTimer.jsx";
@@ -37,6 +39,9 @@ function readingBinding(book){const {background,color}=readingColours(book);retu
 function readingFiveStars(book){return Number(book?.rating)===5;}
 function readingLabel(book){return `${readingTitle(book)} von ${readingAuthor(book)}`;}
 
+// The same book can stand on the shelves several times, once for each time it was read.
+function readingKey(book){return book.id+(book.readingId?'-'+book.readingId:'');}
+
 export function useReadingToday(){
   const [today,setToday]=useState(()=>localISODate());
   useEffect(()=>{
@@ -54,7 +59,7 @@ function ReadingSpine({book,size,binding,lean,gap,onOpen,domId}){
   </button>;
 }
 function ReadingShelf({books,onOpen,spineId}){
-  return <div className="rd-shelf">{shelfLayout(books).map(({book,...look})=><ReadingSpine key={book.id} book={book} {...look} onOpen={onOpen} domId={spineId?spineId(book):undefined}/>)}</div>;
+  return <div className="rd-shelf">{shelfLayout(books).map(({book,...look})=><ReadingSpine key={readingKey(book)} book={book} {...look} onOpen={onOpen} domId={spineId?spineId(book):undefined}/>)}</div>;
 }
 function ReadingCover({book,small=false}){
   const [failed,setFailed]=useState(false);
@@ -131,17 +136,20 @@ function ReadingSheet({title,onClose,book,tapped,children}){
 
 // The total reading time of a book, to correct what the timer noted or to add what was read without it. Closed until it is needed.
 // `value` is null while closed, then {from,hours,minutes} with the minutes shown at first and the two fields as typed.
+// Of a book that is read again only the minutes of the latest time are shown and changed.
 function ReadingTimeField({book,value,running=false,onChange}){
-  const minutes=readMinutesOf(book);
+  const time=latestTime(book),minutes=readMinutesOf(time);
   if(!value)return <button type="button" className="rd-link rd-time-open" onClick={()=>onChange({from:minutes,hours:String(Math.floor(minutes/60)),minutes:String(minutes%60)})}>{minutes?'Lesezeit korrigieren':'Lesezeit eintragen'}</button>;
   const input=(name,label,unit,first)=><label><input className="rd-input" type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" maxLength={4} autoFocus={first} aria-label={label} value={value[name]} onFocus={event=>event.target.select()} onChange={event=>onChange({...value,[name]:event.target.value.replace(/\D/g,'')})}/><span aria-hidden="true">{unit}</span></label>;
-  return <div className="rd-field" role="group" aria-labelledby="rd-time-label"><span className="rd-label" id="rd-time-label">Lesezeit insgesamt</span>
+  return <div className="rd-field" role="group" aria-labelledby="rd-time-label"><span className="rd-label" id="rd-time-label">{time.nth>1?'Lesezeit dieses Mal':'Lesezeit insgesamt'}</span>
     <div className="rd-time">{input('hours','Stunden','Std.',true)}{input('minutes','Minuten','Min.',false)}</div>
     {running&&<span className="rd-quiet rd-small">Weitere Runden mit dem Timer kommen dazu.</span>}</div>;
 }
 function readingTimePatch(book,value){
-  const patch=value?setMinutesPatch(value.from,minutesFromFields(value.hours,value.minutes),readMinutesOf(book)):{};
-  return 'readMinutes' in patch?{...patch,...fitDaysPatch(book,patch.readMinutes)}:patch;
+  const patch=value?setMinutesPatch(value.from,minutesFromFields(value.hours,value.minutes),readMinutesOf(latestTime(book))):{};
+  if(!('readMinutes' in patch))return patch;
+  const readMinutes=patch.readMinutes+minutesBefore(book);
+  return {...patch,readMinutes,...fitDaysPatch(book,readMinutes)};
 }
 // Words that are typed but not saved yet. An accidental tap beside the sheet or an app that the phone closed must not cost them,
 // so they are kept on this device until they are saved. `base` is the saved text they started from; once that has changed, they are stale.
@@ -211,9 +219,46 @@ function ReadingWordsSheet({books,onOpen,onQuote,onShareQuote,onClose}){
     </section>)}
   </ReadingSheet>;
 }
+// The other times a book was read, each one tap away, and the way to enter one more. `shown` is the time the sheet is about.
+function ReadingTimes({book,shown='',onTime}){
+  const others=timesRead(book).filter(time=>(time.readingId||'')!==shown),running=book.status==='reading'&&shown;
+  return <section className="rd-quotes rd-times" aria-label="Andere Male">
+    {(others.length>0||running)&&<span className="rd-label">Auch gelesen</span>}
+    {others.map(time=><button key={readingKey(time)} type="button" className="rd-time-row" onClick={()=>onTime(book,time.readingId||'')}><span>{nthLabel(time.nth)}<span className="rd-quiet">{[time.finishedAt?`${formatReadingDay(time.finishedAt)} ${time.finishedAt.slice(0,4)}`:'Ohne Datum',readingStarsLabel(time.rating)].filter(Boolean).join(', ')}</span></span><ReadingArrow/></button>)}
+    {running&&<button type="button" className="rd-time-row" onClick={()=>onTime(book,'')}><span>{nthLabel(latestTime(book).nth)}<span className="rd-quiet">Liest du gerade</span></span><ReadingArrow/></button>}
+    <button type="button" className="rd-link" onClick={()=>onTime(book)}>Früheres Mal eintragen</button>
+  </section>;
+}
+function readingStarsLabel(rating){const stars=Math.round(Number(rating)||0);return stars>0?`${stars} ${stars===1?'Stern':'Sterne'}`:'';}
+// One earlier time of a book, to put it right or take it away. Without a `readingId` it is entered now.
+function ReadingEarlierSheet({book,readingId,today,tapped,onSave,onRemove,onTime,onClose}){
+  const time=readingId?timesRead(book).find(entry=>entry.readingId===readingId):null;
+  const [start,setStart]=useState(()=>readingDate(time?.startedAt)),[date,setDate]=useState(()=>readingDate(time?.finishedAt));
+  const [stars,setStars]=useState(()=>Number(time?.rating)||0),[removing,setRemoving]=useState(false);
+  const end=date>today?today:date,crossed=Boolean(start&&end&&start>end),taken=Boolean(end)&&timesRead(book).some(other=>(other.readingId||'')!==readingId&&readingDate(other.finishedAt)===end);
+  const ready=!crossed&&!taken&&Boolean(end||time&&!readingDate(time.finishedAt));
+  return <ReadingSheet title={time?`${nthLabel(time.nth)} gelesen`:'Früheres Mal eintragen'} book={book} tapped={tapped} onClose={onClose}>
+    <ReadingBookLine book={book} info={time&&readMinutesOf(time)?`in ${readingTimeLabel(readMinutesOf(time)).replace(/ /g,'\u00a0')} gelesen`:''}/>
+    <ReadingDates start={start} end={date} today={today} onStart={setStart} onEnd={setDate}/>
+    {crossed&&<p className="rd-note rd-warn" role="alert">Der Anfang liegt nach dem Ende. Ändere eins der beiden Daten.</p>}
+    {taken&&<p className="rd-note rd-warn" role="alert">An diesem Tag hast du das Buch schon einmal fertig gelesen.</p>}
+    {!time&&!date&&<p className="rd-quiet rd-note">Der Tag muss nicht genau stimmen. Er sagt, in welchem Jahr dieses Mal zählt.</p>}
+    <ReadingStars value={stars} onChange={setStars}/>
+    <button type="button" className="rd-primary" disabled={!ready} onClick={()=>onSave(book,{id:readingId,startedAt:start,finishedAt:end,rating:stars})}>{time?'Speichern':'Ins Regal stellen'}</button>
+    {time&&<ReadingTimes book={book} shown={readingId} onTime={onTime}/>}
+    {time&&(removing?<div className="rd-aside rd-confirm"><p className="rd-quiet">Nur dieses Mal verschwindet aus dem Regal. Das Buch und die anderen Male bleiben.</p><button type="button" className="rd-secondary" onClick={()=>onRemove(book,readingId)}>Wirklich löschen</button></div>
+      :<div className="rd-aside"><button type="button" className="rd-link" onClick={()=>setRemoving(true)}>Dieses Mal löschen</button></div>)}
+  </ReadingSheet>;
+}
+function ReadingDates({start,end,today,onStart,onEnd}){
+  return <div className="rd-dates">
+    <label className="rd-field"><span className="rd-label">Angefangen am</span><input className="rd-input" type="date" value={start} max={end||today} onChange={event=>onStart(event.target.value)}/></label>
+    <label className="rd-field"><span className="rd-label">Fertig gelesen am</span><input className="rd-input" type="date" value={end} max={today} onChange={event=>onEnd(event.target.value)}/></label>
+  </div>;
+}
 // Three occasions: `finishing` a book in progress, `past` for one that was finished before the app knew of it (it may not be in the
 // library yet and has no id then), and otherwise a book that already stands on the shelf.
-function ReadingFinishSheet({book,today,finishing=false,past=false,tapped,onSave,onQuote,onShareQuote,onFix,onReopen,onClose}){
+function ReadingFinishSheet({book,today,finishing=false,past=false,tapped,onSave,onAgain,onTime,onQuote,onShareQuote,onFix,onReopen,onClose}){
   const [date,setDate]=useState(()=>finishing?today:readingDate(book.finishedAt));
   const [start,setStart]=useState(()=>readingDate(book.startedAt));
   const [stars,setStars]=useState(()=>Math.max(0,Math.min(5,Number(book.rating)||0)));
@@ -224,44 +269,46 @@ function ReadingFinishSheet({book,today,finishing=false,past=false,tapped,onSave
   const [thought,setThought]=useState(draft?draft.text:from);
   const think=text=>{setThought(text);keepDraft(draftKey,text===from?null:{base:from,text});};
   const end=date>today?today:date,crossed=!finishing&&Boolean(start&&end&&start>end);
-  const save=()=>{
+  // Reading it again keeps what was typed for this time, too.
+  const leave=action=>{
     if(crossed)return;
     keepDraft(draftKey,null);
-    onSave(book,end,stars,{...(finishing||start===readingDate(book.startedAt)?{}:{startedAt:start}),...readingTimePatch(book,time),...thoughtPatch(from,thought)});
+    action(book,end,stars,{...(finishing||start===readingDate(book.startedAt)?{}:{startedAt:start}),...readingTimePatch(book,time),...thoughtPatch(from,thought)});
   };
-  const pages=readingBookPages(book);
-  const info=[pages?`${formatReadingNumber(pages)} Seiten`:'',finishing&&readingDate(book.startedAt)?`angefangen am ${formatReadingDay(book.startedAt)}`:'',readMinutesOf(book)?`in ${readingTimeLabel(readMinutesOf(book)).replace(/ /g,'\u00a0')} gelesen`:''].filter(Boolean).join(', ');
+  const pages=readingBookPages(book),mine=latestTime(book);
+  const info=[mine.nth>1?nthLabel(mine.nth):'',pages?`${formatReadingNumber(pages)} Seiten`:'',finishing&&readingDate(book.startedAt)?`angefangen am ${formatReadingDay(book.startedAt)}`:'',readMinutesOf(mine)?`in ${readingTimeLabel(readMinutesOf(mine)).replace(/ /g,'\u00a0')} gelesen`:''].filter(Boolean).join(', ');
   return <ReadingSheet title={finishing?'Fertig gelesen':past?'Schon gelesen':'Gelesenes Buch'} book={book} tapped={tapped} onClose={onClose}>
     <ReadingBookLine book={book} info={info}/>
     {finishing?<label className="rd-field"><span className="rd-label">Fertig gelesen am</span><input className="rd-input" type="date" value={date} max={today} onChange={event=>setDate(event.target.value)}/></label>
-      :<div className="rd-dates">
-        <label className="rd-field"><span className="rd-label">Angefangen am</span><input className="rd-input" type="date" value={start} max={date||today} onChange={event=>setStart(event.target.value)}/></label>
-        <label className="rd-field"><span className="rd-label">Fertig gelesen am</span><input className="rd-input" type="date" value={date} max={today} onChange={event=>setDate(event.target.value)}/></label>
-      </div>}
+      :<ReadingDates start={start} end={date} today={today} onStart={setStart} onEnd={setDate}/>}
     {crossed&&<p className="rd-note rd-warn" role="alert">Der Anfang liegt nach dem Ende. Ändere eins der beiden Daten.</p>}
     {!finishing&&!date&&<p className="rd-quiet rd-note">Ohne Datum zählt das Buch in keinem Jahr mit.</p>}
     <ReadingStars value={stars} onChange={setStars}/>
     <label className="rd-field"><span className="rd-label">Mein Gedanke dazu</span><ReadingTextArea value={thought} placeholder="Was bleibt dir von diesem Buch?" onChange={think}/></label>
     {draft&&thought!==from&&<p className="rd-quiet rd-small rd-note" role="status">Noch nicht gespeichert.</p>}
     <ReadingTimeField book={book} value={time} onChange={setTime}/>
-    <button type="button" className="rd-primary" disabled={crossed} onClick={save}>{finishing||past?'Ins Regal stellen':'Speichern'}</button>
+    <button type="button" className="rd-primary" disabled={crossed} onClick={()=>leave(onSave)}>{finishing||past?'Ins Regal stellen':'Speichern'}</button>
+    {!finishing&&!past&&<div className="rd-again"><button type="button" className="rd-secondary" disabled={crossed} onClick={()=>leave(onAgain)}>Noch einmal lesen</button><span className="rd-quiet rd-small">Was du schon gelesen hast, bleibt im Regal und zählt weiter.</span></div>}
     {!finishing&&!past&&<ReadingQuotes book={book} onQuote={onQuote} onShareQuote={onShareQuote}/>}
+    {!finishing&&!past&&<ReadingTimes book={book} onTime={onTime}/>}
     {!finishing&&!past&&<div className="rd-aside"><button type="button" className="rd-link" onClick={()=>onFix(book)}>Angaben ändern oder Buch löschen</button><button type="button" className="rd-link" onClick={()=>onReopen(book)}>Doch noch nicht fertig</button><span className="rd-quiet">Dann steht das Buch wieder unter „Ich lese gerade“.</span></div>}
   </ReadingSheet>;
 }
-function ReadingEditSheet({book,today,tapped,onSave,onQuote,onShareQuote,onFix,onPutAside,onClose}){
+function ReadingEditSheet({book,today,tapped,onSave,onTime,onQuote,onShareQuote,onFix,onPutAside,onClose}){
   const [date,setDate]=useState(()=>readingDate(book.startedAt));
   const [time,setTime]=useState(null);
+  const mine=latestTime(book),spent=readMinutesOf(mine);
   const [marked]=useState(()=>bookmarkOf(book)),[page,setPage]=useState(marked);
-  const save=()=>{const spent=readingTimePatch(book,time);onSave(book,date&&date<=today?date:readingDate(book.startedAt)||today,{...spent,...(page===marked?{}:bookmarkPatch({...book,...spent},page))});};
+  const save=()=>{const timed=readingTimePatch(book,time);onSave(book,date&&date<=today?date:readingDate(book.startedAt)||today,{...timed,...(page===marked?{}:bookmarkPatch({...book,...timed},page))});};
   return <ReadingSheet title="Ich lese gerade" book={book} tapped={tapped} onClose={onClose}>
-    <ReadingBookLine book={book} info={readMinutesOf(book)?`${readingTimeLabel(readMinutesOf(book))} gelesen`:''}/>
+    <ReadingBookLine book={book} info={[mine.nth>1?nthLabel(mine.nth):'',spent?`${readingTimeLabel(spent)} gelesen`:''].filter(Boolean).join(', ')}/>
     <label className="rd-field"><span className="rd-label">Angefangen am</span><input className="rd-input" type="date" value={date} max={today} onChange={event=>setDate(event.target.value)}/></label>
     {marked&&<label className="rd-field rd-page-field"><span className="rd-label">Lesezeichen auf Seite</span><input className="rd-input" type="text" inputMode="numeric" autoComplete="off" value={page} onFocus={event=>event.target.select()} onChange={event=>setPage(bookmarkPage(event.target.value))}/></label>}
     <ReadingTimeField running={true} book={book} value={time} onChange={setTime}/>
     <button type="button" className="rd-primary" onClick={save}>Speichern</button>
     <ReadingQuotes book={book} onQuote={onQuote} onShareQuote={onShareQuote}/>
-    <div className="rd-aside"><button type="button" className="rd-link" onClick={()=>onPutAside(book)}>Weglegen</button><span className="rd-quiet">Das Buch verschwindet aus „Ich lese gerade“ und zählt nicht als gelesen. Du kannst es später wieder anfangen.</span><button type="button" className="rd-link" onClick={()=>onFix(book)}>Angaben ändern oder Buch löschen</button></div>
+    <ReadingTimes book={book} onTime={onTime}/>
+    <div className="rd-aside"><button type="button" className="rd-link" onClick={()=>onPutAside(book)}>Weglegen</button><span className="rd-quiet">{mine.nth>1?'Das Buch verschwindet aus „Ich lese gerade“. Dieses Mal zählt nicht, was du früher gelesen hast, bleibt im Regal.':'Das Buch verschwindet aus „Ich lese gerade“ und zählt nicht als gelesen. Du kannst es später wieder anfangen.'}</span><button type="button" className="rd-link" onClick={()=>onFix(book)}>Angaben ändern oder Buch löschen</button></div>
   </ReadingSheet>;
 }
 // What the library knows about a book, to put it right, and the way to delete it. It lies on top of the sheet it was opened from.
@@ -309,7 +356,8 @@ const READING_START_WORDS={
   queue:{title:'Buch vormerken',verb:'vormerken',label:'Vormerken',none:'Alle Bücher im Katalog sind gelesen, angefangen oder vorgemerkt.'},
   read:{title:'Gelesenes Buch eintragen',verb:'eintragen',label:'Eintragen',none:'Alle Bücher im Katalog sind gelesen oder angefangen.'}
 };
-function ReadingStartSheet({books,Scanner,mode='start',onStart,onStartNew,onStartIsbn,onSearchTitle,onClose}){
+// A book that is already read is offered below the others: `onAgain` starts it once more, or enters one more time of it.
+function ReadingStartSheet({books,Scanner,mode='start',onStart,onAgain,onStartNew,onStartIsbn,onSearchTitle,onClose}){
   const queue=mode==='queue',words=READING_START_WORDS[mode],verb=words.verb;
   const [query,setQuery]=useState('');const [scanning,setScanning]=useState(false);const [busy,setBusy]=useState(false);const [note,setNote]=useState('');
   // The answer of the online search: {query,state:'busy'|'done'|'offline',hits,known}. It belongs to the words it was asked for.
@@ -317,16 +365,21 @@ function ReadingStartSheet({books,Scanner,mode='start',onStart,onStartNew,onStar
   const busyRef=useRef(false);
   const trimmed=query.trim();
   const found=useMemo(()=>(queue?queueCandidates:startCandidates)(books,trimmed),[books,trimmed,queue]);
+  // Found by typing, or by its barcode.
+  const [scanned,setScanned]=useState('');
+  const again=onAgain?[...found.known.filter(book=>book.status==='read').slice(0,8),...books.filter(book=>book.id===scanned&&book.status==='read'&&!found.known.includes(book))]:[];
+  const known=found.known.filter(book=>!onAgain||book.status!=='read');
   const failed=`Das Buch ließ sich nicht anlegen. Tippe den Titel ein.`;
   const typedIsbn=/^[\d\s-]{9,}[\dxX]$/.test(trimmed)&&isValidISBN(normalizeISBN(trimmed))?normalizeISBN(trimmed):'';
-  const knownNote=found.known.length?`${found.known.slice(0,2).map(book=>`„${readingTitle(book)}“`).join(' und ')}${found.known.length>2?' und weitere':''} ${found.known.length===1?(found.known[0].status==='read'?'hast du schon gelesen':found.known[0].status==='want'?'steht schon auf deiner Liste':'liest du gerade'):'stehen schon bei dir'}.`:'';
-  const head=found.books.length?(trimmed?booksLabel(found.total)+' in deinem Katalog':'Ungelesen in deinem Katalog'):knownNote?knownNote:trimmed?'Nicht in deinem Katalog.':books.length?words.none:'Dein Katalog ist noch leer.';
+  const knownNote=known.length?`${known.slice(0,2).map(book=>`„${readingTitle(book)}“`).join(' und ')}${known.length>2?' und weitere':''} ${known.length===1?(known[0].status==='read'?'hast du schon gelesen':known[0].status==='want'?'steht schon auf deiner Liste':'liest du gerade'):'stehen schon bei dir'}.`:'';
+  const head=found.books.length?(trimmed?booksLabel(found.total)+' in deinem Katalog':'Ungelesen in deinem Katalog'):knownNote?knownNote:again.length?'':trimmed?'Nicht in deinem Katalog.':books.length?words.none:'Dein Katalog ist noch leer.';
   const searchable=!typedIsbn&&canSearchTitle(trimmed),answer=online&&online.query===trimmed?online:null;
   async function lookUp(code){
     if(busyRef.current)return;
-    busyRef.current=true;setBusy(true);setNote('Suche das Buch …');
+    busyRef.current=true;setBusy(true);setScanned('');setNote('Suche das Buch …');
     try{
       const result=await onStartIsbn(code);
+      if(result.state==='read')setScanned(result.book.id);
       if(result.state==='chosen')return;
       if(result.state==='started'){onClose();return;}
       setNote(result.state==='reading'?`„${readingTitle(result.book)}“ liest du ${mode==='read'?'gerade':'schon'}.`:result.state==='listed'?`„${readingTitle(result.book)}“ steht schon auf deiner Liste.`:result.state==='read'?`„${readingTitle(result.book)}“ steht schon als gelesen im Regal.`:result.state==='invalid'?READING_NO_BARCODE:result.state==='unknown'?'Zu dieser ISBN finde ich gerade keinen Titel. Tippe ihn ein.':failed);
@@ -343,22 +396,24 @@ function ReadingStartSheet({books,Scanner,mode='start',onStart,onStartNew,onStar
     if(turn===asked.current)setOnline({...mine,...result,state:'done'});
   }
   return <ReadingSheet title={words.title} onClose={onClose}>
-    <form onSubmit={event=>{event.preventDefault();if(typedIsbn){if(!found.books.length&&!found.known.length)lookUp(typedIsbn);}else searchOnline();}}><label className="rd-field"><span className="rd-label">Titel oder Autor</span><input className="rd-input" type="search" value={query} autoComplete="off" autoCorrect="off" enterKeyHint="search" onChange={event=>{setQuery(event.target.value);setNote('');}}/></label></form>
+    <form onSubmit={event=>{event.preventDefault();if(typedIsbn){if(!found.books.length&&!found.known.length)lookUp(typedIsbn);}else searchOnline();}}><label className="rd-field"><span className="rd-label">Titel oder Autor</span><input className="rd-input" type="search" value={query} autoComplete="off" autoCorrect="off" enterKeyHint="search" onChange={event=>{setQuery(event.target.value);setNote('');setScanned('');}}/></label></form>
     {Scanner&&<button type="button" className="rd-secondary" aria-pressed={scanning} onClick={()=>{setScanning(on=>!on);setNote('');}}><svg aria-hidden="true" width="22" height="18" viewBox="0 0 22 18" stroke="currentColor" strokeWidth="2"><path d="M2 2v14M6 2v14M9 2v14M13 2v14M16 2v14M20 2v14"/></svg>{scanning?'Kamera schließen':'Barcode scannen'}</button>}
     {Scanner&&scanning&&<div className="rd-scan"><Scanner active={scanning&&!busy} minimal={true} onDetected={code=>lookUp(code)} onInvalidDetected={()=>setNote(READING_NO_BARCODE)} onStop={()=>setScanning(false)} onUnavailable={()=>{setScanning(false);setNote('Die Kamera lässt sich nicht starten. Erlaube den Kamerazugriff im Browser oder tippe den Titel ein.');}}/></div>}
     {note&&<p className="rd-quiet rd-note" role="status">{note}</p>}
     <div className="rd-list">
-      <span className="rd-quiet rd-list-head">{head}</span>
+      {head&&<span className="rd-quiet rd-list-head">{head}</span>}
       {found.books.map(book=><button key={book.id} type="button" className={'rd-list-row'+(mode!=='start'?' rd-list-row-action':'')} onClick={()=>onStart(book)}><span className="rd-list-spine" aria-hidden="true" style={{background:readingColours(book).background}}/><span className="rd-list-text"><span className="rd-list-title">{readingTitle(book)}</span><span className="rd-quiet">{readingAuthor(book)}{book.status==='dnf'?' · weggelegt':!queue&&book.status==='want'?' · vorgemerkt':''}</span></span>{mode!=='start'&&<span className="rd-list-do">{words.label}</span>}</button>)}
       {found.total>found.books.length&&<span className="rd-quiet rd-list-more">Und {booksLabel(found.total-found.books.length)} mehr. Tippe einen Titel ein, um sie zu finden.</span>}
+      {again.length>0&&<div className="rd-list rd-list-again"><span className="rd-quiet rd-list-head">Schon gelesen</span>
+        {again.map(book=><button key={book.id} type="button" className="rd-list-row rd-list-row-action" onClick={()=>onAgain(book)}><span className="rd-list-spine" aria-hidden="true" style={{background:readingColours(book).background}}/><span className="rd-list-text"><span className="rd-list-title">{readingTitle(book)}</span><span className="rd-quiet">{readingAuthor(book)}</span><span className="rd-quiet rd-small">{shopStatus(book,books)}</span></span><span className="rd-list-do">{mode==='read'?'Weiteres Mal':'Noch einmal'}</span></button>)}</div>}
       {!found.books.length&&typedIsbn&&!found.known.length&&<button type="button" className="rd-primary rd-list-action" disabled={busy} onClick={()=>lookUp(typedIsbn)}>ISBN nachschlagen und {verb}</button>}
-      {searchable&&!answer&&<button type="button" className={(found.books.length?'rd-secondary':'rd-primary')+' rd-list-action'} onClick={searchOnline}>Online suchen</button>}
+      {searchable&&!answer&&<button type="button" className={(found.books.length||again.length?'rd-secondary':'rd-primary')+' rd-list-action'} onClick={searchOnline}>Online suchen</button>}
     </div>
     {answer&&<div className="rd-list rd-hits">
       <span className="rd-quiet rd-list-head" role="status">{answer.state==='busy'?'Suche online …':answer.state==='offline'?'Ohne Internet geht die Suche nicht.':answer.hits.length?'Online gefunden':answer.known?'Online finde ich nur, was schon bei dir steht.':'Online finde ich dazu gerade nichts.'}</span>
       {answer.hits.map(hit=><ReadingHit key={hit.isbn+hit.title+hit.authors} hit={hit} label={words.label} onPick={picked=>onStartNew(picked.title,bookFromHit(picked))}/>)}
     </div>}
-    {trimmed&&!typedIsbn&&!found.knownExact&&(!searchable||answer&&answer.state!=='busy')&&<button type="button" className={(answer?.hits.length||found.books.length?'rd-link rd-center':'rd-primary')} onClick={()=>onStartNew(trimmed)}>Nur „{trimmed}“ {verb}, ohne weitere Angaben</button>}
+    {trimmed&&!typedIsbn&&!found.knownExact&&(!searchable||answer&&answer.state!=='busy')&&<button type="button" className={(answer?.hits.length||found.books.length||again.length?'rd-link rd-center':'rd-primary')} onClick={()=>onStartNew(trimmed)}>Nur „{trimmed}“ {verb}, ohne weitere Angaben</button>}
   </ReadingSheet>;
 }
 
@@ -685,11 +740,11 @@ function ReadingQuotePictureSheet({book,quote,onClose}){
 function readingRows(books){const rows=[];for(let index=0;index<books.length;index+=2)rows.push(books.slice(index,index+2));return rows;}
 // One book in progress. Standing on the shared shelf (stand) the column is narrow, so the time since the start is written shorter.
 function ReadingNowCard({book,today,stand=false,onFinish,onEdit,onQuote}){
-  const since=startedAgo(book.startedAt,today,stand);
+  const since=startedAgo(book.startedAt,today,stand),mine=latestTime(book),spent=readMinutesOf(mine);
   return <article className={'rd-now'+(stand?' rd-now-stand':'')}>
     <div className="rd-now-cover"><button type="button" className="rd-cover-button" data-book={book.id} onClick={event=>onEdit(book,event.currentTarget)} aria-label={`${readingTitle(book)} aufschlagen`}><ReadingCover book={book}/></button><button type="button" className="rd-quote-knob" onClick={()=>onQuote(book)} aria-label={`Satz aus ${readingTitle(book)} festhalten`}><svg aria-hidden="true" width="18" height="14" viewBox="0 0 18 14" fill="currentColor"><path d="M1 13.2 3.2 1h4.6L5 13.2zM10 13.2 12.2 1h4.6L14 13.2z"/></svg></button></div>
     <div className="rd-now-side">
-      <div className="rd-now-text"><h2>{readingTitle(book)}</h2><span className="rd-quiet">{readingAuthor(book)}</span>{since&&<span className="rd-since">{since}</span>}{readMinutesOf(book)>0&&<span className="rd-quiet">{readingTimeLabel(readMinutesOf(book))} gelesen</span>}</div>
+      <div className="rd-now-text"><h2>{readingTitle(book)}</h2><span className="rd-quiet">{readingAuthor(book)}</span>{since&&<span className="rd-since">{since}</span>}{mine.nth>1&&<span className="rd-quiet">{nthLabel(mine.nth)}</span>}{spent>0&&<span className="rd-quiet">{readingTimeLabel(spent)} gelesen</span>}</div>
       <div className="rd-now-actions"><button type="button" className="rd-primary rd-compact" onClick={()=>onFinish(book)}>Fertig gelesen</button><button type="button" className="rd-link rd-center" onClick={()=>onEdit(book)} aria-label={`${readingTitle(book)} ändern`}>Ändern</button></div>
     </div>
   </article>;
@@ -790,7 +845,7 @@ function ReadingFound({books,query,onOpen}){
 function ReadingRead({books,today,search,onSearch,onOpen,onOpenWords,onOpenPast}){
   const shelves=readingShelves(books);
   const kept=useMemo(()=>keptWords(books),[books]),daily=quoteOfTheDay(books,today);
-  const spineId=book=>'rd-spine-'+book.id;
+  const spineId=book=>'rd-spine-'+readingKey(book);
   return <div className="rd-page rd-page-read">
     <div className="rd-headrow"><h1 className="rd-h1">Gelesen</h1>{shelves.total>0&&<span className="rd-quiet rd-count">{booksLabel(shelves.total)}</span>}</div>
     {shelves.total>0&&<form role="search" onSubmit={event=>{event.preventDefault();document.activeElement?.blur();}}><input className="rd-input rd-search" type="search" value={search} placeholder="Titel oder Autor suchen" aria-label="Titel oder Autor suchen" autoComplete="off" autoCorrect="off" enterKeyHint="search" onChange={event=>onSearch(event.target.value)}/></form>}
@@ -826,6 +881,7 @@ function ReadingReview({books,year,onOpen,onShare}){
   if(review.fastest)facts.push({key:'Am schnellsten gelesen',book:review.fastest.book,value:readingTitle(review.fastest.book),detail:review.fastest.days===1?'An einem Tag':`In ${formatReadingNumber(review.fastest.days)} Tagen`});
   if(review.longest)facts.push({key:'Am längsten daran gelesen',book:review.longest.book,value:readingTitle(review.longest.book),detail:`${formatReadingNumber(review.longest.days)} Tage`});
   if(review.time.most)facts.push({key:'Die meiste Lesezeit',book:review.time.most,value:readingTitle(review.time.most),detail:readingTimeLabel(readMinutesOf(review.time.most))});
+  if(review.again.length)facts.push({key:'Noch einmal gelesen',book:review.again[0],value:review.again.map(readingTitle).join(', '),detail:review.again.length>1?booksLabel(review.again.length):nthLabel(review.again[0].nth)});
   if(review.topAuthor)facts.push({key:'Am meisten gelesen von',book:review.topAuthor.books[0],value:review.topAuthor.name,detail:review.topAuthor.books.map(readingTitle).join(', ')});
   const landscape=yearPictureMonths(books,year).map(month=>({label:month.label,colours:month.books.map(book=>readingColours(book).background)}));
   const chartLabel='Bücher je Monat: '+review.months.map(month=>`${month.name} ${month.count}`).join(', ');
@@ -957,7 +1013,7 @@ function ReadingApp({books,settings,sync,protection,syncMessage,onChangeBook,rea
     return()=>{viewport.removeEventListener('resize',fit);viewport.removeEventListener('scroll',fit);};
   },[]);
   // A sheet about a book closes when the book is gone, or when it left the list on another device.
-  useEffect(()=>{if(sheet?.id&&(!sheetBook||(sheet.kind==='queued'&&sheetBook.status!=='want'||sheet.kind==='home'&&['read','reading','want'].includes(sheetBook.status)||sheet.kind==='offer'&&!offer)))setSheet(null);},[sheet,sheetBook,offer]);
+  useEffect(()=>{if(sheet?.id&&(!sheetBook||(sheet.kind==='queued'&&sheetBook.status!=='want'||sheet.kind==='home'&&['read','reading','want'].includes(sheetBook.status)||sheet.kind==='offer'&&!offer||sheet.kind==='time'&&sheet.readingId&&!earlierReadings(sheetBook).some(time=>time.id===sheet.readingId))))setSheet(null);},[sheet,sheetBook,offer]);
   // The same when the sentence itself was deleted on another device.
   useEffect(()=>{if(quoting&&(!quotingBook||quoting.quoteId&&!quotesOf(quotingBook).some(quote=>quote.id===quoting.quoteId)))setQuoting(null);},[quoting,quotingBook]);
   useEffect(()=>{if(sharing&&!sharedQuote)setSharing(null);},[sharing,sharedQuote]);
@@ -999,8 +1055,8 @@ function ReadingApp({books,settings,sync,protection,syncMessage,onChangeBook,rea
   function change(book,patch,message){
     const previous=onChangeBook(book.id,patch);
     if(!previous){notify('Das Buch gibt es nicht mehr. Es wurde woanders gelöscht.','error');return false;}
-    // Taking back a corrected reading time, a thought or a bookmark is a change too, and the later one counts.
-    notify(message,'ok',{label:'Rückgängig',onClick:()=>{const now=new Date().toISOString();onChangeBook(book.id,{...previous,...('readMinutesSetAt' in patch?{readMinutesSetAt:now}:{}),...('privateReviewSetAt' in patch?{privateReviewSetAt:now}:{}),...('bookmark' in patch?{bookmark:{...previous.bookmark,at:now}}:{})});}});
+    // Taking back a corrected reading time, a thought, a bookmark or an earlier time is a change too, and the later one counts.
+    notify(message,'ok',{label:'Rückgängig',onClick:()=>{const now=new Date().toISOString();onChangeBook(book.id,current=>({...previous,...('readMinutesSetAt' in patch?{readMinutesSetAt:now}:{}),...('privateReviewSetAt' in patch?{privateReviewSetAt:now}:{}),...('bookmark' in patch?{bookmark:{...previous.bookmark,at:now}}:{}),...('readings' in patch?{readings:restoreReadings(current,previous.readings,Date.parse(now))}:{})}));}});
     return true;
   }
   function quote(book,quoteId){setQuoting({id:book.id,quoteId});}
@@ -1030,7 +1086,12 @@ function ReadingApp({books,settings,sync,protection,syncMessage,onChangeBook,rea
   }
   function go(next){landing.current++;setSheet(null);setClosing(null);setSearch('');setTab(next);}
   // The sheet that fits where the book stands.
-  function openBook(book,element){openSheet(book.status==='read'?'book':book.status==='reading'?'edit':book.status==='want'?'queued':'home',book,element);}
+  function openBook(book,element){
+    if(book.readingId)return setSheet({kind:'time',id:book.id,readingId:book.readingId,tapped:element?bookPlace(element):null,element});
+    openSheet(book.status==='read'?'book':book.status==='reading'?'edit':book.status==='want'?'queued':'home',book,element);
+  }
+  // From one time a book was read to another: '' is the latest, none at all a new one.
+  function openTime(book,readingId){if(readingId==='')openBook(book);else setSheet({kind:'time',id:book.id,readingId});}
   function land(id,past=false){shownRef.current='';setSearch('');setShelved({id,past});setTab('gelesen');}
   // A book that was read before the app knew of it. One from the library is changed, a new one is entered only now, with everything at once.
   function enterPast(book,date,stars,extra){
@@ -1042,6 +1103,18 @@ function ReadingApp({books,settings,sync,protection,syncMessage,onChangeBook,rea
     notify('Ins Regal gestellt','ok',{label:'Rückgängig',onClick:()=>onRemoveNew(entered.id)});
     land(entered.id,true);
   }
+  function readAgain(book,date,stars,extra){
+    const patch=date===undefined?{}:{...finishReadingPatch(book,date,stars),...extra};
+    if(!change(book,{...patch,...readAgainPatch({...book,...patch},today)},`Noch einmal angefangen: ${readingTitle(book)}`))return setSheet(null);
+    shutSheet();setTab('jetzt');
+  }
+  function saveTime(book,time){
+    const id=time.id||newReadingId(book,time);
+    if(!change(book,saveTimePatch(book,{...time,id}),time.id?'Gespeichert':'Ins Regal gestellt'))return setSheet(null);
+    shutSheet();
+    if(!time.id)land(book.id+'-'+id,true);
+  }
+  function removeTime(book,id){change(book,removeTimePatch(book,id),`Dieses Mal gelöscht: ${readingTitle(book)}`);setSheet(null);}
   async function pastIsbn(code){
     const {isbn,same}=shopCheck(clean,{isbn:code});
     if(!isbn)return {state:'invalid'};
@@ -1105,7 +1178,7 @@ function ReadingApp({books,settings,sync,protection,syncMessage,onChangeBook,rea
     {session.timer?<ReadingTimerScreen session={session} book={clean.find(book=>book.id===session.timer.bookId)} onBookmark={(id,page)=>{const now=Date.now();onChangeBook(id,current=>bookmarkPatch(current,page,now));}}/>:<><main className="rd-main" ref={mainRef} id="main-content" tabIndex={-1}>
       {tab==='jetzt'&&<ReadingNow newYear={newYear} books={clean} settings={settings} freeze={freeze} gifts={gifts} onOpenFreeze={()=>setSheet({kind:'freeze'})} periods={periods} onFinish={book=>setSheet({kind:'finish',id:book.id})} onEdit={(book,element)=>openSheet('edit',book,element)} onQuote={quote} onStart={start} onOpenStart={()=>setSheet({kind:'start'})} onOpenTimer={()=>setSheet({kind:'timer'})} onOpenShop={onLookupIsbn?()=>setSheet({kind:'shop'}):undefined} onOpenQueue={()=>setSheet({kind:'queue'})} onOpenQueued={(book,element)=>openSheet('queued',book,element)} onOpenPick={()=>setSheet({kind:'pick'})} onOpenMonth={month=>setSheet({kind:'month',month})} onGoRead={()=>go('gelesen')} onGoGoal={()=>{setSegment('ziel');go('jahr');}} onOpenCatalog={onOpenCatalog} sync={sync} atRisk={atRisk} onOpenSync={()=>setSheet({kind:'sync'})}/>}
       {tab==='gelesen'&&<ReadingRead books={clean} today={today} search={search} onSearch={setSearch} onOpenPast={()=>setSheet({kind:'enter'})} onOpen={openBook} onOpenWords={()=>setSheet({kind:'words'})}/>}
-      {tab==='jahr'&&<ReadingYear books={clean} settings={settings} periods={periods} segment={activeSegment} onSegment={setSegment} onOpen={(book,element)=>openSheet('book',book,element)} onShare={year=>setSheet({kind:'picture',year})} onSetGoal={(year,goal)=>{onSetGoal(year,goal);notify(`Ziel für ${year}: ${booksLabel(goal)}`);}}/>}
+      {tab==='jahr'&&<ReadingYear books={clean} settings={settings} periods={periods} segment={activeSegment} onSegment={setSegment} onOpen={openBook} onShare={year=>setSheet({kind:'picture',year})} onSetGoal={(year,goal)=>{onSetGoal(year,goal);notify(`Ziel für ${year}: ${booksLabel(goal)}`);}}/>}
     </main>
     <nav className="rd-nav" aria-label="Bereiche">{READING_TABS.map(([id,label,icon])=><button key={id} type="button" aria-current={tab===id?'page':undefined} onClick={()=>go(id)}><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" strokeLinecap="round">{icon}</svg>{label}</button>)}</nav></>}
     {children}
@@ -1115,17 +1188,18 @@ function ReadingApp({books,settings,sync,protection,syncMessage,onChangeBook,rea
     {sheet?.kind==='freeze'&&<ReadingFreezeSheet freeze={freeze} gifts={gifts} wishes={wishes} tools={freezeTools} onClose={()=>setSheet(null)}/>}
     {purchase.books.length>0&&!sheet&&!fixing&&!quoting&&!sharing&&!session.timer&&<ReadingSheet title={FREEZE_WORDS.de.question} onClose={purchase.onNo}><PurchaseQuestion books={purchase.books.map(book=>({...book,title:readingTitle(book)}))} onSlip={bought=>purchase.onSlip(purchase.books.filter(book=>bought.some(other=>other.id===book.id)))} onNo={purchase.onNo} words={FREEZE_WORDS.de} look={READING_FREEZE_LOOK}/></ReadingSheet>}
     {sheet?.kind==='pick'&&<ReadingPickSheet books={clean} onStart={start} onFirst={book=>{change(book,queueFirstPatch(clean,book),book.status==='want'?'Steht jetzt oben auf der Liste':`Vorgemerkt: ${readingTitle(book)}`);setSheet(null);}} onClose={()=>setSheet(null)}/>}
-    {sheet?.kind==='month'&&<ReadingMonthSheet books={clean} month={sheet.month} today={today} onMonth={month=>setSheet({kind:'month',month})} onOpen={(book,element)=>openSheet('book',book,element)} onClose={()=>setSheet(null)}/>}
+    {sheet?.kind==='month'&&<ReadingMonthSheet books={clean} month={sheet.month} today={today} onMonth={month=>setSheet({kind:'month',month})} onOpen={openBook} onClose={()=>setSheet(null)}/>}
     {sheet?.kind==='picture'&&<ReadingYearPictureSheet books={clean} year={sheet.year} onClose={()=>setSheet(null)}/>}
-    {sheet?.kind==='start'&&<ReadingStartSheet books={clean} Scanner={Scanner} onStart={start} onStartNew={startNew} onStartIsbn={startIsbn} onSearchTitle={onSearchTitle} onClose={()=>setSheet(null)}/>}
+    {sheet?.kind==='start'&&<ReadingStartSheet books={clean} Scanner={Scanner} onStart={start} onAgain={book=>readAgain(book)} onStartNew={startNew} onStartIsbn={startIsbn} onSearchTitle={onSearchTitle} onClose={()=>setSheet(null)}/>}
     {sheet?.kind==='queue'&&<ReadingStartSheet mode="queue" books={clean} Scanner={Scanner} onStart={queue} onStartNew={queueNew} onStartIsbn={queueIsbn} onSearchTitle={onSearchTitle} onClose={()=>setSheet(null)}/>}
-    {sheet?.kind==='enter'&&<ReadingStartSheet mode="read" books={clean} Scanner={Scanner} onStart={book=>setSheet({kind:'past',id:book.id})} onStartNew={(title,known)=>setSheet({kind:'past',book:{...known,title}})} onStartIsbn={pastIsbn} onSearchTitle={onSearchTitle} onClose={()=>setSheet(null)}/>}
+    {sheet?.kind==='enter'&&<ReadingStartSheet mode="read" books={clean} Scanner={Scanner} onStart={book=>setSheet({kind:'past',id:book.id})} onAgain={book=>openTime(book)} onStartNew={(title,known)=>setSheet({kind:'past',book:{...known,title}})} onStartIsbn={pastIsbn} onSearchTitle={onSearchTitle} onClose={()=>setSheet(null)}/>}
     {sheet?.kind==='past'&&(sheetBook||sheet.book)&&<ReadingFinishSheet key={'past'+(sheet.id||'')} past={true} book={sheetBook||sheet.book} today={today} onSave={enterPast} onClose={()=>setSheet(null)}/>}
     {sheetBook&&sheet.kind==='home'&&<ReadingHomeSheet key={sheetBook.id} book={sheetBook} books={clean} tapped={sheet.tapped} onStart={start} onQueue={queue} onPast={book=>setSheet({kind:'past',id:book.id})} onFix={book=>setFixing(book.id)} onClose={shutSheet}/>}
     {sheetBook&&sheet.kind==='queued'&&sheetBook.status==='want'&&<ReadingQueuedSheet key={sheetBook.id} book={sheetBook} tapped={sheet.tapped} place={queued.findIndex(book=>book.id===sheetBook.id)+1} total={queued.length} onStart={start} onFirst={book=>{change(book,queueFirstPatch(clean,book),'Steht jetzt oben auf der Liste');shutSheet();}} onRemove={book=>{change(book,unqueuePatch(),'Von der Liste genommen');shutSheet();}} onPast={book=>setSheet({kind:'past',id:book.id})} onFix={book=>setFixing(book.id)} onClose={shutSheet}/>}
     {sheetBook&&offer&&<ReadingOfferSheet key={sheetBook.id} offer={offer} done={readingTitle(sheetBook)} onStart={start} onQueue={queue} onQueueVolume={({title,authors,cover,series,number})=>queueNew(title,{authors,cover,series,seriesNumber:String(number)})} onClose={()=>setSheet(null)}/>}
-    {sheetBook&&(sheet.kind==='finish'||sheet.kind==='book')&&<ReadingFinishSheet key={sheet.kind+sheetBook.id} book={sheetBook} tapped={sheet.tapped} today={today} finishing={sheet.kind==='finish'} onSave={finish} onFix={book=>setFixing(book.id)} onReopen={reopen} onQuote={quote} onShareQuote={shareQuote} onClose={shutSheet}/>}
-    {sheetBook&&sheet.kind==='edit'&&<ReadingEditSheet key={sheetBook.id} book={sheetBook} tapped={sheet.tapped} today={today} onSave={(book,date,time)=>{change(book,{startedAt:date,...time},'Gespeichert');shutSheet();}} onQuote={quote} onShareQuote={shareQuote} onPutAside={book=>{change(book,putAsidePatch(),'Weggelegt. Zählt nicht als gelesen.');shutSheet();}} onFix={book=>setFixing(book.id)} onClose={shutSheet}/>}
+    {sheetBook&&(sheet.kind==='finish'||sheet.kind==='book')&&<ReadingFinishSheet key={sheet.kind+sheetBook.id} book={sheetBook} tapped={sheet.tapped} today={today} finishing={sheet.kind==='finish'} onSave={finish} onAgain={readAgain} onTime={openTime} onFix={book=>setFixing(book.id)} onReopen={reopen} onQuote={quote} onShareQuote={shareQuote} onClose={shutSheet}/>}
+    {sheetBook&&sheet.kind==='edit'&&<ReadingEditSheet key={sheetBook.id} book={sheetBook} tapped={sheet.tapped} today={today} onSave={(book,date,time)=>{change(book,{startedAt:date,...time},'Gespeichert');shutSheet();}} onQuote={quote} onShareQuote={shareQuote} onTime={openTime} onPutAside={book=>{change(book,putDownPatch(book),earlierReadings(book).length?'Weggelegt. Dieses Mal zählt nicht.':'Weggelegt. Zählt nicht als gelesen.');shutSheet();}} onFix={book=>setFixing(book.id)} onClose={shutSheet}/>}
+    {sheetBook&&sheet.kind==='time'&&<ReadingEarlierSheet key={sheetBook.id+(sheet.readingId||'')} book={sheetBook} readingId={sheet.readingId} tapped={sheet.tapped} today={today} onSave={saveTime} onRemove={removeTime} onTime={openTime} onClose={shutSheet}/>}
     {sheet?.kind==='words'&&<ReadingWordsSheet books={clean} onQuote={quote} onShareQuote={shareQuote} onOpen={(book,element)=>openSheet(book.status==='read'?'book':'edit',book,element)} onClose={()=>setSheet(null)}/>}
     {closing&&!sheet&&<ReadingClosingBook {...closing} onClosed={()=>setClosing(null)}/>}
     {fixingBook&&<ReadingDetailsSheet key={'fix'+fixing} book={fixingBook} synced={Boolean(sync?.connected)} onSave={saveDetails} onDelete={deleteBook} onClose={()=>setFixing('')}/>}

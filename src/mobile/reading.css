@@ -580,6 +580,10 @@ body.theme-dark .rd-night{--rd-sky:#1c2036;--rd-cloud:#9a9fc0;--rd-sea:#12152a;-
 .rd-now-stand .rd-quote-knob{bottom:10px;right:-13px}
 .rd-quote-knob::after{content:"";position:absolute;inset:-7px}
 .rd-quotes{display:flex;flex-direction:column;gap:8px;padding-top:14px;border-top:1px solid var(--rd-hair)}
+.rd-time-row{min-height:48px;padding:6px 2px;border:0;border-bottom:1px solid var(--rd-hair);background:transparent;color:var(--rd-ink);text-align:left;display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:700 !important}
+.rd-time-row .rd-quiet{display:block;font-weight:500}
+.rd-again{display:flex;flex-direction:column;gap:8px;text-align:center}
+.rd-list-again{margin-top:18px}
 .rd-quote-row{display:flex;align-items:flex-start;gap:4px}
 .rd-quote-share{flex:none;width:44px;height:44px;margin-right:-10px;padding:0;border:0;background:transparent;color:var(--rd-muted) !important;display:grid;place-items:center}
 .rd-quote{flex:1 1 0;min-width:0;padding:2px 0 2px 13px;border:0;border-left:4px solid var(--rd-must);background:transparent;text-align:left}

@@ -4,6 +4,7 @@
 import {isValidISBN,normalizeISBN,toISBN13} from './isbn.mjs';
 import {readDaysOf} from './reading-days.mjs';
 import {readMinutesOf,readingTimeLabel} from './reading-timer.mjs';
+import {latestTime,nthLabel,oftenLabel,timesRead} from './readings.mjs';
 export const READING_GOAL_MIN=1;
 export const READING_GOAL_MAX=200;
 export const READING_MONTHS=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
@@ -121,7 +122,8 @@ export function yearPictureLayout(books,{width,height,maxScale=3,minScale=0.4}={
 
 function byDate(field){return (a,b)=>{const x=readingDate(a[field]),y=readingDate(b[field]);return x===y?titleOf(a).localeCompare(titleOf(b),'de'):x<y?-1:1;};}
 export function currentlyReading(books){return (books||[]).filter(book=>book&&book.status==='reading').sort(byDate('startedAt'));}
-export function readBooks(books){return (books||[]).filter(book=>book&&book.status==='read');}
+// A book that was read several times is in here once for each of them (see readings.mjs), also while it is being read again.
+export function readBooks(books){return (books||[]).flatMap(timesRead);}
 export function readInYear(books,year){return readBooks(books).filter(book=>readingYear(book.finishedAt)===Number(year)).sort(byDate('finishedAt'));}
 // Read books without a finish date belong to no year. They are listed separately so the date can be added.
 export function readingShelves(books){
@@ -165,12 +167,14 @@ export function yearReview(books,year){
     if(longest.book===fastest.book||longest.days===fastest.days||(thickest&&longest.book===thickest))longest=null;
   }
   const byAuthor=new Map();
-  read.forEach(book=>{const name=authorsOf(book)[0];if(!name)return;if(!byAuthor.has(name))byAuthor.set(name,[]);byAuthor.get(name).push(book);});
+  // One book read twice does not make its author the most read one.
+  const once=list=>list.filter((book,index)=>!book.id||list.findIndex(other=>other.id===book.id)===index);
+  once(read).forEach(book=>{const name=authorsOf(book)[0];if(!name)return;if(!byAuthor.has(name))byAuthor.set(name,[]);byAuthor.get(name).push(book);});
   let topAuthor=null;
   byAuthor.forEach((list,name)=>{if(list.length>1&&(!topAuthor||list.length>topAuthor.books.length))topAuthor={name,books:list};});
   const difference=read.length-previousCount;
   const comparison=!previousCount?'':difference===0?`Genauso viele Bücher wie ${year-1}.`:`${booksLabel(Math.abs(difference))} ${difference>0?'mehr':'weniger'} als ${year-1}.`;
-  return {year,books:read,count:read.length,pages:read.reduce((sum,book)=>sum+pageCount(book),0),time:readingTime(read),previousCount,comparison,months,thickest,fastest,longest,topAuthor,fiveStars:read.filter(book=>Number(book.rating)===5)};
+  return {year,books:read,count:read.length,pages:read.reduce((sum,book)=>sum+pageCount(book),0),time:readingTime(read),previousCount,comparison,months,thickest,fastest,longest,topAuthor,again:once(read.filter(book=>book.nth>1)),fiveStars:read.filter(book=>Number(book.rating)===5)};
 }
 
 // The short facts under the headline of the year picture, at most three, the plainest first.
@@ -427,18 +431,23 @@ export function shopCheck(books,{isbn='',title='',authors=''}={}){
 export function shopHeadline(verdict,titleKnown=true){return verdict==='owned'?'Hast du schon':verdict==='edition'?'Hast du in einer anderen Ausgabe':verdict==='listed'?'Steht auf deiner Liste':titleKnown?'Noch nicht bei dir':'Diese Ausgabe hast du nicht';}
 // One line on where a book of mine stands: read when and how liked, being read, on the list, or just in the catalogue.
 export function shopStatus(book,books){
-  const status=book?.status;
-  if(status==='read'){const year=readingYear(book.finishedAt),stars=Math.round(Number(book.rating)||0);return `Gelesen${year?' '+year:''}${stars>0?`, ${stars} ${stars===1?'Stern':'Sterne'}`:''}`;}
-  if(status==='reading')return 'Liest du gerade';
+  const status=book?.status,times=timesRead(book);
+  if(status==='reading')return `Liest du gerade${times.length?` ${nthLabel(latestTime(book).nth).replace('Zum','zum')}`:''}`;
   if(status==='want'){const place=upNext(books).indexOf(book)+1;return place?`Auf deiner Liste, Platz ${place}`:'Auf deiner Liste';}
+  if(times.length){
+    const last=times[times.length-1],year=readingYear(last.finishedAt),stars=Math.round(Number(last.rating)||0);
+    return `${times.length>1?`${oftenLabel(times.length)} gelesen${year?', zuletzt '+year:''}`:`Gelesen${year?' '+year:''}`}${stars>0?`, ${stars} ${stars===1?'Stern':'Sterne'}`:''}`;
+  }
   if(status==='dnf')return 'Im Katalog, weggelegt';
   return 'Im Katalog, ungelesen';
 }
 // The search on the "Gelesen" page: the read books that fit, newest first, and apart from them everything else that fits.
+// A book that is being read again was read, too.
 export function ownSearch(books,query,limit=30){
   if(!String(query||'').trim())return {read:[],other:[],total:0,more:0};
-  const read=candidates(books,query,Infinity,{read:0},[]).books.sort(byDate('finishedAt')).reverse();
-  const other=candidates(books,query,Infinity,{reading:0,want:1,unread:2,dnf:2,reference:2},[]).books;
+  const last=new Map(),found=candidates(books,query,Infinity,{reading:0,want:1,read:2,unread:2,dnf:2,reference:2},[]).books;
+  found.forEach(book=>{const time=timesRead(book).pop();if(time)last.set(book,time);});
+  const read=[...last.keys()].sort((a,b)=>byDate('finishedAt')(last.get(b),last.get(a))),other=found.filter(book=>!last.has(book));
   const total=read.length+other.length,shown=read.slice(0,limit);
   return {read:shown,other:other.slice(0,limit-shown.length),total,more:Math.max(0,total-limit)};
 }
