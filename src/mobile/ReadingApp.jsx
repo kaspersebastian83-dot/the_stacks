@@ -246,7 +246,7 @@ function ReadingEarlierSheet({book,readingId,today,tapped,onSave,onRemove,onTime
     <ReadingStars value={stars} onChange={setStars}/>
     <button type="button" className="rd-primary" disabled={!ready} onClick={()=>onSave(book,{id:readingId,startedAt:start,finishedAt:end,rating:stars})}>{time?'Speichern':'Ins Regal stellen'}</button>
     {time&&<ReadingTimes book={book} shown={readingId} onTime={onTime}/>}
-    {time&&(removing?<div className="rd-aside rd-confirm"><p className="rd-quiet">Nur dieses Mal verschwindet aus dem Regal. Das Buch und die anderen Male bleiben.</p><button type="button" className="rd-secondary" onClick={()=>onRemove(book,readingId)}>Wirklich löschen</button></div>
+    {time&&(removing?<div className="rd-aside rd-confirm"><p className="rd-quiet">Nur dieses Mal verschwindet aus dem Regal{readMinutesOf(time)?', mit seiner Lesezeit':''}. Das Buch und die anderen Male bleiben.</p><button type="button" className="rd-secondary" onClick={()=>onRemove(book,readingId)}>Wirklich löschen</button></div>
       :<div className="rd-aside"><button type="button" className="rd-link" onClick={()=>setRemoving(true)}>Dieses Mal löschen</button></div>)}
   </ReadingSheet>;
 }
@@ -1056,7 +1056,7 @@ function ReadingApp({books,settings,sync,protection,syncMessage,onChangeBook,rea
     const previous=onChangeBook(book.id,patch);
     if(!previous){notify('Das Buch gibt es nicht mehr. Es wurde woanders gelöscht.','error');return false;}
     // Taking back a corrected reading time, a thought, a bookmark or an earlier time is a change too, and the later one counts.
-    notify(message,'ok',{label:'Rückgängig',onClick:()=>{const now=new Date().toISOString();onChangeBook(book.id,current=>({...previous,...('readMinutesSetAt' in patch?{readMinutesSetAt:now}:{}),...('privateReviewSetAt' in patch?{privateReviewSetAt:now}:{}),...('bookmark' in patch?{bookmark:{...previous.bookmark,at:now}}:{}),...('readings' in patch?{readings:restoreReadings(current,previous.readings,Date.parse(now))}:{})}));}});
+    notify(message,'ok',{label:'Rückgängig',onClick:()=>{const now=new Date().toISOString();onChangeBook(book.id,current=>({...previous,...('readMinutesSetAt' in patch?{readMinutesSetAt:now}:{}),...('privateReviewSetAt' in patch?{privateReviewSetAt:now}:{}),...('bookmark' in patch?{bookmark:{...previous.bookmark,at:now}}:{}),...('readings' in patch?{readings:restoreReadings(current,previous.readings,patch.readings,Date.parse(now))}:{})}));}});
     return true;
   }
   function quote(book,quoteId){setQuoting({id:book.id,quoteId});}

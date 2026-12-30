@@ -2,9 +2,9 @@
 // The form, "Apply" for several books and the Organize page all go through here, so they cannot drift apart.
 
 import {isValidISBN,toISBN13} from './isbn.mjs';
-import {bookmarkPatch,laterBookmark} from './bookmark.mjs';
+import {bookmarkPatch,laterBookmark,lessMinutesPatch} from './bookmark.mjs';
 import {localISODate,putAsidePatch,queuePatch,startBookPatch} from './reading.mjs';
-import {readDaysOf} from './reading-days.mjs';
+import {dropDaysPatch,readDaysOf} from './reading-days.mjs';
 import {dropReading,earlierReadings,fileReading,mergeReadings,newReadingId,putReading,timesRead} from './readings.mjs';
 
 // `before` is the book as the library had it, or nothing for a new one. A finish date is not made up here: a book marked as read
@@ -32,10 +32,13 @@ export function saveTimePatch(book,time,now=Date.now()){
   const readings=putReading(book,{...time,id:time.id||newReadingId(book,time)},now);
   return {readings,readCount:Math.max(Number(book?.readCount)||0,timesRead({...book,readings}).length)};
 }
+// Its reading time goes too, otherwise it would count for the latest time. That is a correction, so the sync must not bring it back.
 export function removeTimePatch(book,id,now=Date.now()){
   // A count that was typed higher than the times that are known stays.
   const readings=dropReading(book,id,now),count=Number(book?.readCount)||0;
-  return {readings,readCount:count>timesRead(book).length?count:timesRead({...book,readings}).length};
+  const times=timesRead(book),at=times.findIndex(time=>time.readingId===id),gone=times[at],minutes=Number(gone?.readMinutes)||0,total=(Number(book?.readMinutes)||0)-minutes;
+  return {readings,readCount:count>times.length?count:timesRead({...book,readings}).length,
+    ...(minutes?{readMinutes:total,readMinutesSetAt:new Date(now).toISOString(),...dropDaysPatch(book,{from:gone.startedAt||times[at-1]?.finishedAt||'',to:gone.finishedAt,minutes,total}),...lessMinutesPatch(book,minutes,now)}:{})};
 }
 
 // The bookshop check puts a book without a known title on the wishlist as "ISBN 978…". In the library that number belongs into its

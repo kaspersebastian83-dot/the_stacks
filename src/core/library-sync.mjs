@@ -141,7 +141,7 @@ function mergeKeyed({base={},local,remote,kind,canDelete,applyLocalDeletions,app
       const hl=recordFingerprint(l,kind),hr=recordFingerprint(r,kind);
       if(hl===hr){out.set(id,l);return;}
       const localChanged=was!==hl,remoteChanged=was!==hr;
-      if(localChanged&&!remoteChanged){out.set(id,l);return;}
+      if(localChanged&&!remoteChanged){out.set(id,keepReadings(l,r));return;}
       if(remoteChanged&&!localChanged){out.set(id,keepReadings(keepBookmark(keepQuotes(keepDays(r,r,l),l),l),l));report?.updatedHere.push(id);return;}
       const keep=kind==='editions'?keepEntered:keepReading;
       if(newer(l,r)==='remote'){out.set(id,keep(r,l));report?.updatedHere.push(id);report?.conflicts.push(id);}

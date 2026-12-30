@@ -66,11 +66,13 @@ export function fileReading(book,now=Date.now()){
   const same=entries(book?.readings).find(entry=>!entry.removed&&isLatest(book,entry));
   return putReading(book,{id:same?.id||newReadingId(book,book),startedAt:book.startedAt,finishedAt:book.finishedAt,rating:book.rating,minutes:readMinutesOf(latestTime(book))},now);
 }
-// Taking a change back is a change too, and the later one counts.
-export function restoreReadings(book,previous,now=Date.now()){
-  const was=entries(previous),all=entries(book?.readings),known=new Set(was.map(entry=>entry.id));
-  return [...was.map(entry=>{const is=all.find(other=>other.id===entry.id);return is&&is.at!==entry.at?{...entry,at:stamp(is,now)}:entry;}),
-    ...all.filter(entry=>!known.has(entry.id)).map(entry=>({id:entry.id,at:stamp(entry,now),removed:true}))].sort(order);
+// Taking a change back is a change too, and the later one counts. `previous` and `made` are the lists before and after that change:
+// only what it touched goes back, so that nothing another device added in the meantime is lost.
+export function restoreReadings(book,previous,made,now=Date.now()){
+  const was=entries(previous),then=entries(made),all=entries(book?.readings),of=(list,id)=>list.find(entry=>entry.id===id);
+  const touched=[...new Set([...was,...then].map(entry=>entry.id))].filter(id=>of(was,id)?.at!==of(then,id)?.at);
+  return [...all.filter(entry=>!touched.includes(entry.id)),
+    ...touched.map(id=>({...(of(was,id)||{id,removed:true}),at:stamp(of(all,id)||of(then,id),now)}))].sort(order);
 }
 // Both lists together: every time once, in its latest version. The answer does not depend on which list comes first.
 export function mergeReadings(...lists){

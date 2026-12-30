@@ -66,10 +66,21 @@ const read=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8');
   assert.equal(c.removeTimePatch({...moved,readCount:9},'r-2010-07-01',T(8)).readCount,9,'A count typed by hand stays');
   assert.equal(r.newReadingId(moved,{finishedAt:'2025-04-12'}),'r-2025-04-12-2','A name that is taken is not used twice');
 
+  // A deleted time takes its minutes and days along: the other times keep theirs.
+  const gone=apply(twice,c.removeTimePatch(twice,'r-2025-04-12',T(8)));
+  assert.deepEqual([r.timesRead(gone).map(time=>[time.finishedAt,time.readMinutes]),gone.readDays],[[['2026-12-31',120]],{'2025-04-02':0,'2026-12-30':120}]);
+  const middle=apply({...twice,readMinutes:450},c.saveTimePatch({...twice,readMinutes:450},{finishedAt:'2026-01-05',minutes:30},T(6)));
+  assert.deepEqual(r.timesRead(apply(middle,c.removeTimePatch(middle,'r-2026-01-05',T(8)))).map(time=>time.readMinutes),[300,120],'Without days only the minutes go');
+  assert.ok(!('readMinutes' in c.removeTimePatch(old,'r-2010-07-01',T(8))),'A time without minutes leaves the reading time alone');
+  const marked={...again,readMinutes:420,bookmark:{page:'50',at:new Date(T(9)).toISOString(),minutes:420}},cut=apply(marked,c.removeTimePatch(marked,'r-2025-04-12',T(1)));
+  assert.deepEqual([cut.readMinutes,cut.bookmark.page,cut.bookmark.minutes,cut.bookmark.at>marked.bookmark.at],[120,'50',120,true],'The bookmark still notices when somebody reads on');
+
   // Taking a change back.
-  assert.deepEqual(r.earlierReadings({...momo,readings:r.restoreReadings(again,undefined,T(1))}),[]);
-  assert.deepEqual(r.timesRead({...old,readings:r.restoreReadings(moved,old.readings,T(9))}).map(time=>time.finishedAt),['2010-07-01','2025-04-12','2026-12-31']);
-  assert.equal(r.earlierReadings({...fewer,readings:r.restoreReadings(fewer,moved.readings,T(1))}).length,2,'Deleted and taken back');
+  assert.deepEqual(r.earlierReadings({...momo,readings:r.restoreReadings(again,undefined,again.readings,T(1))}),[]);
+  assert.deepEqual(r.timesRead({...old,readings:r.restoreReadings(moved,old.readings,moved.readings,T(9))}).map(time=>time.finishedAt),['2010-07-01','2025-04-12','2026-12-31']);
+  assert.equal(r.earlierReadings({...fewer,readings:r.restoreReadings(fewer,moved.readings,fewer.readings,T(1))}).length,2,'Deleted and taken back');
+  const synced=apply(old,c.saveTimePatch(old,{finishedAt:'2015-07-01'},T(7)));
+  assert.deepEqual(r.timesRead({...synced,readings:r.restoreReadings(synced,twice.readings,old.readings,T(8))}).map(time=>time.finishedAt),['2015-07-01','2025-04-12','2026-12-31'],'What another device added in the meantime stays');
 
   // The sync.
   const at=n=>new Date(T(n)).toISOString();
@@ -83,6 +94,8 @@ const read=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8');
   }
   const {readings,...stripped}=twice,both=library(twice,1);
   assert.deepEqual(dates(merged(both,both,library({...stripped,rating:1},2))),['2025-04-12','2026-12-31'],'An older app version that drops the earlier times does not delete them');
+  assert.deepEqual(dates(merged(both,library({...stripped,rating:1},2),both)),['2025-04-12','2026-12-31'],'Nor does this device when it still has the book from the older version');
+  assert.deepEqual([merged(both,library(gone,2),both),merged(both,both,library(gone,2))].map(book=>[dates(book),book.readMinutes]),Array(2).fill([['2026-12-31'],120]),'A deletion and its minutes arrive');
   assert.deepEqual(dates(merged(library(moved,1),library(moved,1),library(fewer,2))),['2025-05-12','2026-12-31'],'A deletion arrives');
   const a=library(apply(twice,c.saveTimePatch(twice,{finishedAt:'2010-07-01'},T(3))),3),b=library(apply(twice,c.saveTimePatch(twice,{finishedAt:'2015-07-01'},T(4))),4);
   assert.deepEqual([dates(merged(both,a,b)),dates(merged(both,b,a))],Array(2).fill(['2010-07-01','2015-07-01','2025-04-12','2026-12-31']),'Entered on two devices, both stay');
@@ -100,7 +113,7 @@ const read=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8');
   const app=read('src/App.jsx'),phone=read('src/mobile/ReadingApp.jsx');
   assert.ok(app.includes("readCount:0,readings:[],queuedAt:''"),'A second physical copy starts unread');
   assert.ok(app.includes('readings:current.readings,'),'Moving a copy to another edition keeps the earlier times');
-  assert.ok(phone.includes('Noch einmal lesen')&&/restoreReadings\(current,previous\.readings/.test(phone));
+  assert.ok(phone.includes('Noch einmal lesen')&&/restoreReadings\(current,previous\.readings,patch\.readings/.test(phone));
 
   console.log('Read again checks passed: every time counts in its year, minutes, putting aside, corrections, undo, sync and merging.');
 })().catch(error=>{console.error(error);process.exit(1);});
