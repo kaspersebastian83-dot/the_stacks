@@ -378,13 +378,23 @@ export function startReadingPatch(today){return {status:'reading',startedAt:read
 export function startBookPatch(book,today){return book?.queuedAt?{...startReadingPatch(today),queuedAt:''}:startReadingPatch(today);}
 export function finishReadingPatch(book,finishedAt,rating){
   const patch={status:'read',finishedAt:readingDate(finishedAt),rating:clampRating(rating)};
-  // A finish date before the start date would give a negative reading time; the start date gives way.
-  if(patch.finishedAt&&readingDate(book?.startedAt)>patch.finishedAt)patch.startedAt=patch.finishedAt;
+  // A finish date before the start date shows that the start is wrong. It is dropped, not moved: a book is not read in one day by a correction.
+  if(patch.finishedAt&&readingDate(book?.startedAt)>patch.finishedAt)patch.startedAt='';
+  if(book?.queuedAt)patch.queuedAt='';
   if(book?.status!=='read')patch.readCount=(Number(book?.readCount)||0)+1;
   else if(!Number(book?.readCount))patch.readCount=1;
   return patch;
 }
 export function putAsidePatch(){return {status:'dnf'};}
+// Marked as finished by mistake: back among the books in progress, and this reading does not count.
+export function reopenPatch(book){return {status:'reading',finishedAt:'',readCount:Math.max(0,(Number(book?.readCount)||1)-1)};}
+// Title, author and pages as typed. A book that now has a title is no longer waiting to be identified.
+export function detailsPatch(book,{title,authors,pages}){
+  const typed={title:String(title||'').trim(),authors:String(authors||'').trim(),pages:String(pages||'').replace(/\D/g,'').replace(/^0+/,'')},patch={};
+  Object.entries(typed).forEach(([key,value])=>{if(value!==String(book?.[key]??'').trim())patch[key]=value;});
+  if(patch.title&&book?.needsIdentification)patch.needsIdentification=false;
+  return patch;
+}
 // The values a patch replaces, so a change can be taken back.
 export function revertPatch(book,patch){const previous={};Object.keys(patch||{}).forEach(key=>{previous[key]=book?.[key]??'';});return previous;}
 export function clampRating(value){const rating=Math.round(Number(value)||0);return Math.max(0,Math.min(5,rating));}
@@ -423,6 +433,14 @@ export function shopStatus(book,books){
   if(status==='want'){const place=upNext(books).indexOf(book)+1;return place?`Auf deiner Liste, Platz ${place}`:'Auf deiner Liste';}
   if(status==='dnf')return 'Im Katalog, weggelegt';
   return 'Im Katalog, ungelesen';
+}
+// The search on the "Gelesen" page: the read books that fit, newest first, and apart from them everything else that fits.
+export function ownSearch(books,query,limit=30){
+  if(!String(query||'').trim())return {read:[],other:[],total:0,more:0};
+  const read=candidates(books,query,Infinity,{read:0},[]).books.sort(byDate('finishedAt')).reverse();
+  const other=candidates(books,query,Infinity,{reading:0,want:1,unread:2,dnf:2,reference:2},[]).books;
+  const total=read.length+other.length,shown=read.slice(0,limit);
+  return {read:shown,other:other.slice(0,limit-shown.length),total,more:Math.max(0,total-limit)};
 }
 // Typing a title or an author in the shop searches every book, whatever its state.
 export function shopSearch(books,query,limit=8){

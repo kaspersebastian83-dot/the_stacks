@@ -44,7 +44,8 @@ const suites=[
   'offline-regression.test.js',
   'storage-protection-regression.test.js',
   'reset-safety-regression.test.js',
-  'book-changes-regression.test.js'
+  'book-changes-regression.test.js',
+  'phone-basics-regression.test.js'
 ];
 
 let failures=0;

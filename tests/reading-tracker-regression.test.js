@@ -346,7 +346,7 @@ const root=path.join(__dirname,'..');
   assert.deepEqual(reading.finishReadingPatch({...library[6],readCount:1},'2026-12-24',9),{status:'read',finishedAt:'2026-12-24',rating:5,readCount:2},'Reading a book again counts once more');
   assert.deepEqual(reading.finishReadingPatch({...library[0],readCount:1},'2026-02-04',5),{status:'read',finishedAt:'2026-02-04',rating:5},'Correcting the date of a read book does not count as another read');
   assert.deepEqual(reading.finishReadingPatch(library[5],'',0),{status:'read',finishedAt:'',rating:0,readCount:1},'A read book may stay without a date; nothing is invented');
-  assert.equal(reading.finishReadingPatch(library[6],'2026-12-01',0).startedAt,'2026-12-01','A finish date before the start date moves the start date');
+  assert.equal(reading.finishReadingPatch(library[6],'2026-12-01',0).startedAt,'','A finish date before the start date drops the start date');
   assert.deepEqual(reading.putAsidePatch(),{status:'dnf'});
   assert.deepEqual(reading.revertPatch(library[6],{status:'read',finishedAt:'2026-12-24',rating:4,readCount:1}),{status:'reading',finishedAt:'',rating:0,readCount:''});
 
@@ -366,9 +366,9 @@ const root=path.join(__dirname,'..');
   assert.ok(/onShare=\{year=>setSheet\(\{kind:'picture',year\}\)\}/.test(phone)&&phone.includes('Als Bild teilen'),'The year review offers the picture');
   assert.ok(phone.includes("navigator.canShare({files:[file]})")&&phone.includes('download={picture.name}')&&phone.includes("canvas.toBlob(resolve,'image/jpeg',.92)")&&phone.includes("${shape==='story'?'-story':''}.jpg"),'The picture can be shared where the phone allows it and saved everywhere');
   assert.match(phone,/const pace=leaving\?`Auf Wiedersehen, \$\{shownYear\}!`:goal\?goalProgress\(\{goal,done:mine\.length,year,today\}\)\.plan:'';/,'The Jetzt tab shows the pace of this year\'s goal');
-  assert.match(phone,/shownRef\.current='';setShelved\(\{id:book\.id\}\);setTab\('gelesen'\);/,'Finishing a book leads to the shelf and to the offer');
+  assert.match(phone,/if\(finishing\)\{\s*land\(book\.id\);/,'Finishing a book leads to the shelf and to the offer');
   assert.match(phone,/className="rd-cover-button" data-book=\{head\.id\} onClick=\{event=>onOpenQueued\(head,event\.currentTarget\)\}/,'The first book of the list can still be taken off when it is shown as a card');
-  assert.match(phone,/sheet\.kind==='queued'&&sheetBook\.status!=='want'\|\|sheet\.kind==='offer'&&!offer\)\)\)setSheet\(null\);/,'A sheet about a listed book closes when the book left the list elsewhere');
+  assert.match(phone,/sheet\.kind==='queued'&&sheetBook\.status!=='want'\|\|sheet\.kind==='home'&&\['read','reading','want'\]\.includes\(sheetBook\.status\)\|\|sheet\.kind==='offer'&&!offer\)\)\)setSheet\(null\);/,'A sheet about a listed book closes when the book left the list elsewhere');
 
   // Catalogue keyboard shortcuts (n = new book, Ctrl+K ...) must not act behind the phone view.
   assert.match(app,/const h=e=>\{if\(activeView==='easy'\|\|deviceView==='reading'\|\|!loadedRef\.current\)return;/,'Catalogue shortcuts are off in the reading view');

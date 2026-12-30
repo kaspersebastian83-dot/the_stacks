@@ -5,7 +5,7 @@
 
 export const OPENING={land:240,swing:400};
 export const CLOSING={shut:280,back:270};
-const EYE='perspective(1400px)',PARTS='.rd-spine-body,.rd-cover,.rd-list-spine,.rd-bookline-spine';
+const EYE='perspective(1400px)',PARTS='.rd-spine-body,.rd-cover,.rd-list-spine,.rd-bookline-spine,.rd-shop-cover';
 
 const wantsStillness=()=>!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
