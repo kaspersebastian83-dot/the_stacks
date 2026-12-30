@@ -155,6 +155,12 @@ for(const page of ['212','']){
   assert.equal(JSON.stringify(markedAgain.copies.filter(copy=>'bookmark' in copy).map(copy=>[copy.id,copy.bookmark])),JSON.stringify([['copy-hardcover-a',{page,at:'2026-12-26T20:00:00.000Z',minutes:75}]]));
 }
 
+// The earlier times a book was read stay on their Copy, through saving, loading and rebuilding.
+assert.ok(rebuilt.copies.every(copy=>!('readings' in copy)),'A Copy that was read once gets no empty field');
+const reread=api.nativeCatalogFromBookViews(rebuiltViews.map(book=>book.copyId==='copy-hardcover-a'?{...book,readings:[{id:'r-2025-04-12',finishedAt:'2025-04-12',at:'2026-12-30T10:00:00.000Z'}]}:book),rebuilt);
+const rereadAgain=api.nativeCatalogFromBookViews(api.nativeCatalogToBookViews(api.normalizeNativeCatalog(JSON.parse(JSON.stringify(reread)))),reread);
+assert.equal(JSON.stringify(rereadAgain.copies.filter(copy=>'readings' in copy).map(copy=>[copy.id,copy.readings.length,copy.readings[0].finishedAt])),JSON.stringify([['copy-hardcover-a',1,'2025-04-12']]));
+
 // Kept sentences and the private review belong to one Copy, survive saving and loading, and an emptied review stays empty.
 assert.ok(rebuilt.copies.every(copy=>!('quotes' in copy)&&!('privateReviewSetAt' in copy)),'A Copy without sentences gets no empty field');
 const quoted=api.nativeCatalogFromBookViews(rebuiltViews.map(book=>book.copyId==='copy-hardcover-a'?{...book,quotes:[{id:'q1',text:'Sing, O Muse',addedAt:'2026-12-26T08:00:00.000Z',at:'2026-12-26T08:00:00.000Z'}],privateReview:'Long',privateReviewSetAt:'2026-12-26T08:00:00.000Z'}:book),rebuilt);

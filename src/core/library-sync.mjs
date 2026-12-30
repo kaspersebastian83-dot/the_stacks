@@ -7,6 +7,7 @@
 import {laterBookmark} from './bookmark.mjs';
 import {mergeQuotes} from './quotes.mjs';
 import {mergeReadDays} from './reading-days.mjs';
+import {mergeReadings} from './readings.mjs';
 import {keepEntered} from './fill-gaps.mjs';
 import {freezeOf,slipsOf,wishesOf} from './book-freeze.mjs';
 
@@ -111,6 +112,12 @@ function keepQuotes(winner,other){
   const quotes=mergeQuotes(winner.quotes,other.quotes);
   return !quotes.length||JSON.stringify(stableValue(quotes))===JSON.stringify(stableValue(winner.quotes||[]))?winner:{...winner,quotes};
 }
+// The earlier times a book was read follow the same rule.
+function keepReadings(winner,other){
+  if(!other.readings?.length)return winner;
+  const readings=mergeReadings(winner.readings,other.readings);
+  return !readings.length||JSON.stringify(stableValue(readings))===JSON.stringify(stableValue(winner.readings||[]))?winner:{...winner,readings};
+}
 // The thought about a book: the side that wrote it last is right, whatever else changed on the other one afterwards.
 function keepThought(winner,other){
   const written=copy=>String(copy.privateReviewSetAt||'');
@@ -123,7 +130,7 @@ function keepBookmark(winner,other){
   const bookmark=laterBookmark(winner.bookmark,other.bookmark);
   return !bookmark||bookmark===winner.bookmark?winner:{...winner,bookmark};
 }
-function keepReading(winner,other){return keepBookmark(keepThought(keepQuotes(keepDays(keepMinutes(winner,other),winner,other),other),other),other);}
+function keepReading(winner,other){return keepReadings(keepBookmark(keepThought(keepQuotes(keepDays(keepMinutes(winner,other),winner,other),other),other),other),other);}
 
 // Decides, for one kind of record, which side each id comes from.
 function mergeKeyed({base={},local,remote,kind,canDelete,applyLocalDeletions,applyRemoteDeletions,report}){
@@ -134,8 +141,8 @@ function mergeKeyed({base={},local,remote,kind,canDelete,applyLocalDeletions,app
       const hl=recordFingerprint(l,kind),hr=recordFingerprint(r,kind);
       if(hl===hr){out.set(id,l);return;}
       const localChanged=was!==hl,remoteChanged=was!==hr;
-      if(localChanged&&!remoteChanged){out.set(id,l);return;}
-      if(remoteChanged&&!localChanged){out.set(id,keepBookmark(keepQuotes(keepDays(r,r,l),l),l));report?.updatedHere.push(id);return;}
+      if(localChanged&&!remoteChanged){out.set(id,keepReadings(l,r));return;}
+      if(remoteChanged&&!localChanged){out.set(id,keepReadings(keepBookmark(keepQuotes(keepDays(r,r,l),l),l),l));report?.updatedHere.push(id);return;}
       const keep=kind==='editions'?keepEntered:keepReading;
       if(newer(l,r)==='remote'){out.set(id,keep(r,l));report?.updatedHere.push(id);report?.conflicts.push(id);}
       else{out.set(id,keep(l,r));report?.conflicts.push(id);}

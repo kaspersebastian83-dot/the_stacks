@@ -368,7 +368,7 @@ const root=path.join(__dirname,'..');
   assert.match(phone,/const pace=leaving\?`Auf Wiedersehen, \$\{shownYear\}!`:goal\?goalProgress\(\{goal,done:mine\.length,year,today\}\)\.plan:'';/,'The Jetzt tab shows the pace of this year\'s goal');
   assert.match(phone,/if\(finishing\)\{\s*land\(book\.id\);/,'Finishing a book leads to the shelf and to the offer');
   assert.match(phone,/className="rd-cover-button" data-book=\{head\.id\} onClick=\{event=>onOpenQueued\(head,event\.currentTarget\)\}/,'The first book of the list can still be taken off when it is shown as a card');
-  assert.match(phone,/sheet\.kind==='queued'&&sheetBook\.status!=='want'\|\|sheet\.kind==='home'&&\['read','reading','want'\]\.includes\(sheetBook\.status\)\|\|sheet\.kind==='offer'&&!offer\)\)\)setSheet\(null\);/,'A sheet about a listed book closes when the book left the list elsewhere');
+  assert.match(phone,/sheet\.kind==='queued'&&sheetBook\.status!=='want'\|\|sheet\.kind==='home'&&\['read','reading','want'\]\.includes\(sheetBook\.status\)\|\|sheet\.kind==='offer'&&!offer\|\|sheet\.kind==='time'&&[^;]*setSheet\(null\);/,'A sheet about a listed book closes when the book left the list elsewhere');
 
   // Catalogue keyboard shortcuts (n = new book, Ctrl+K ...) must not act behind the phone view.
   assert.match(app,/const h=e=>\{if\(activeView==='easy'\|\|deviceView==='reading'\|\|!loadedRef\.current\)return;/,'Catalogue shortcuts are off in the reading view');

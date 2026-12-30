@@ -2,19 +2,43 @@
 // The form, "Apply" for several books and the Organize page all go through here, so they cannot drift apart.
 
 import {isValidISBN,toISBN13} from './isbn.mjs';
-import {bookmarkPatch,laterBookmark} from './bookmark.mjs';
-import {localISODate,queuePatch} from './reading.mjs';
-import {readDaysOf} from './reading-days.mjs';
+import {bookmarkPatch,laterBookmark,lessMinutesPatch} from './bookmark.mjs';
+import {localISODate,putAsidePatch,queuePatch,startBookPatch} from './reading.mjs';
+import {dropDaysPatch,readDaysOf} from './reading-days.mjs';
+import {dropReading,earlierReadings,fileReading,mergeReadings,newReadingId,putReading,timesRead} from './readings.mjs';
 
 // `before` is the book as the library had it, or nothing for a new one. A finish date is not made up here: a book marked as read
 // without one stands under "read, without a date".
 export function followStatus(book,before,now=new Date()){
   let next=book;
   if(next.status==='reading'&&!next.startedAt)next={...next,startedAt:localISODate(now)};
-  if(next.status==='read'&&!next.readCount)next={...next,readCount:1};
+  if(next.status==='read'&&(Number(next.readCount)||0)<timesRead(next).length)next={...next,readCount:timesRead(next).length};
   if(next.status==='want'&&before?.status!=='want')next={...next,queuedAt:queuePatch(now).queuedAt};
   if(next.status!=='read'&&before?.status==='read')next={...next,...bookmarkPatch(next,'',Number(now))};
   return next;
+}
+
+// Reading a finished book again: this time joins the earlier ones, and the book starts anew. Its stars stay as a suggestion.
+export function readAgainPatch(book,today,now=Date.now()){
+  return {...startBookPatch(book,today),finishedAt:'',readings:fileReading(book,now),...bookmarkPatch(book,'',now)};
+}
+// Putting a book aside. One that is being read again goes back to the last time it was finished: it stays a read book.
+export function putDownPatch(book,now=Date.now()){
+  const last=earlierReadings(book).pop();
+  return last?{status:'read',startedAt:last.startedAt||'',finishedAt:last.finishedAt||'',rating:Number(last.rating)||0,readings:dropReading(book,last.id,now)}:putAsidePatch();
+}
+// An earlier time is corrected, or entered afterwards when `time` has no id yet.
+export function saveTimePatch(book,time,now=Date.now()){
+  const readings=putReading(book,{...time,id:time.id||newReadingId(book,time)},now);
+  return {readings,readCount:Math.max(Number(book?.readCount)||0,timesRead({...book,readings}).length)};
+}
+// Its reading time goes too, otherwise it would count for the latest time. That is a correction, so the sync must not bring it back.
+export function removeTimePatch(book,id,now=Date.now()){
+  // A count that was typed higher than the times that are known stays.
+  const readings=dropReading(book,id,now),count=Number(book?.readCount)||0;
+  const times=timesRead(book),at=times.findIndex(time=>time.readingId===id),gone=times[at],minutes=Number(gone?.readMinutes)||0,total=(Number(book?.readMinutes)||0)-minutes;
+  return {readings,readCount:count>times.length?count:timesRead({...book,readings}).length,
+    ...(minutes?{readMinutes:total,readMinutesSetAt:new Date(now).toISOString(),...dropDaysPatch(book,{from:gone.startedAt||times[at-1]?.finishedAt||'',to:gone.finishedAt,minutes,total}),...lessMinutesPatch(book,minutes,now)}:{})};
 }
 
 // The bookshop check puts a book without a known title on the wishlist as "ISBN 978…". In the library that number belongs into its
@@ -50,6 +74,9 @@ export function mergedHistory(all){
   if(out.finishedAt&&out.startedAt>out.finishedAt)out.startedAt=text(dated.startedAt)<=out.finishedAt?text(dated.startedAt):'';
   out.queuedAt=text(primary.queuedAt)||text(same.find(book=>text(book.queuedAt))?.queuedAt);
   out.readCount=Math.max(...all.map(book=>Number(book.readCount)||0));
+  // A second record was the only way to read a book again for a while. What the other records finished before the running time stays known.
+  const done=status==='reading'?all.filter(book=>book.status==='read'):[];
+  out.readings=mergeReadings(...all.map(book=>book.readings),...done.map(book=>fileReading(book)));
   Object.assign(out,timedTogether(all),{bookmark:laterBookmark(...all.map(book=>book.bookmark))});
   const thought=all.find(book=>text(book.privateReview));
   if(thought){out.privateReview=thought.privateReview;out.privateReviewSetAt=text(thought.privateReviewSetAt);}

@@ -19,5 +19,11 @@ export function bookmarkPatch(book,typed,now=Date.now()){
   const last=Date.parse(String(before?.at||'')),at=new Date(Math.max(Number(now),Number.isFinite(last)?last+1:0)).toISOString();
   return {bookmark:{page,at,minutes:minutesOf(book)}};
 }
+// The book's reading time became less for a reason that has nothing to do with the bookmark: it still marks the same place.
+export function lessMinutesPatch(book,less,now=Date.now()){
+  if(!bookmarkOf(book))return {};
+  const last=Date.parse(String(book.bookmark.at)),at=new Date(Math.max(Number(now),Number.isFinite(last)?last+1:0)).toISOString();
+  return {bookmark:{...book.bookmark,at,minutes:Math.max(0,(Number(book.bookmark.minutes)||0)-less)}};
+}
 export function laterBookmark(...marks){return marks.filter(known).reduce((best,mark)=>!best||String(mark.at)>String(best.at)?mark:best,null);}
 export function bookmarkWords(book){const page=bookmarkOf(book);return !page?'':isBookmarkCurrent(book)?`Weiter auf Seite ${page}`:`Lesezeichen auf Seite ${page}`;}

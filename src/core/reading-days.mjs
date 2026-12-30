@@ -27,6 +27,17 @@ export function fitDaysPatch(book,total){
   Object.keys(days).reverse().forEach(day=>{const less=Math.min(days[day],over);days[day]-=less;over-=less;});
   return {readDays:days};
 }
+// One of several times a book was read is deleted, and its minutes go with it: first those of the days it lasted, then, if the
+// days still add up to more than the new total, those of the oldest ones.
+export function dropDaysPatch(book,{from='',to='',minutes=0,total=0}={}){
+  const days=readDaysOf(book),names=Object.keys(days);
+  const take=(day,most)=>{const less=Math.min(days[day],most);days[day]-=less;return less;};
+  let left=whole(minutes);
+  names.filter(day=>to&&day>=from&&day<=to).forEach(day=>{left-=take(day,left);});
+  let over=sum(days)-whole(total);
+  names.forEach(day=>{if(over>0)over-=take(day,over);});
+  return names.length?{readDays:days}:{};
+}
 // Two versions of one book. Every day either side knows is kept. For a day both know the later correction of the reading time
 // is right; without one the higher count is, because the timer only ever adds. `least` is what the days add up to: the total of
 // the book must not be less, or the next sync would come to another answer.
