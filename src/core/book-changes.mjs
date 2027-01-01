@@ -7,6 +7,12 @@ import {localISODate,putAsidePatch,queuePatch,startBookPatch} from './reading.mj
 import {dropDaysPatch,readDaysOf} from './reading-days.mjs';
 import {dropReading,earlierReadings,fileReading,mergeReadings,newReadingId,putReading,timesRead} from './readings.mjs';
 
+// Whether a form holds something that closing it would lose. The time stamps that come with typing do not count by themselves;
+// `typed` is text that stands in a field but has not been added yet.
+export function draftChanged(start,draft,typed=[]){
+  const plain=book=>JSON.stringify({...book,readMinutesSetAt:'',privateReviewSetAt:''});
+  return typed.some(text=>String(text||'').trim())||plain(start)!==plain(draft);
+}
 // `before` is the book as the library had it, or nothing for a new one. A finish date is not made up here: a book marked as read
 // without one stands under "read, without a date".
 export function followStatus(book,before,now=new Date()){
