@@ -16,7 +16,7 @@ body:not(.reading-mode)::after{content:"";position:fixed;inset:0;z-index:400;poi
 .title{font-size:29px;line-height:1.08;text-shadow:1px 1px 0 var(--sb-edge),2px 2px 0 var(--sb-edge);padding:0 4px 3px 0;overflow-wrap:break-word}
 .library-home-section h2,.calm-section-title h2{font-size:16px;text-shadow:none}
 .overline,.side-heading,.nav-group-title,.label{font-weight:700;color:var(--muted)}
-.overline{letter-spacing:.2em;font-size:10px}
+.overline{letter-spacing:.14em;font-size:12px}
 .subtitle{color:var(--muted)}
 
 /* Sidebar */
@@ -103,7 +103,12 @@ body.theme-dark .sb-art{--rd-draw:#141730;--rd-line:#d6d0c3;--rd-muted:#b6bad6;-
 /* Shelf boards: a flat slate board with an ink line, like the bookcase of the phone view. */
 .shelf-plank{height:13px;border:1.3px solid var(--sb-ink);border-radius:2px;background:var(--sb-slate);box-shadow:3px 3px 0 var(--sb-hair)}
 .visual-shelf-board,body.theme-dark .visual-shelf-board{border:1.3px solid var(--sb-ink);background:var(--sb-slate);box-shadow:none}
-.book-card>.small{padding-right:24px}
+/* A book on the shelf: its title in full under the cover, and on the cover when there is no picture. The menu sits on the cover. */
+.book-card .book-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;font-size:12px}
+.book-card-plate{align-self:flex-start;width:100%;margin:28px 6px 0 16px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;overflow-wrap:break-word;hyphens:auto;font-size:12px;line-height:1.3;font-weight:700;color:var(--sb-text)}
+.unshelved-tray .book-card-plate,body.compact-mobile .book-card-plate{margin:24px 3px 0 11px;font-size:10px}.unshelved-tray .book-card-plate{-webkit-line-clamp:3}
+.book-card-menu summary{display:grid;place-items:center;width:34px;height:34px;padding:0;box-sizing:border-box}
+.book-card-menu summary span{display:grid;place-items:center;width:26px;height:18px;border:1.3px solid var(--sb-ink);border-radius:9px;background:var(--panel);color:var(--sb-text);font-size:10px;line-height:1}
 
 /* Night colours: the older dark rules gave the frame its own shades; these bring it back to the night palette. */
 body.theme-dark{background:var(--bg);color:var(--ink)}

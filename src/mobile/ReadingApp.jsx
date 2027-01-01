@@ -107,8 +107,22 @@ function ReadingClosingBook({book,last,target,picture,onClosed}){
   return <div className="rd-closing" aria-hidden="true" inert="" style={{height:last.height}}><div ref={back} className="rd-closing-back"/>
     <div ref={shade} className="rd-opening-shade"/><div ref={cover} className="rd-opening" style={readingBinding(book)}><ReadingCoverFace book={book} picture={picture}/></div></div>;
 }
+// Keeps a sheet from dropping what was changed in it: whoever leaves without saving is asked first, in the sheet itself.
+// `values` is what the sheet would save; the first render tells what it was opened with.
+function useUnsaved(values){
+  const now=JSON.stringify(values),[first]=useState(now),changed=now!==first;
+  const [going,setGoing]=useState(null);
+  return {asking:Boolean(going&&changed),leave(action){if(changed)setGoing(()=>action);else action();},stay(){setGoing(null);},drop(){const action=going;setGoing(null);action?.();}};
+}
+function ReadingUnsaved({guard}){
+  const stay=useRef(null);
+  useEffect(()=>{stay.current?.focus();},[]);
+  return <div className="rd-unsaved" role="alertdialog" aria-label="Änderungen verwerfen?"><strong>Änderungen verwerfen?</strong><span className="rd-quiet">Du hast etwas geändert und noch nicht gespeichert.</span>
+    <button ref={stay} type="button" className="rd-primary" onClick={guard.stay}>Weiter bearbeiten</button><button type="button" className="rd-link rd-center" onClick={guard.drop}>Verwerfen</button></div>;
+}
 // A sheet about one book is a page of it: `book` gives the edge of its cover, `tapped` the place of the tapped book it opens from.
-function ReadingSheet({title,onClose,book,tapped,children}){
+function ReadingSheet({title,onClose:close,book,tapped,guard,children}){
+  const onClose=()=>!guard?close():guard.asking?guard.stay():guard.leave(close);
   const ref=useRef(null);
   const [opens]=useState(()=>!!(book&&tapped));
   const [closed,setClosed]=useState(opens);
@@ -133,6 +147,7 @@ function ReadingSheet({title,onClose,book,tapped,children}){
     <div ref={ref} className={'rd-sheet'+(book?' rd-sheet-book':'')+(opens?' rd-sheet-opens':'')} style={book?{'--rd-cover':readingColours(book).background}:undefined} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
       <div className="rd-sheet-head"><h2>{title}</h2><button type="button" className="rd-close" onClick={onClose} aria-label="Schließen"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M4 4l12 12M16 4L4 16"/></svg></button></div>
       {children}
+      {guard?.asking&&<ReadingUnsaved guard={guard}/>}
     </div>
     {closed&&<ReadingOpeningCover book={book} tapped={tapped} sheet={ref} onOpened={()=>setClosed(false)}/>}
   </div>;
@@ -240,7 +255,8 @@ function ReadingEarlierSheet({book,readingId,today,tapped,onSave,onRemove,onTime
   const [stars,setStars]=useState(()=>clampRating(time?.rating)),[removing,setRemoving]=useState(false);
   const end=date>today?today:date,crossed=Boolean(start&&end&&start>end),taken=Boolean(end)&&timesRead(book).some(other=>(other.readingId||'')!==readingId&&readingDate(other.finishedAt)===end);
   const ready=!crossed&&!taken&&Boolean(end||time&&!readingDate(time.finishedAt));
-  return <ReadingSheet title={time?`${nthLabel(time.nth)} gelesen`:'Früheres Mal eintragen'} book={book} tapped={tapped} onClose={onClose}>
+  const guard=useUnsaved([start,date,stars]);
+  return <ReadingSheet title={time?`${nthLabel(time.nth)} gelesen`:'Früheres Mal eintragen'} book={book} tapped={tapped} guard={guard} onClose={onClose}>
     <ReadingBookLine book={book} info={time&&readMinutesOf(time)?`in ${readingTimeLabel(readMinutesOf(time)).replace(/ /g,'\u00a0')} gelesen`:''}/>
     <ReadingDates start={start} end={date} today={today} onStart={setStart} onEnd={setDate}/>
     {crossed&&<p className="rd-note rd-warn" role="alert">Der Anfang liegt nach dem Ende. Ändere eins der beiden Daten.</p>}
@@ -248,7 +264,7 @@ function ReadingEarlierSheet({book,readingId,today,tapped,onSave,onRemove,onTime
     {!time&&!date&&<p className="rd-quiet rd-note">Der Tag muss nicht genau stimmen. Er sagt, in welchem Jahr dieses Mal zählt.</p>}
     <ReadingStars value={stars} onChange={setStars}/>
     <button type="button" className="rd-primary" disabled={!ready} onClick={()=>onSave(book,{id:readingId,startedAt:start,finishedAt:end,rating:stars})}>{time?'Speichern':'Ins Regal stellen'}</button>
-    {time&&<ReadingTimes book={book} shown={readingId} onTime={onTime}/>}
+    {time&&<ReadingTimes book={book} shown={readingId} onTime={(...place)=>guard.leave(()=>onTime(...place))}/>}
     {time&&(removing?<div className="rd-aside rd-confirm"><p className="rd-quiet">Nur dieses Mal verschwindet aus dem Regal{readMinutesOf(time)?', mit seiner Lesezeit':''}. Das Buch und die anderen Male bleiben.</p><button type="button" className="rd-secondary" onClick={()=>onRemove(book,readingId)}>Wirklich löschen</button></div>
       :<div className="rd-aside"><button type="button" className="rd-link" onClick={()=>setRemoving(true)}>Dieses Mal löschen</button></div>)}
   </ReadingSheet>;
@@ -278,9 +294,11 @@ function ReadingFinishSheet({book,today,finishing=false,past=false,tapped,onSave
     keepDraft(draftKey,null);
     action(book,end,stars,{...(finishing||start===readingDate(book.startedAt)?{}:{startedAt:start}),...readingTimePatch(book,time),...thoughtPatch(from,thought)});
   };
+  // What is typed as a thought is kept as a draft anyway, so it does not count here.
+  const guard=useUnsaved([date,start,stars,readingTimePatch(book,time)]);
   const pages=readingBookPages(book),mine=latestTime(book);
   const info=[mine.nth>1?nthLabel(mine.nth):'',pages?`${formatReadingNumber(pages)} Seiten`:'',finishing&&readingDate(book.startedAt)?`angefangen am ${formatReadingDay(book.startedAt)}`:'',readMinutesOf(mine)?`in ${readingTimeLabel(readMinutesOf(mine)).replace(/ /g,'\u00a0')} gelesen`:''].filter(Boolean).join(', ');
-  return <ReadingSheet title={finishing?'Fertig gelesen':past?'Schon gelesen':'Gelesenes Buch'} book={book} tapped={tapped} onClose={onClose}>
+  return <ReadingSheet title={finishing?'Fertig gelesen':past?'Schon gelesen':'Gelesenes Buch'} book={book} tapped={tapped} guard={guard} onClose={onClose}>
     <ReadingBookLine book={book} info={info}/>
     {finishing?<label className="rd-field"><span className="rd-label">Fertig gelesen am</span><input className="rd-input" type="date" value={date} max={today} onChange={event=>setDate(event.target.value)}/></label>
       :<ReadingDates start={start} end={date} today={today} onStart={setStart} onEnd={setDate}/>}
@@ -293,8 +311,8 @@ function ReadingFinishSheet({book,today,finishing=false,past=false,tapped,onSave
     <button type="button" className="rd-primary" disabled={crossed} onClick={()=>leave(onSave)}>{finishing||past?'Ins Regal stellen':'Speichern'}</button>
     {!finishing&&!past&&<div className="rd-again"><button type="button" className="rd-secondary" disabled={crossed} onClick={()=>leave(onAgain)}>Noch einmal lesen</button><span className="rd-quiet rd-small">Was du schon gelesen hast, bleibt im Regal und zählt weiter.</span></div>}
     {!finishing&&!past&&<ReadingQuotes book={book} onQuote={onQuote} onShareQuote={onShareQuote}/>}
-    {!finishing&&!past&&<ReadingTimes book={book} onTime={onTime}/>}
-    {!finishing&&!past&&<div className="rd-aside"><button type="button" className="rd-link" onClick={()=>onFix(book)}>Angaben ändern oder Buch löschen</button><button type="button" className="rd-link" onClick={()=>onReopen(book)}>Doch noch nicht fertig</button><span className="rd-quiet">Dann steht das Buch wieder unter „Ich lese gerade“.</span></div>}
+    {!finishing&&!past&&<ReadingTimes book={book} onTime={(...place)=>guard.leave(()=>onTime(...place))}/>}
+    {!finishing&&!past&&<div className="rd-aside"><button type="button" className="rd-link" onClick={()=>onFix(book)}>Angaben ändern oder Buch löschen</button><button type="button" className="rd-link" onClick={()=>guard.leave(()=>onReopen(book))}>Doch noch nicht fertig</button><span className="rd-quiet">Dann steht das Buch wieder unter „Ich lese gerade“.</span></div>}
   </ReadingSheet>;
 }
 function ReadingEditSheet({book,today,tapped,onSave,onTime,onQuote,onShareQuote,onFix,onPutAside,onClose}){
@@ -302,15 +320,16 @@ function ReadingEditSheet({book,today,tapped,onSave,onTime,onQuote,onShareQuote,
   const [time,setTime]=useState(null);
   const mine=latestTime(book),spent=readMinutesOf(mine);
   const [marked]=useState(()=>bookmarkOf(book)),[page,setPage]=useState(marked);
+  const guard=useUnsaved([date,page,readingTimePatch(book,time)]);
   const save=()=>{const timed=readingTimePatch(book,time);onSave(book,date&&date<=today?date:readingDate(book.startedAt)||today,{...timed,...(page===marked?{}:bookmarkPatch({...book,...timed},page))});};
-  return <ReadingSheet title="Ich lese gerade" book={book} tapped={tapped} onClose={onClose}>
+  return <ReadingSheet title="Ich lese gerade" book={book} tapped={tapped} guard={guard} onClose={onClose}>
     <ReadingBookLine book={book} info={[mine.nth>1?nthLabel(mine.nth):'',spent?`${readingTimeLabel(spent)} gelesen`:''].filter(Boolean).join(', ')}/>
     <label className="rd-field"><span className="rd-label">Angefangen am</span><input className="rd-input" type="date" value={date} max={today} onChange={event=>setDate(event.target.value)}/></label>
     {marked&&<label className="rd-field rd-page-field"><span className="rd-label">Lesezeichen auf Seite</span><input className="rd-input" type="text" inputMode="numeric" autoComplete="off" value={page} onFocus={event=>event.target.select()} onChange={event=>setPage(bookmarkPage(event.target.value))}/></label>}
     <ReadingTimeField running={true} book={book} value={time} onChange={setTime}/>
     <button type="button" className="rd-primary" onClick={save}>Speichern</button>
     <ReadingQuotes book={book} onQuote={onQuote} onShareQuote={onShareQuote}/>
-    <ReadingTimes book={book} onTime={onTime}/>
+    <ReadingTimes book={book} onTime={(...place)=>guard.leave(()=>onTime(...place))}/>
     <div className="rd-aside"><button type="button" className="rd-link" onClick={()=>onPutAside(book)}>Weglegen</button><span className="rd-quiet">{mine.nth>1?'Das Buch verschwindet aus „Ich lese gerade“. Dieses Mal zählt nicht, was du früher gelesen hast, bleibt im Regal.':'Das Buch verschwindet aus „Ich lese gerade“ und zählt nicht als gelesen. Du kannst es später wieder anfangen.'}</span><button type="button" className="rd-link" onClick={()=>onFix(book)}>Angaben ändern oder Buch löschen</button></div>
   </ReadingSheet>;
 }
@@ -320,8 +339,9 @@ function ReadingDetailsSheet({book,synced,onSave,onDelete,onClose}){
   const [authors,setAuthors]=useState(()=>String(book.authors||''));
   const [pages,setPages]=useState(()=>String(book.pages||''));
   const [deleting,setDeleting]=useState(false);
+  const guard=useUnsaved([title,authors,pages]);
   const field=(label,value,onChange,rest)=><label className="rd-field"><span className="rd-label">{label}</span><input className="rd-input" type="text" autoComplete="off" value={value} onChange={event=>onChange(event.target.value)} {...rest}/></label>;
-  return <ReadingSheet title="Angaben ändern" onClose={onClose}>
+  return <ReadingSheet title="Angaben ändern" guard={guard} onClose={onClose}>
     {field('Titel',title,setTitle)}
     {field('Autor',authors,setAuthors)}
     <div className="rd-page-field">{field('Seiten',pages,value=>setPages(value.replace(/\D/g,'')),{inputMode:'numeric',maxLength:5})}</div>

@@ -336,7 +336,7 @@ const root=path.join(__dirname,'..');
   assert.match(app,/useDropboxSync\(\{appKey:DROPBOX_APP_KEY,ready:loaded&&!loadProblem/,'sync starts only once the library is loaded');
   assert.match(app,/const DROPBOX_APP_KEY=String\(import\.meta\.env\?\.VITE_DROPBOX_APP_KEY\|\|'[a-z0-9]{15}'\)\.trim\(\);/,'the app key is in place');
   assert.ok(!/app.?secret\s*[:=]/i.test(app+hook),'no app secret in the code');
-  assert.match(app,/sync\?\.available&&<button onClick=\{\(\)=>toggle\('sync'\)\}/,'no sync controls without an app key');
+  assert.match(app,/\{sync\?\.available&&row\('sync'/,'no sync controls without an app key');
   assert.match(app,/if\(report\?\.removedHere\?\.length\)makeSnapshot\('before-dropbox-sync',true\)/,'a snapshot is kept before a sync removes books here');
   assert.match(hook,/window\.history\.replaceState\(null,'',window\.location\.pathname\+window\.location\.hash\)/,'the one-time code leaves the address bar');
   assert.match(hook,/returned!==pending\.state/,'a sign-in answer that was not asked for is ignored');
